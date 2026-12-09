@@ -1,0 +1,10 @@
+Library    engineering-handbook   11 documents, 6 types
+
+required documents
+  PASS   glossary   1 of 1 allowed    Glossary/Glossary.md
+  FAIL   runbook    1 of at least 2   Runbooks/Restore a Database Backup.md
+         fix: add a runbook document; see cairn brief runbook
+  FAIL   standard   3 of 2 allowed    Standards/Code Review.md, Standards/Release Process.md, Standards/Testing.md
+         fix: merge or retire documents until at most 2 remain
+
+library: FAIL (2 findings)

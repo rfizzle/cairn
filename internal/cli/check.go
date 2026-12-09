@@ -18,7 +18,9 @@ import (
 )
 
 // runCheck is `cairn check <path>... [--bar B] [--type T] [--untracked]
-// [--explain] [--format text|json|sarif]`. It runs the rules of each named
+// [--explain] [--format text|json|sarif]` and `cairn check --library
+// [--untracked] [--format ...]`, which checks the library against the
+// model's [[require]] entries and is in check_library.go. It runs the rules of each named
 // document at the bar and below, reads the criteria at those bars, and prints
 // the verdict, which bar.Verdict decides, as attest does. It never calls a
 // model and never writes a file.
@@ -32,8 +34,10 @@ func runCheck(args []string, env Env) int {
 	untracked := fl.Bool("untracked", false, "count files git does not track as documents")
 	explain := fl.Bool("explain", false, "say where each contract item came from")
 	format := fl.String("format", finding.FormatText, "output `format`: text, json or sarif")
+	lib := fl.Bool("library", false, "check the library against the [[require]] entries of the model, not a document; takes no path")
 	fl.Usage = func() {
 		fmt.Fprintln(env.Stderr, "usage: cairn check <path>... [--bar B] [--type T] [--untracked] [--explain] [--format text|json|sarif]")
+		fmt.Fprintln(env.Stderr, "       cairn check --library [--untracked] [--format text|json|sarif]")
 		fl.PrintDefaults()
 	}
 	paths, err := parseArgs(fl, args)
@@ -45,6 +49,13 @@ func runCheck(args []string, env Env) int {
 	default:
 		fmt.Fprintf(env.Stderr, "cairn check: --format %q: use text, json or sarif\n", *format)
 		return ExitUsage
+	}
+	if *lib {
+		if len(paths) > 0 || *barName != "" || *typ != "" || *explain {
+			fmt.Fprintln(env.Stderr, "cairn check: --library takes no path and no --bar, --type or --explain")
+			return ExitUsage
+		}
+		return checkLibrary(env, *untracked, *format)
 	}
 	if len(paths) == 0 {
 		fl.Usage()

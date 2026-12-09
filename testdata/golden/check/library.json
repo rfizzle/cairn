@@ -1,0 +1,33 @@
+{
+  "summary": {
+    "verdict": "library: FAIL (2 findings)"
+  },
+  "findings": [
+    {
+      "rule": "required-missing",
+      "layer": "library",
+      "level": "error",
+      "doc": ".cairn/cairn.toml",
+      "region": {
+        "section": "require[1]"
+      },
+      "message": "The library has 1 document of type runbook; it needs 2.",
+      "fix": "add a runbook document; see cairn brief runbook",
+      "fingerprint": "sha256:9f1b658cfcf9108cc2ff8484d09e8fbaecdfdb5a36def0b5eda2d11cee650144",
+      "source": "deterministic"
+    },
+    {
+      "rule": "required-excess",
+      "layer": "library",
+      "level": "error",
+      "doc": ".cairn/cairn.toml",
+      "region": {
+        "section": "require[2]"
+      },
+      "message": "The library has 3 documents of type standard; it allows 2: Standards/Code Review.md, Standards/Release Process.md, Standards/Testing.md.",
+      "fix": "merge or retire documents until at most 2 remain",
+      "fingerprint": "sha256:d4fecc22d7c4737a49901ee26e22dc911c9d389ab705fcf0e7490d2fe3edd809",
+      "source": "deterministic"
+    }
+  ]
+}
