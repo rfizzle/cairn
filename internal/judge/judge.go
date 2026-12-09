@@ -89,15 +89,8 @@ type Request struct {
 // NewRequest renders the prompt for criterion c of the document doc whose
 // text is text, for run (1 or more).
 func NewRequest(doc Doc, text string, c Criterion, run int) (Request, error) {
-	switch {
-	case doc.ContentHash == "":
-		return Request{}, errors.New("judge: request without a content hash")
-	case c.ID == "" || c.ItemHash == "":
-		return Request{}, errors.New("judge: request without a criterion id and item hash")
-	case c.Question == "":
-		return Request{}, errors.New("judge: criterion " + c.ID + " has no question")
-	case run < 1:
-		return Request{}, errors.New("judge: a run is a whole number from 1")
+	if err := checkRequest(doc, c, run); err != nil {
+		return Request{}, err
 	}
 	prompt, sent, err := Render(text, c)
 	if err != nil {
@@ -113,6 +106,46 @@ func NewRequest(doc Doc, text string, c Criterion, run int) (Request, error) {
 		Text:       sent,
 		Quotable:   markdown.Normalize(text),
 	}, nil
+}
+
+// NewSectionRequest is NewRequest for a criterion that names a section: only
+// the heading and body of that section are sent, under the section prompt, and
+// a quote must be found in them, so a sentence elsewhere in the document
+// cannot support a pass. doc names the whole document.
+func NewSectionRequest(doc Doc, heading, body string, c Criterion, run int) (Request, error) {
+	if err := checkRequest(doc, c, run); err != nil {
+		return Request{}, err
+	}
+	text := SectionText(heading, body)
+	prompt, sent, err := RenderSection(heading, text, c)
+	if err != nil {
+		return Request{}, err
+	}
+	return Request{
+		Schema:     RequestSchema,
+		Doc:        doc,
+		Criterion:  CriterionRef{ID: c.ID, ItemHash: c.ItemHash},
+		PromptHash: SectionPromptHash(),
+		Run:        run,
+		Prompt:     prompt,
+		Text:       sent,
+		Quotable:   markdown.Normalize(text),
+	}, nil
+}
+
+// checkRequest refuses a request that names no document, criterion or run.
+func checkRequest(doc Doc, c Criterion, run int) error {
+	switch {
+	case doc.ContentHash == "":
+		return errors.New("judge: request without a content hash")
+	case c.ID == "" || c.ItemHash == "":
+		return errors.New("judge: request without a criterion id and item hash")
+	case c.Question == "":
+		return errors.New("judge: criterion " + c.ID + " has no question")
+	case run < 1:
+		return errors.New("judge: a run is a whole number from 1")
+	}
+	return nil
 }
 
 // Identity is who graded, as the response reports it. Every transport takes
