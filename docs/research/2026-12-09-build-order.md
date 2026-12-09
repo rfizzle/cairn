@@ -1,0 +1,10 @@
+# Build order, 2026-12-09
+
+A dated snapshot of the increments the design was built in. It moved out of `docs/architecture.md` because a design document carries no roadmap. The detailed, ordered work items for increment 1 are in `docs/research/2026-12-09-go-implementation-design.md` (section 9), and the live status of each is in `BACKLOG.md` at the repository root.
+
+| Increment | Build | Gain | Risk that remains |
+|-----------|-------|------|-------------------|
+| 1 | Model with bars, contracts with sections and rules, type resolver, move following, `adopt`, `header`/`section`/`pattern`/`field`/`link`/`unique`/`exec` rules, the pack format with one example pack, finding format, `attest` with tolerances, `ci` with the ratchet for the `structure` bar, `brief`. In the implementation design this is items 0 to 13, with the docs and release items 14 and 15 alongside. | A gate that blocks. One file per type. | No drift. `substance` cannot be attested yet. |
+| 2 | Pins, drift states, `confirm`, `deviate`, `impact`, `unbumped-change`, `sweep`. Pin everything at current. Drift rules declared at `substance`, reported as warn in CI. | Dependency-driven freshness. Every drift finding has an owner and a diff. | Rubber-stamp confirms. Default authoritative sections over-flag until contracts are tuned. |
+| 3 | Grader: request/response, validation, per-criterion cache, fresh-subagent transport, `attest --bar substance`, overrides, calibration sets for four types; criteria rewritten as binary with anchors for those types. | `substance` becomes attestable and ratcheted. | Judge bias (architecture section 8). Unknown verdicts slow attestation until anchors are good. |
+| 4 | Authorities registry and checks, `upstream-agreement` and `authority-agreement`, SARIF export (already in increment 1 for rule findings; extended to drift), contract-change report in CI, and the `llm` judge transport behind its build tag if calibration says the `exec` judge is not enough. | Contradiction checks on candidate pairs only. Reviewer-side grading. | Registry upkeep. Agreement criteria are the least stable. |

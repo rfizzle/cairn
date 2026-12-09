@@ -1,0 +1,146 @@
+# Cairn · decisions
+
+What was decided, when, and why. Ids are permanent and never reused; a superseded decision keeps its record and changes only its status. Where nobody wrote the reason down, the record says "reason not recorded" rather than guess one.
+
+| ID | Question | Status |
+|---|---|---|
+| D1 | What language is Cairn written in? | accepted |
+| D2 | How does a pack add repository-specific rules? | accepted |
+| D3 | Which libraries does Cairn depend on? | accepted |
+| D4 | How does a judge reach Cairn, and does the `llm` library ship now? | accepted |
+| D5 | Does Cairn use a Markdown library? | accepted |
+| D6 | Which JSON encoder writes state? | accepted |
+| D7 | Under which licence is Cairn released? | accepted |
+| D8 | What is a document's identity, and how are moves handled? | accepted |
+| D9 | Does adoption attest every existing document on day one? | accepted |
+| D10 | Does a "contract moved" warning ever become a block? | accepted |
+
+## D1: What language is Cairn written in?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** The first design was a Python package with no dependencies outside the standard library. Cairn runs in CI and on an author's machine, and a consuming repository should not need an interpreter, a virtual environment or a package index to adopt it.
+
+**Decision.** Cairn is one Go binary. Install is `go install github.com/rfizzle/cairn/cmd/cairn@latest`, and a tagged release works with no release tooling.
+
+**Why.** A static binary has no runtime dependency beyond `git`, and `runtime/debug.ReadBuildInfo` gives a version with no build flags. The owner already maintains Go libraries with the same tooling. The alternative, Python, would have needed a distribution name (`cairn` is taken on PyPI) and an interpreter on every CI image.
+
+**Consequences.** Building from source needs a Go toolchain. A check written in another language runs as a command, not as a plugin (D2).
+
+## D2: How does a pack add repository-specific rules?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** Cairn's core must hold no repository-specific knowledge. The hardest case is a repository with leading comment headers or front matter, link syntaxes of its own, metadata in a table in several historical layouts, and an existing script that checks a term list.
+
+**Decision.** A pack is one declarative TOML file: resolvers, metadata sources, header declarations and rules of the built-in types. One escape hatch, the `exec` rule type, runs a command the pack names with JSON on stdin and stdout.
+
+**Why.** Four declarations and one short adapter cover the hard case, and nothing repository-specific compiles into the binary. Compiled-in packs would put one repository's knowledge in the core and need a release per pack change. WebAssembly would add a runtime and a toolchain for pack authors, for no case the declarations and `exec` do not already cover.
+
+**Consequences.** A sixth metadata layout that no source kind reads needs a new source kind, which is a release. An `exec` rule fails closed: a check that cannot run is a finding at the rule's bar. A change to the script's own source does not move the rule's item hash, because Cairn cannot see it.
+
+## D3: Which libraries does Cairn depend on?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** The dependency budget for a binary that gates other people's CI should be countable on one hand. Each candidate was checked for transitive requirements.
+
+**Decision.** Two runtime dependencies, each with no requirements of its own: `github.com/BurntSushi/toml` for configuration, and `github.com/bmatcuk/doublestar/v4` for `**` globs. Everything else is the standard library: `flag` for the command line, `os/exec` for `git`, `encoding/json` for state and SARIF, `regexp`, `crypto/sha256`.
+
+**Why.** The standard library has no TOML and its glob has no `**`. The TOML parser reports unknown keys and error positions. A command-line framework would bring several modules for about fifteen subcommands with few flags; a pure-Go git library has dozens of requirements and its own rename heuristics, while `git diff -M` is the rename detection the design describes.
+
+**Consequences.** Contract authors write RE2 regular expressions, with no lookaround or backreferences, and the reference pages say so. Tests use the standard `testing` package with golden files and no assertion library.
+
+## D4: How does a judge reach Cairn, and does the `llm` library ship now?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** Most authors run Cairn from an agent session and have no API key. The owner's `llm` library can call several providers, but it is pre-1.0 and its Anthropic backend links dozens of packages.
+
+**Decision.** The judge is an interface with a registry. Two transports ship: `file` (the grading request and response as files, for a fresh-context subagent) and `exec` (a command named in `cairn.toml`, JSON in and out). A third, `llm`, is designed behind the build tag `llm` and is not part of the first three increments.
+
+**Why.** The primary path must work with no network and no key. The `exec` judge already gives a pinned model by wrapping a vendor command. Compiling a pre-1.0 module into the default build would make every release of that module a Cairn build risk, in a binary whose other dependencies total two.
+
+**Consequences.** Revisit after calibration (the grading increment) shows whether the `exec` judge pins a model well enough. If it does not, the `llm` transport lands behind its tag. CI never resolves a judge.
+
+## D5: Does Cairn use a Markdown library?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** Cairn needs headings, fences, HTML comments, links, tables and line numbers, and it needs text normalisation that is byte-stable across releases, because hashes of normalised text are stored in committed state.
+
+**Decision.** Cairn has its own line scanner. The hash version pins its behaviour.
+
+**Why.** A scanner Cairn owns changes only when Cairn changes it. A CommonMark library's paragraph rules can change under an upgrade, and the syntax tree would be normalised again anyway. The rejected option was `goldmark`: no dependencies of its own, but a hash risk on every upgrade.
+
+**Consequences.** Cairn must keep its scanner correct for the Markdown it meets. A change to a hash input bumps the hash version.
+
+## D6: Which JSON encoder writes state?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** State files are committed, so two branches that touch different facts about a document should change different lines. That needs sorted keys and a stable layout.
+
+**Decision.** State is written with `encoding/json` version 1 through maps, so keys are sorted at every level, one record per line. The `encoding/json/v2` package is not used.
+
+**Why.** Version 1 sorts map keys by default; version 2 does not unless asked, and it is new.
+
+**Consequences.** Revisit when version 2 is stable and its output is documented as deterministic. Any change to the written layout is a hash-version question.
+
+## D7: Under which licence is Cairn released?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** The binary is meant to be installed by other repositories and read by other people.
+
+**Decision.** The MIT licence, the same as the owner's `llm` library.
+
+**Why.** It is permissive and short, and it matches the owner's other modules. No other licence was weighed; reason not recorded beyond consistency.
+
+**Consequences.** Dependencies must be compatible with MIT distribution. Both runtime dependencies are.
+
+## D8: What is a document's identity, and how are moves handled?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** Cairn must follow a document across a rename without writing anything to the document, and without a command the author must remember.
+
+**Decision.** A document's identity is its path from the repository root. There is no move command. The author moves the file with any tool, and Cairn follows the move by git rename detection, then by content hash. A move combined with a heavy rewrite loses the attested bar, with a warning, and costs one re-attestation.
+
+**Why.** A path is already unique and needs no author effort. An identifier header in every document would add a line to each one and force the tool to write to documents. A publish-target document id does not exist for drafts. A git first-commit hash is slow and heuristic.
+
+**Consequences.** A later version may let the model name a metadata field as the identity; the core treats identity as an opaque string, so that is an extension. A deleted document is never a block.
+
+## D9: Does adoption attest every existing document on day one?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** A repository that adopts Cairn already holds documents that have met no bar. Attesting them all would turn existing debt into recorded claims no person has made.
+
+**Decision.** No. Adoption is gradual: a document that has met no bar gets warnings only, and the consumer attests documents one at a time as it brings them into line. `adopt <patterns>` brings in a chosen set, such as one directory at a time.
+
+**Why.** A bar means a person looked and agreed. A bulk attestation is a statement nobody made.
+
+**Consequences.** Early reports show many warnings and few attestations, which is the truth. Tolerances, with a named person and a reason, carry accepted debt.
+
+## D10: Does a "contract moved" warning ever become a block?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** When a contract changes, documents attested under the old one show "contract moved; re-attest". A grace period followed by a block was considered.
+
+**Decision.** No. It stays a warning, and the scheduled sweep lists the documents.
+
+**Why.** A time-based escalation reintroduces the age-threshold noise the design removes, and a block on a document the author did not change breaks the rule that CI blocks only on the document being changed.
+
+**Consequences.** Re-attestation after a contract change depends on the sweep being read. Revisit if sweeps are consistently ignored.

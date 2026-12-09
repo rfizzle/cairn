@@ -148,7 +148,7 @@ cairn attest "Standards/Code Review.md" --bar substance
 
 **6. Hold the line in CI.** `cairn ci` fails a change that takes a document below a bar it has already met.
 
-Rules that belong to one repository or one publishing target, such as a link syntax or a metadata format, live in a **pack**. The core holds none, so a plain Markdown repository works with no pack at all.
+Rules that belong to one repository or one publishing target, such as a link syntax or a metadata format, live in a **pack**: one TOML file that declares how links resolve, where metadata is, and which extra rules apply. A check no built-in rule can express runs as a command the pack names. The core holds none of this, so a plain Markdown repository works with no pack at all.
 
 ## Bars and the ratchet
 
@@ -167,9 +167,13 @@ Drift is contained in the same spirit. Only the documents that directly cite a c
 - Raise a finding without an owner and a proposed fix.
 - Require, read or write any Cairn marker in a document. You adopt Cairn by adding a `.cairn/` folder and remove it by deleting that folder.
 
-## Requirements
+## Install
 
-Python 3.11 or later. The core uses the standard library only. The package will be published as `cairn-docs`; the command is `cairn`.
+```
+go install github.com/rfizzle/cairn/cmd/cairn@latest
+```
+
+Cairn is one static binary with no runtime dependency. It uses `git` when the repository is under git. Building from source needs Go 1.27 or later.
 
 ## Documentation
 

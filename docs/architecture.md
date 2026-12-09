@@ -4,7 +4,7 @@
 |---------|--------|--------------|
 | 0.1 | Draft | 2026-12-09 |
 
-Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is a Python package (distribution name `cairn-docs`, because `cairn` is taken on PyPI; the command is `cairn`) with no dependencies outside the standard library (Python 3.11 or later). It keeps no server, no index, and no database.
+Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
 ## Thesis
 
@@ -36,7 +36,7 @@ A consuming repository holds a `.cairn/` directory with the corpus model, one co
    text   │ read only      model +  │ read only     state     │ read / write
           ▼                rules    ▼                         ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ Cairn core (stdlib Python)                                                  │
+│ Cairn core (Go binary)                                                      │
 │  loader ─▶ type resolver ─▶ rule runner ─▶ findings ─▶ bar verdict          │
 │  pins + drift states ─▶ findings     attestations + ratchet     grader I/O  │
 └───────┬────────────────────────────┬───────────────────────────┬────────────┘
@@ -45,7 +45,7 @@ A consuming repository holds a `.cairn/` directory with the corpus model, one co
 ┌────────────────┐        ┌──────────────────────┐      ┌──────────────────┐
 │ Author + agent │        │ Judge                │      │ CI job           │
 │ session / CLI  │◀───────│ fresh-context sub-   │      │ deterministic    │
-│ check, attest, │ verdict│ agent, or CLI adapter│      │ checks, ratchet, │
+│ check, attest, │ verdict│ agent, or exec judge │      │ checks, ratchet, │
 │ grade, confirm,│  JSON  │ (never the agent     │      │ grade verify;    │
 │ fix, brief     │        │ that drafted)        │      │ never calls judge│
 └────────────────┘        └──────────────────────┘      └──────────────────┘
@@ -54,7 +54,7 @@ A consuming repository holds a `.cairn/` directory with the corpus model, one co
 | Boundary | Crosses | Must not cross |
 |----------|---------|----------------|
 | Documents to core | Text, headings, links, header comments | Writes, except `fix` on explicit request |
-| Model and packs to core | Bars, tiers, types, contracts, rule definitions, resolver and parser code, the `retired` boolean | Repository-specific knowledge into core code |
+| Model and packs to core | Bars, tiers, types, contracts, rule definitions, resolver and metadata declarations, the lifecycle fields | Repository-specific knowledge into core code |
 | Core to judge | Document text, the criteria for its type, upstream changed passages, authority statements | Other documents, the whole corpus, numeric scores, the drafting conversation |
 | Judge to core | Per-criterion verdict JSON with quoted evidence | Free text not validated against the schema and the document |
 | Core to CI | Deterministic findings, ratchet verdicts, grade verification | Any model call |
@@ -66,16 +66,16 @@ A consuming repository holds a `.cairn/` directory with the corpus model, one co
 
 | Option | For | Against |
 |--------|-----|---------|
-| JSON | Stdlib | No comments, no multi-line strings; criteria and anchors are prose |
-| YAML | Common for rule files | Needs PyYAML |
-| **TOML** | Stdlib `tomllib`, comments, multi-line strings, arrays of tables | Read-only in stdlib; fine, Cairn never writes config |
+| JSON | Standard library | No comments, no multi-line strings; criteria and anchors are prose |
+| YAML | Common for rule files | Needs a parser library too; indentation makes long criteria prose fragile |
+| **TOML** | One small parser library with no dependencies of its own; comments, multi-line strings, arrays of tables | One dependency; Cairn never writes config, so a reader is all it needs |
 | Markdown contract | Agent can read it directly | Needs a second parser; the brief is rendered from TOML instead |
 
 State that Cairn writes is JSON, one file per document, committed to the repository.
 
 ### Corpus model: `.cairn/cairn.toml`
 
-One file. It defines which files are documents, the bars, the tiers, and the types. It does not define statuses or steps. Every key has a default, so a repository with no `cairn.toml` still works: every tracked Markdown file is a document of the fallback type and gets the built-in universal contract.
+One file. It defines which files are documents, the bars, the tiers, and the types. It does not define statuses or steps. Every key has a default, so a repository with no `cairn.toml` still works: every tracked Markdown file is a document of the fallback type and gets the built-in universal contract. An untracked file is a document when `--untracked` is given or when the file is named explicitly on the command line, so a new draft can be checked before `git add`. Discovery by pattern, `--changed` and `ci` use tracked files only, and an untracked document is never attested.
 
 ```toml
 [corpus]
@@ -297,11 +297,11 @@ What happens when no match is found, for example a move combined with a heavy re
 
 The trade-off is plain: a move with a rewrite in the same change loses the bar the document had met, with a warning, and costs one re-attestation. In exchange there is no command to remember and nothing to run after a move.
 
-If a repository later needs identity that survives renames with no tooling, a pack may supply `identity(doc) -> str`. The core treats identity as an opaque string, so this is an extension, not a redesign.
+If a repository later needs identity that survives renames with no tooling, a later version may let the model name a metadata field as the identity. The core treats identity as an opaque string, so this is an extension, not a redesign.
 
 ### Dependency edges
 
-The core discovers edges from links but does not know link syntax. The pack's **resolver** maps a link target to a document path. The default resolver handles relative `.md` links. A pack for a wiki publish target resolves that target's link syntax; a pack for a note-taking tool resolves `[[wikilinks]]`.
+The core discovers edges from links but does not know link syntax. A pack declares **resolvers**: a pattern on the link target and the index its capture is looked up in (the path, the H1 title, or a metadata field). The built-in resolver handles relative `.md` links. A pack for a site generator declares that tool's link syntax; a pack for a note-taking tool turns on `[[wikilinks]]`.
 
 | Edge kind | Discovered from | Checked for |
 |-----------|-----------------|-------------|
@@ -330,7 +330,7 @@ A pin records which revision of the upstream the dependent was written against.
 
 | Field | Why |
 |-------|-----|
-| `version` | The upstream's version field, if the pack supplies one. Lets Cairn tell a bumped change from an unbumped one. Optional. |
+| `version` | The upstream's version field, if the metadata declares one (section 6). Lets Cairn tell a bumped change from an unbumped one. Optional. |
 | `norm_hash` | Hash of the upstream's **authoritative sections** after normalisation: metadata block removed, whitespace collapsed, link destinations removed, HTML comments removed. An edit outside those sections does not move it. If a contract marks no section authoritative, all body sections except navigation sections count. |
 | `commit` | The upstream path's last commit at pin time. Used only to show a diff. Absent outside git. |
 | `deviation` | `{reason, by, date}` set by `cairn deviate`. |
@@ -498,7 +498,7 @@ When `.cairn/contracts/**` or `cairn.toml` changes, CI also runs `cairn check --
 
 ## 6. One lifecycle fact: retired
 
-Cairn has no concept of status. It needs one boolean per document, `retired`, supplied by a pack. Retired documents are skipped as check subjects and are used only to raise `upstream-retired` on their dependents. By default it comes from front matter (`archived: true`), together with the optional `version` field used by `unbumped-change`. A pack can derive both from whatever the repository already records, such as a status column in a metadata table.
+Cairn has no concept of status. It needs one boolean per document, `retired`, and one optional string, `version`. `[lifecycle]` in `cairn.toml` names the metadata field and the values that mean retired, and the field that holds the version. By default they come from front matter: `archived: true` and `version`. A pack's metadata sources can supply the same fields from whatever the repository already records, such as a status column in a table under the title. Retired documents are skipped as check subjects and are used only to raise `upstream-retired` on their dependents; `version` is used by `unbumped-change`.
 
 If a consuming process wants a lifecycle rule such as "a document may be marked final only when it meets `substance` on its current content", that rule lives in the consumer's own CI or skill, for example:
 
@@ -521,7 +521,8 @@ Cairn is not aware that this rule exists.
 | `field` | A metadata field from a pack parser: required, values, format | Version numeric; date format |
 | `link` | Resolution, tier direction, `must_reference`, `may_reference` | `broken-link`, `hierarchy-upward`, `missing-derivation` |
 | `pin` | Drift states to findings | `drift-suspect`, `upstream-retired`, `unbumped-change` |
-| `plugin` | Python entry point `check(doc, ctx) -> list[Finding]` | Text-diagram geometry; duplicate H1 across the corpus |
+| `unique` | A value that must occur once in the corpus: the H1 or a metadata field | Duplicate H1; duplicate document id |
+| `exec` | A command the pack names. The document and the rule's parameters go in as JSON on stdin; findings come back as JSON on stdout. A failure to run is a finding at the rule's bar | Text-diagram geometry checked by a script the repository already has |
 
 Each rule names `bar` or omits it (advisory). `level` (`error`, `warning`, `note`) is presentation only.
 
@@ -562,12 +563,12 @@ The ratchet reads `cairn.toml` and the contracts from the base ref, not from the
 
 ### A fresh judge
 
-The judge is never the agent that drafted the text. The primary transport is a **fresh-context subagent** that receives only the grading request. The second transport is a CLI adapter with a pinned model.
+The judge is never the agent that drafted the text. The primary transport is a **fresh-context subagent** that receives only the grading request. The second transport is an `exec` judge: a command named in `cairn.toml` with a pinned model.
 
 | Transport | How |
 |-----------|-----|
 | Fresh subagent (primary) | `cairn grade <doc> --request` writes `request.json`. The authoring skill spawns a subagent with no conversation history whose entire input is that file. The subagent writes `response.json`. `cairn grade <doc> --accept response.json` validates and stores. |
-| CLI adapter (optional pack) | `cairn grade <doc> --judge cli` shells out with a pinned model, isolated settings, JSON output. For reviewers, batch grading, and calibration. |
+| `exec` judge (optional) | `cairn grade <doc> --judge exec` runs the command in `[judge.exec]`, request on stdin, response on stdout: a vendor CLI with a pinned model, or a script. For reviewers, batch grading, and calibration. |
 
 Request: `doc` (path, content hash), `criteria[]` (id, item hash, question, evidence instruction, pass and fail anchors), `document_text`, `context[]` (for `upstream-agreement` and `authority-agreement`: the changed passages or the statement, nothing else), `instructions` (verdict vocabulary, evidence must be a verbatim quote, no scores).
 
@@ -661,16 +662,16 @@ keywords = ["SemVer", "semantic version"]
 
 ### Core
 
-Model loader, document loader (headers, H2 sections, paragraphs, links through the resolver interface), type resolver, path identity and move following, the seven rule types and the runner, bar verdicts, attestations and the ratchet, finding format and SARIF export, pins and drift states, authorities, grader request/response/cache/calibration, impact, CLI. A default resolver for relative Markdown links and a default `key: value` front-matter parser that can supply `retired` and `version`, so a plain repository works with no pack.
+Model loader, document loader (headers, H2 sections, paragraphs, links through the resolver interface), type resolver, path identity and move following, the eight rule types and the runner, bar verdicts, attestations and the ratchet, finding format and SARIF export, pins and drift states, authorities, grader request/response/cache/calibration, impact, CLI. A default resolver for relative Markdown links and a default `key: value` front-matter parser that can supply `retired` and `version`, so a plain repository works with no pack.
 
 ### Pack interface
 
-| Hook | Supplies |
-|------|----------|
-| `resolve(link) -> path` | Link syntax of the repository |
-| `metadata(doc) -> dict` | Fields for `field` rules, plus `retired: bool` and optional `version: str` |
-| `identity(doc) -> str` (optional) | A stable identity other than the path, for a repository that needs one |
-| Rules and plugins | Declared in the pack's own `rules.toml` and Python modules |
+| Declaration | Supplies |
+|-------------|----------|
+| `[[resolver]]` | A pattern on the link target and the index to look its capture up in |
+| `[[metadata.source]]` | Fields for `field` rules and for `[lifecycle]`: front matter, header comments, a table under a heading, or a regular expression |
+| `[[header]]` | What a site generator or sync tool requires at the top of the file |
+| `[[rule]]` | Rules of the built-in types; a check none of them expresses is an `exec` rule |
 
 ### Example packs
 
@@ -678,19 +679,9 @@ Model loader, document loader (headers, H2 sections, paragraphs, links through t
 |--------------|----------|
 | Publish target | `header` rules for what a sync tool requires; a resolver for the target's link syntax; naming rules |
 | Metadata format | A parser for a repository whose metadata is not front matter, for example a table under the title; supplies `retired` and `version` |
-| Diagram check | A `plugin` rule that validates text diagrams |
-| CLI judge (optional) | The command-line judge transport |
+| Diagram check | An `exec` rule that runs the repository's own diagram script |
 
-## 12. Build order
-
-| Increment | Build | Gain | Risk that remains |
-|-----------|-------|------|-------------------|
-| 1 (days) | Model with bars, contracts with sections and rules, type resolver, move following, `adopt`, `header`/`section`/`pattern`/`field`/`link` rules, the pack interface with one example pack, finding format, `attest` with tolerances, `ci` with the ratchet for the `structure` bar, `brief`. | A gate that blocks. One file per type. | No drift. `substance` cannot be attested yet. |
-| 2 | Pins, drift states, `confirm`, `deviate`, `impact`, `unbumped-change`, `sweep`. Pin everything at current. Drift rules declared at `substance`, reported as warn in CI. | Dependency-driven freshness. Every drift finding has an owner and a diff. | Rubber-stamp confirms. Default authoritative sections over-flag until contracts are tuned. |
-| 3 | Grader: request/response, validation, per-criterion cache, fresh-subagent transport, `attest --bar substance`, overrides, calibration sets for four types; criteria rewritten as binary with anchors for those types. | `substance` becomes attestable and ratcheted. | Judge bias (section 8). Unknown verdicts slow attestation until anchors are good. |
-| 4 | Authorities registry and checks, `upstream-agreement` and `authority-agreement`, the CLI judge pack, SARIF export, contract-change report in CI. | Contradiction checks on candidate pairs only. Reviewer-side grading. | Registry upkeep. Agreement criteria are the least stable. |
-
-## 13. What Cairn must not do
+## 12. What Cairn must not do
 
 | Must not | Why |
 |----------|-----|
@@ -708,13 +699,6 @@ Model loader, document loader (headers, H2 sections, paragraphs, links through t
 | Send document text anywhere except the configured judge transport, and only on `grade` | Trust boundary in the diagram |
 | Hand the grading request to the agent that drafted the text | Self-grading is the one bias the design can remove |
 | Accept a judge response whose evidence is not in the document | Prevents fabricated evidence from passing a bar |
-
-## Open questions
-
-| Question | Recommendation |
-|----------|----------------|
-| Should `adopt` attest every existing document on day one? | No. Adoption is gradual: a document that has met no bar only gets warnings, so the consumer attests documents one at a time as it brings them into line. `adopt <patterns>` brings in a chosen set, such as one directory at a time. Decided 2026-12-09. |
-| Should a "contract moved" warning turn into a block after a grace period? | No. Keep it a warning and rely on the sweep. A time-based escalation reintroduces the age-threshold noise this design removes. |
 
 ## Related
 
