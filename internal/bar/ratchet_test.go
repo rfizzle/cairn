@@ -576,14 +576,14 @@ func TestRatchetListsEachRunWithItsTransport(t *testing.T) {
 
 // verdictOf is what Grades reads for value-derivation, "" when nothing.
 func verdictOf(st *state.Doc) string {
-	return Grades(st, content, text, items())["value-derivation"].Verdict
+	return Grades(st, content, text, items(), nil)["value-derivation"].Verdict
 }
 
 func TestGradesReadsAPassWithItsJudgeAndDate(t *testing.T) {
 	st := metState("substance", nil)
 	grade(st, "value-derivation", GradePass, "2026-12-08")
 	want := Grade{Verdict: GradePass, Judge: "judge@1", Prompt: "sha256:prompt", Date: "2026-12-08"}
-	if g := Grades(st, content, text, items())["value-derivation"]; g != want {
+	if g := Grades(st, content, text, items(), nil)["value-derivation"]; g != want {
 		t.Errorf("grade = %+v, want %+v", g, want)
 	}
 }
@@ -609,7 +609,7 @@ func TestGradesReadsAPassWhoseQuoteIsNotInTheDocumentAsUnknown(t *testing.T) {
 			st := metState("substance", nil)
 			store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", 1),
 				state.Verdict{Date: "2026-12-08", Evidence: c.evidence, Verdict: GradePass})
-			g := Grades(st, content, c.quotable, items())["value-derivation"]
+			g := Grades(st, content, c.quotable, items(), nil)["value-derivation"]
 			if g.Verdict != c.want {
 				t.Errorf("verdict = %q, want %q", g.Verdict, c.want)
 			}
@@ -638,7 +638,7 @@ func TestGradesReadsAPassWithAShortQuoteAsUnknown(t *testing.T) {
 			st := metState("substance", nil)
 			store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", 1),
 				state.Verdict{Date: "2026-12-08", Evidence: c.evidence, Verdict: c.verdict})
-			g := Grades(st, content, text, items())["value-derivation"]
+			g := Grades(st, content, text, items(), nil)["value-derivation"]
 			if g.Verdict != c.want {
 				t.Errorf("verdict = %q, want %q", g.Verdict, c.want)
 			}
@@ -712,13 +712,13 @@ func TestGradesReadsTheLatestPromptAndJudge(t *testing.T) {
 		state.Verdict{Date: "2026-12-09", Evidence: quote, Verdict: GradePass})
 	store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt-2", "judge@2", 1),
 		state.Verdict{Date: "2026-12-08", Evidence: quote, Verdict: GradeFail})
-	if g := Grades(st, content, text, items())["value-derivation"]; g.Verdict != GradePass || g.Judge != "judge@1" {
+	if g := Grades(st, content, text, items(), nil)["value-derivation"]; g.Verdict != GradePass || g.Judge != "judge@1" {
 		t.Errorf("grade = %+v, want the pass of 2026-12-09", g)
 	}
 	// On one date, the group whose key sorts last.
 	store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt-2", "judge@2", 1),
 		state.Verdict{Date: "2026-12-09", Evidence: quote, Verdict: GradeFail})
-	if g := Grades(st, content, text, items())["value-derivation"]; g.Verdict != GradeFail || g.Judge != "judge@2" {
+	if g := Grades(st, content, text, items(), nil)["value-derivation"]; g.Verdict != GradeFail || g.Judge != "judge@2" {
 		t.Errorf("grade = %+v, want the fail of prompt-2", g)
 	}
 }
@@ -733,7 +733,7 @@ func TestGradesIgnoresAnotherContentOrCriterion(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			st := metState("substance", nil)
 			store(st, "value-derivation", key, state.Verdict{Date: "2026-12-08", Evidence: quote, Verdict: GradePass})
-			if g, ok := Grades(st, content, text, items())["value-derivation"]; ok {
+			if g, ok := Grades(st, content, text, items(), nil)["value-derivation"]; ok {
 				t.Errorf("read %+v, want not graded", g)
 			}
 		})
@@ -753,7 +753,7 @@ func TestGradesIgnoresAKeyOfAnotherShape(t *testing.T) {
 	} {
 		st := metState("substance", nil)
 		store(st, "value-derivation", key, state.Verdict{Date: "2026-12-08", Evidence: quote, Verdict: GradePass})
-		if g, ok := Grades(st, content, text, items())["value-derivation"]; ok {
+		if g, ok := Grades(st, content, text, items(), nil)["value-derivation"]; ok {
 			t.Errorf("%s: read %+v, want not graded", key, g)
 		}
 	}
@@ -764,7 +764,7 @@ func TestGradesReadsAnOverrideForTheContentFirst(t *testing.T) {
 	grade(st, "value-derivation", GradeFail, "2026-12-08")
 	st.Overrides = map[string]state.Override{"value-derivation": {Verdict: GradePass, By: "Docs Guild", Date: "2026-12-09", Note: "reviewed", ContentHash: content}}
 	want := Grade{Verdict: GradePass, Date: "2026-12-09", Override: true, By: "Docs Guild", Note: "reviewed"}
-	if g := Grades(st, content, text, items())["value-derivation"]; g != want {
+	if g := Grades(st, content, text, items(), nil)["value-derivation"]; g != want {
 		t.Errorf("grade = %+v, want %+v", g, want)
 	}
 	st.Overrides["value-derivation"] = state.Override{Verdict: "maybe", By: "Docs Guild", Date: "2026-12-09", Note: "reviewed", ContentHash: content}
@@ -783,7 +783,7 @@ func TestGradesIgnoresAnOverrideForAnotherContent(t *testing.T) {
 				t.Errorf("verdict = %q, want the stored fail", v)
 			}
 			delete(st.Grades, "value-derivation")
-			if g, ok := Grades(st, content, text, items())["value-derivation"]; ok {
+			if g, ok := Grades(st, content, text, items(), nil)["value-derivation"]; ok {
 				t.Errorf("read %+v, want not graded", g)
 			}
 		})
@@ -794,10 +794,10 @@ func TestGradesOfAnotherHashVersionAreNone(t *testing.T) {
 	st := metState("substance", nil)
 	grade(st, "value-derivation", GradePass, "2026-12-08")
 	st.HashVersion = hash.HashVersion + 1
-	if g := Grades(st, content, text, items()); g != nil {
+	if g := Grades(st, content, text, items(), nil); g != nil {
 		t.Errorf("grades = %v, want none", g)
 	}
-	if g := Grades(nil, content, text, items()); g != nil {
+	if g := Grades(nil, content, text, items(), nil); g != nil {
 		t.Errorf("grades of no state = %v, want none", g)
 	}
 }

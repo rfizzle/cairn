@@ -2,12 +2,14 @@ package cli
 
 import (
 	"context"
+	"slices"
 
 	"github.com/rfizzle/cairn/internal/bar"
 	"github.com/rfizzle/cairn/internal/contract"
 	"github.com/rfizzle/cairn/internal/corpus"
 	"github.com/rfizzle/cairn/internal/finding"
 	"github.com/rfizzle/cairn/internal/markdown"
+	"github.com/rfizzle/cairn/internal/rule"
 	"github.com/rfizzle/cairn/internal/state"
 )
 
@@ -60,11 +62,33 @@ func (w *workspace) assess(ctx context.Context, d *corpus.Document) (assessment,
 }
 
 // gradesOf reads the stored grades of d's criteria for its content now, each
-// quote checked against its quotable text. It reads; it never asks a judge.
+// quote checked against its quotable text, and reads a criterion that does
+// not apply to d as n/a. It reads; it never asks a judge.
 //
 // See docs/architecture.md#bar-verdict.
 func gradesOf(st *state.Doc, d *corpus.Document, items []contract.Item) map[string]bar.Grade {
-	return bar.Grades(st, d.ContentHash, quotable(d.Text), items)
+	return bar.Grades(st, d.ContentHash, quotable(d.Text), items, notApplicable(d, items))
+}
+
+// notApplicable maps each criterion of items that does not apply to d, by
+// rule.Applies, to why. Every command that reads a grade decides it here, so
+// none can disagree about which criteria do not apply.
+//
+// See docs/architecture.md#not-applicable.
+func notApplicable(d *corpus.Document, items []contract.Item) map[string]string {
+	var out map[string]string
+	for _, it := range items {
+		if it.Kind != contract.KindCriterion {
+			continue
+		}
+		if ok, why := rule.Applies(d, it); !ok {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[it.ID] = why
+		}
+	}
+	return out
 }
 
 // quotable is the text bar searches a stored quote in: the document after
@@ -119,6 +143,18 @@ func (a assessment) passed(limit int) map[string][]contract.Item {
 	for _, it := range a.items {
 		if it.Kind == contract.KindCriterion && a.included(it, limit) && a.grades[it.ID].Verdict == bar.GradePass {
 			out[it.Layer] = append(out[it.Layer], it)
+		}
+	}
+	return out
+}
+
+// notApplicable are the criteria res reads as not applicable, by layer, each
+// with why, in contract order.
+func (a assessment) notApplicable(res bar.Result) map[string][]finding.NotApplicable {
+	out := map[string][]finding.NotApplicable{}
+	for _, it := range a.items {
+		if it.Kind == contract.KindCriterion && slices.Contains(res.NotApplicable, it.ID) {
+			out[it.Layer] = append(out[it.Layer], finding.NotApplicable{ID: it.ID, Why: a.grades[it.ID].Note})
 		}
 	}
 	return out

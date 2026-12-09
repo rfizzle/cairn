@@ -15,11 +15,14 @@ const None = "none"
 // content.
 const NotGraded = "not graded"
 
-// The grade verdicts a criterion can have.
+// The grade verdicts a criterion can have. GradeNA is never stored and never
+// a judge's: Grades derives it from the caller's applicability test on every
+// read, and it meets the bar.
 const (
 	GradePass    = "pass"
 	GradeFail    = "fail"
 	GradeUnknown = "unknown"
+	GradeNA      = "n/a"
 )
 
 // SourceJudge is the source of the finding a criterion makes.
@@ -62,6 +65,9 @@ type Result struct {
 	// Counts is the number of findings at the bar per rule id, tolerated or
 	// not. Advisory findings and criteria are not counted.
 	Counts map[string]int
+	// NotApplicable are the criteria at the bar that read GradeNA, met with
+	// no finding, in contract order.
+	NotApplicable []string
 }
 
 // rank is the position of a bar in the model, -1 when it has none.
@@ -121,7 +127,9 @@ func Verdict(in Input) (Result, error) {
 			res.Failing = append(res.Failing, f)
 		}
 	}
-	res.Failing = append(res.Failing, criteria(in)...)
+	failing, na := criteria(in)
+	res.Failing = append(res.Failing, failing...)
+	res.NotApplicable = na
 	res.Pass = len(res.Failing) == 0
 	return res, nil
 }
@@ -144,13 +152,12 @@ func counts(in Input) map[string]int {
 }
 
 // criteria returns a finding for every criterion at the bar that has not
-// passed. Criteria are not run here: the grade is read. A criterion with no
-// grade for the current content is "not graded" and fails the bar with the
-// fix to grade it.
+// passed, and the ids of those that read GradeNA, which are met. Criteria are
+// not run here: the grade is read. A criterion with no grade for the current
+// content is "not graded" and fails the bar with the fix to grade it.
 //
 // See docs/architecture.md#bar-verdict.
-func criteria(in Input) []finding.Finding {
-	var out []finding.Finding
+func criteria(in Input) (out []finding.Finding, notApplicable []string) {
 	for _, it := range in.Items {
 		if it.Kind != contract.KindCriterion || !applies(in.Bars, it, in.Bar) {
 			continue
@@ -169,6 +176,9 @@ func criteria(in Input) []finding.Finding {
 		switch {
 		case ok && g.Verdict == GradePass:
 			continue
+		case ok && g.Verdict == GradeNA:
+			notApplicable = append(notApplicable, it.ID)
+			continue
 		case !ok:
 			f.Message = NotGraded
 		default:
@@ -177,7 +187,7 @@ func criteria(in Input) []finding.Finding {
 		}
 		out = append(out, f)
 	}
-	return out
+	return out, notApplicable
 }
 
 // checked is the item hash of every rule and criterion at the bar or below,

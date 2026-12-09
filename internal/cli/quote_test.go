@@ -28,7 +28,7 @@ var (
 
 // readQuote is what the reading commands make of st for quoteDoc.
 func readQuote(st *state.Doc) string {
-	return bar.Grades(st, quoteJDoc.ContentHash, quotable(quoteDoc), []contract.Item{quoteItem})[quoteItem.ID].Verdict
+	return bar.Grades(st, quoteJDoc.ContentHash, quotable(quoteDoc), []contract.Item{quoteItem}, nil)[quoteItem.ID].Verdict
 }
 
 // grade stores and judge reads one rule for a quote: what Validate stores is

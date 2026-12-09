@@ -68,8 +68,10 @@ func renderText(fs []Finding, s Summary) []byte {
 		writeExplain(&sb, s.Explain)
 	}
 	pass := map[string]string{}
+	na := map[string][]NotApplicable{}
 	for _, l := range s.Layers {
 		pass[l.Name] = l.Pass
+		na[l.Name] = l.NotApplicable
 	}
 	for _, layer := range layers(fs, s.Layers) {
 		if wrote {
@@ -80,6 +82,10 @@ func renderText(fs []Finding, s Summary) []byte {
 		n := 0
 		if p := pass[layer]; p != "" {
 			fmt.Fprintf(&sb, "  %-6s %s\n", "pass", p)
+			n++
+		}
+		for _, c := range na[layer] {
+			fmt.Fprintf(&sb, "  %-6s %s   %s\n", "n/a", c.ID, c.Why)
 			n++
 		}
 		for _, f := range fs {

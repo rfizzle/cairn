@@ -449,6 +449,7 @@ func (r *ciRun) subject(ch bar.Change, from string) (ciDoc, error) {
 		Change: ch, Bars: r.ws.barNames(), ContentHash: d.ContentHash, Quotable: quotable(d.Text),
 		Head: head, HeadError: unreadable, Base: base, Items: r.ws.items(d),
 	}
+	s.NotApplicable = notApplicable(d, s.Items)
 	if s.Findings, err = r.ws.rules.Check(r.ctx, d, r.ws.corpus.Index, s.Bar()); err != nil {
 		return ciDoc{}, err
 	}
@@ -472,6 +473,7 @@ func (r *ciRun) dependent(p string, upstreams map[string]bool, from string) (ciD
 		Change: bar.Change{Kind: bar.Modified, Path: p}, Bars: r.ws.barNames(), ContentHash: d.ContentHash,
 		Quotable: quotable(d.Text), Head: head, Items: r.ws.items(d), Dependent: true,
 	}
+	s.NotApplicable = notApplicable(d, s.Items)
 	if s.Findings, err = r.ws.rules.Check(r.ctx, d, r.ws.corpus.Index, s.Bar()); err != nil {
 		return ciDoc{}, err
 	}
@@ -570,14 +572,16 @@ func (r *ciRun) contractReport(followed map[string]string) ([]finding.Finding, e
 			if err != nil {
 				return nil, err
 			}
-			rep.Head = bar.Side{Bars: head.barNames(), Findings: fs, Items: head.items(d)}
+			items := head.items(d)
+			rep.Head = bar.Side{Bars: head.barNames(), Findings: fs, Items: items, NotApplicable: notApplicable(d, items)}
 		}
 		if bd := r.ws.corpus.Index.Doc(d.Path); bd != nil && slices.Contains(r.ws.barNames(), rep.Met) {
 			fs, err := r.ws.rules.Check(r.ctx, bd, r.ws.corpus.Index, rep.Met)
 			if err != nil {
 				return nil, err
 			}
-			rep.Base = bar.Side{Bars: r.ws.barNames(), Findings: fs, Items: r.ws.items(bd)}
+			items := r.ws.items(bd)
+			rep.Base = bar.Side{Bars: r.ws.barNames(), Findings: fs, Items: items, NotApplicable: notApplicable(bd, items)}
 		}
 		out = append(out, bar.ContractChange(rep)...)
 	}

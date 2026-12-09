@@ -85,6 +85,9 @@ func TestValidateRejects(t *testing.T) {
 		}, "", CheckAnswer},
 		{"verdict outside the vocabulary", func(r *Response) { r.Answer = `{"quote":"","reason":"r","verdict":"maybe"}` }, "", CheckVerdict},
 		{"verdict in capitals", func(r *Response) { r.Answer = `{"quote":"","reason":"r","verdict":"PASS"}` }, "", CheckVerdict},
+		// Whether a criterion applies is decided by the tool from the
+		// contract, never by the judge: a judge that answers n/a is rejected.
+		{"verdict not applicable", func(r *Response) { r.Answer = `{"quote":"","reason":"r","verdict":"n/a"}` }, "", CheckVerdict},
 		{"quote over the cap", func(r *Response) {
 			b, _ := json.Marshal(Answer{Quote: long, Reason: "r", Verdict: Pass})
 			r.Answer = string(b)

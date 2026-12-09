@@ -84,6 +84,9 @@ type Subject struct {
 	// searched in, as the caller prepares it (see Grades). Empty, no pass can
 	// be read.
 	Quotable string
+	// NotApplicable maps each criterion of Items that does not apply to the
+	// document now to why, as the caller decides it (see Grades).
+	NotApplicable map[string]string
 	// Head is the state now, with a followed move applied; nil when none.
 	Head *state.Doc
 	// HeadError says why the state file now cannot be read; "" when it can
@@ -211,8 +214,9 @@ func classify(s Subject) []finding.Finding {
 		out = append(out, f)
 	}
 
-	grades := Grades(s.Head, s.ContentHash, s.Quotable, s.Items)
-	for _, f := range criteria(Input{Doc: doc, Bars: s.Bars, Bar: at, Items: s.Items, Grades: grades}) {
+	grades := Grades(s.Head, s.ContentHash, s.Quotable, s.Items, s.NotApplicable)
+	failing, _ := criteria(Input{Doc: doc, Bars: s.Bars, Bar: at, Items: s.Items, Grades: grades})
+	for _, f := range failing {
 		switch {
 		case met == "":
 			f.Ratchet = Warn
@@ -570,7 +574,9 @@ func changeOf(inBase, inHead, same bool) string {
 
 // heldBelowPass says whether a removed record was read for the criterion's
 // content and item now and did not read as a pass: removing it can only
-// raise the grade read.
+// raise the grade read. A grade record of a criterion that does not apply was
+// not read, so removing it raises nothing; an override is read before the
+// test, so its removal is judged as for any criterion.
 func heldBelowPass(r record, s Subject, items map[string]string) bool {
 	item, ok := items[r.criterion]
 	if !ok {
@@ -578,6 +584,9 @@ func heldBelowPass(r record, s Subject, items map[string]string) bool {
 	}
 	if r.override {
 		return r.ovr.ContentHash == s.ContentHash && vocabulary(r.ovr.Verdict) != GradePass
+	}
+	if _, na := s.NotApplicable[r.criterion]; na {
+		return false
 	}
 	parts, ok := splitKey(r.key)
 	return ok && parts[0] == s.ContentHash && parts[1] == item && quoted(r.grade, s.Quotable).verdict != GradePass
@@ -721,6 +730,9 @@ type Side struct {
 	Findings []finding.Finding
 	// Items are that side's rules and criteria of the document's contract.
 	Items []contract.Item
+	// NotApplicable maps each criterion of Items that does not apply to the
+	// document under that side's contracts to why, as in Subject.
+	NotApplicable map[string]string
 }
 
 // ContractChange is the contract-change report for one document: what fails
@@ -735,7 +747,7 @@ func ContractChange(r Report) []finding.Finding {
 			return nil
 		}
 		in := Input{Doc: r.Doc, Bars: sd.Bars, Bar: r.Met, Findings: sd.Findings, Items: sd.Items,
-			Grades: Grades(r.State, r.ContentHash, r.Quotable, sd.Items)}
+			Grades: Grades(r.State, r.ContentHash, r.Quotable, sd.Items, sd.NotApplicable)}
 		if r.State != nil {
 			in.Tolerated = r.State.Bars.Level[r.Met].Tolerated
 		}
@@ -764,7 +776,8 @@ func ContractChange(r Report) []finding.Finding {
 // Grade is what a criterion reads for the current content: a named override,
 // or the stored verdicts of one prompt and judge.
 type Grade struct {
-	// Verdict is GradePass, GradeFail or GradeUnknown.
+	// Verdict is GradePass, GradeFail or GradeUnknown, or GradeNA for a
+	// criterion that does not apply, whose Note then says why.
 	Verdict string
 	// Judge is the judge of the verdicts read, as name@version; "" for an
 	// override.
@@ -828,18 +841,38 @@ func (g Grade) message() string {
 // nothing for the content is missing, which is "not graded". A state of
 // another hash version has no usable grade.
 //
+// notApplicable maps each criterion that does not apply to the document now
+// to why, as the caller decides it from the contract and the text; bar knows
+// neither. Such a criterion reads GradeNA with why as its Note, whatever
+// state there is, unless an override for the content decides first; its
+// stored verdicts are not read. Nothing stores GradeNA: a stored verdict
+// that says it is outside the vocabulary.
+//
 // See docs/architecture.md#bar-verdict and docs/architecture.md#cache.
-func Grades(st *state.Doc, contentHash, quotable string, items []contract.Item) map[string]Grade {
-	if st == nil || st.HashVersion != hash.HashVersion || contentHash == "" {
-		return nil
+func Grades(st *state.Doc, contentHash, quotable string, items []contract.Item, notApplicable map[string]string) map[string]Grade {
+	usable := st != nil && st.HashVersion == hash.HashVersion && contentHash != ""
+	var out map[string]Grade
+	if usable {
+		out = map[string]Grade{}
 	}
-	out := map[string]Grade{}
 	for _, it := range items {
 		if it.Kind != contract.KindCriterion {
 			continue
 		}
-		if o, ok := st.Overrides[it.ID]; ok && o.ContentHash == contentHash {
-			out[it.ID] = Grade{Verdict: vocabulary(o.Verdict), Date: o.Date, Override: true, By: o.By, Note: o.Note}
+		if usable {
+			if o, ok := st.Overrides[it.ID]; ok && o.ContentHash == contentHash {
+				out[it.ID] = Grade{Verdict: vocabulary(o.Verdict), Date: o.Date, Override: true, By: o.By, Note: o.Note}
+				continue
+			}
+		}
+		if why, ok := notApplicable[it.ID]; ok {
+			if out == nil {
+				out = map[string]Grade{}
+			}
+			out[it.ID] = Grade{Verdict: GradeNA, Note: why}
+			continue
+		}
+		if !usable {
 			continue
 		}
 		if g, ok := stored(st.Grades[it.ID], contentHash, it.Hash, quotable); ok {
@@ -849,7 +882,8 @@ func Grades(st *state.Doc, contentHash, quotable string, items []contract.Item) 
 	return out
 }
 
-// vocabulary returns v when it is a verdict, else GradeUnknown.
+// vocabulary returns v when it is a verdict a judge or a person can record,
+// else GradeUnknown. GradeNA is not one.
 func vocabulary(v string) string {
 	switch v {
 	case GradePass, GradeFail, GradeUnknown:

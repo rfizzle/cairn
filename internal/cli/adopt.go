@@ -94,8 +94,9 @@ func runAdopt(args []string, env Env) int {
 			return ExitUsage
 		}
 		items := ws.items(d)
+		grades := gradesOf(st, d, items)
 		out, err := bar.Adopt(st, bar.Request{
-			Input:       bar.Input{Doc: p, Bars: bars, Bar: b, Findings: findings, Items: items, Grades: gradesOf(st, d, items)},
+			Input:       bar.Input{Doc: p, Bars: bars, Bar: b, Findings: findings, Items: items, Grades: grades},
 			ContentHash: d.ContentHash,
 			Date:        date,
 		})
@@ -113,6 +114,9 @@ func runAdopt(args []string, env Env) int {
 			for _, r := range out.Refusals {
 				fmt.Fprintln(env.Stdout, "  refused: "+r)
 			}
+			for _, n := range naNotes(out.NotApplicable, grades) {
+				fmt.Fprintln(env.Stdout, "  "+n)
+			}
 			refused++
 			code = max(code, ExitFail)
 			continue
@@ -122,6 +126,9 @@ func runAdopt(args []string, env Env) int {
 			return ExitUsage
 		}
 		fmt.Fprintf(env.Stdout, "adopted  %s   %s; tolerated: %s\n", p, b, tolerated(out.Doc.Bars.Level[b].Tolerated))
+		for _, n := range naNotes(out.NotApplicable, grades) {
+			fmt.Fprintln(env.Stdout, "  "+n)
+		}
 		adopted++
 	}
 	fmt.Fprintf(env.Stdout, "\nadopt: %d adopted, %d skipped, %d refused\n", adopted, skipped, refused)

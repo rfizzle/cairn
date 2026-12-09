@@ -201,6 +201,7 @@ func (w *workspace) check(ctx context.Context, d *corpus.Document, bars []string
 	// cannot disagree. See docs/architecture.md#bar-verdict.
 	parts := make([]verdictPart, len(bars))
 	var failed bool
+	na := map[string][]finding.NotApplicable{}
 	for i, b := range bars {
 		res, err := a.verdict(b, limit)
 		if err != nil {
@@ -214,6 +215,7 @@ func (w *workspace) check(ctx context.Context, d *corpus.Document, bars []string
 					byLayer[f.Layer] = append(byLayer[f.Layer], f)
 				}
 			}
+			na = a.notApplicable(res)
 		}
 	}
 
@@ -223,7 +225,7 @@ func (w *workspace) check(ctx context.Context, d *corpus.Document, bars []string
 	for _, l := range w.layers(d) {
 		listed[l] = true
 		fs = append(fs, byLayer[l]...)
-		layers = append(layers, finding.Layer{Name: l, Pass: w.passText(d, l, passed[l])})
+		layers = append(layers, finding.Layer{Name: l, Pass: w.passText(d, l, passed[l]), NotApplicable: na[l]})
 	}
 	var extra []string
 	for l := range byLayer {
@@ -380,11 +382,11 @@ func counted(n int, one, many string) string {
 
 // verdictPart counts what decided one bar.
 type verdictPart struct {
-	rules, criteria, tolerated, advisory int
+	rules, criteria, tolerated, advisory, notApplicable int
 }
 
 func partOf(res bar.Result) verdictPart {
-	v := verdictPart{tolerated: len(res.Tolerated), advisory: len(res.Advisory)}
+	v := verdictPart{tolerated: len(res.Tolerated), advisory: len(res.Advisory), notApplicable: len(res.NotApplicable)}
 	for _, f := range res.Failing {
 		if f.Source == bar.SourceJudge {
 			v.criteria++
@@ -400,11 +402,13 @@ func (v *verdictPart) add(o verdictPart) {
 	v.criteria += o.criteria
 	v.tolerated += o.tolerated
 	v.advisory += o.advisory
+	v.notApplicable += o.notApplicable
 }
 
 // verdictLine is the last line: each bar up to the one asked for, PASS or
 // FAIL with what failed it, as the worked example prints it. A passing bar
-// names its advisory and tolerated findings.
+// names its advisory and tolerated findings and its criteria that do not
+// apply.
 //
 // See docs/architecture.md#worked-example.
 func verdictLine(bars []string, parts []verdictPart) string {
@@ -427,6 +431,9 @@ func verdictLine(bars []string, parts []verdictPart) string {
 		}
 		if v.advisory > 0 {
 			why = append(why, fmt.Sprintf("%d advisory", v.advisory))
+		}
+		if v.notApplicable > 0 {
+			why = append(why, fmt.Sprintf("%d not applicable", v.notApplicable))
 		}
 		out[i] = b + ": PASS"
 		if len(why) > 0 {

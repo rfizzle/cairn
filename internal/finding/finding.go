@@ -69,6 +69,15 @@ type Layer struct {
 	// Pass lists, as the caller words it, what ran in the layer and found
 	// nothing. Empty when nothing passed.
 	Pass string `json:"pass,omitempty"`
+	// NotApplicable are the criteria of the layer that do not apply to the
+	// document, each with why, as the caller words it.
+	NotApplicable []NotApplicable `json:"not_applicable,omitempty"`
+}
+
+// NotApplicable is a criterion that does not apply to a document, and why.
+type NotApplicable struct {
+	ID  string `json:"id"`
+	Why string `json:"why"`
 }
 
 // Provenance says where one contract item came from and what shadowed it.

@@ -483,7 +483,7 @@ A trial graded real documents with a real model and compared the results with an
 ## Item 34a: `applies_when` on a criterion, read as `n/a` by every command
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: none
 - Touches: `internal/contract/parse.go` (`criterionKeys` gains `applies_when`; `buildItem` checks the table shape: exactly one of `section` and `find`, `scope` only with `find`, strings only, id shape), `internal/contract/keys.go` (the rows), `internal/rule/build.go` (`checkCriterion`: section ids through `aliases`, `find` compiles, `scope` vocabulary, both anchors match `find`), `internal/rule/applies.go` (new: `Applies`; regions as the pattern rule's, comments stripped) and `applies_test.go`, `internal/hash/funcs.go` (`excludedItemKeys` gains `applies_when`, if open question 1 is decided as recommended), `internal/bar/bar.go` (`GradeNA`; `criteria` treats it as met; `Result.NotApplicable`), `internal/bar/ratchet.go` (`Grades` parameter; `Subject.NotApplicable`, `Report.NotApplicable`; `heldBelowPass`), `internal/bar/bar_test.go`, `ratchet_test.go`, `internal/cli/assess.go` (`gradesOf` evaluates and passes the map), `internal/cli/ci.go` (the three `Subject`/`Report` sites), `internal/cli/check.go` (`verdictPart`, `verdictLine`), `internal/cli/grade.go` (`call`: no requests for an `n/a` criterion; `writeCall` prints the `n/a` label and why; counts), `testdata/golden/check/*`, `testdata/golden/ci/*`, `docs/reference/contract.md` (regenerated), `docs/architecture.md` (5, 8), `docs/decisions.md` (D14) (planned)

@@ -1,0 +1,26 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Attested   structure never, substance never
+
+universal
+  pass   placeholder, empty-section, single-purpose
+  note   paragraph-length   "Review Turnaround", line 58   [advisory]
+         Split a paragraph of more than 100 words. The paragraph has 112 words, over 100.
+         fix: split the paragraph
+
+pack: handbook
+  pass   id-header-format, owner-required, title-link-syntax, banned-terms
+
+tier: canonical
+  pass   reusable
+
+type: standard
+  pass   requirement-level-case, value-derivation, prescriptive-precision, metadata (version, last_updated), sections scope, values, requirements
+  n/a    citation-form   not applicable: nothing in the body matches (?i)\b(PCI[ -]DSS|NIST)\b
+
+relationships
+  pass   14 links resolve; tier direction; must-reference value (2 derives edges)
+
+structure: PASS (1 advisory)      substance: PASS (1 advisory, 1 not applicable)

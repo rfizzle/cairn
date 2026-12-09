@@ -132,7 +132,7 @@ func readGrade(t *testing.T, root, id string) (bar.Grade, bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, ok := bar.Grades(st, content, quotable(string(text)), []contract.Item{items[id]})[id]
+	g, ok := bar.Grades(st, content, quotable(string(text)), []contract.Item{items[id]}, nil)[id]
 	return g, ok
 }
 

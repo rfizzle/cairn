@@ -163,12 +163,13 @@ func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestAr
 		return ExitUsage
 	}
 	items := ws.items(d)
+	grades := gradesOf(st, d, items)
 	out, err := bar.Attest(st, bar.Request{
 		Input: bar.Input{
 			Doc: p, Bars: ws.barNames(), Bar: a.bar, Findings: findings, Items: items,
 			// Stored grades are read, never asked for.
 			// See docs/architecture.md#bar-verdict.
-			Grades: gradesOf(st, d, items),
+			Grades: grades,
 		},
 		ContentHash: d.ContentHash,
 		Tolerate:    a.tolerate,
@@ -180,7 +181,7 @@ func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestAr
 		fmt.Fprintf(env.Stderr, "cairn attest: %s: %v\n", p, err)
 		return ExitUsage
 	}
-	if err := writeAttest(env.Stdout, d, out); err != nil {
+	if err := writeAttest(env.Stdout, d, out, grades); err != nil {
 		fmt.Fprintln(env.Stderr, "cairn attest:", err)
 		return ExitUsage
 	}
@@ -255,8 +256,9 @@ func followMoves(ctx context.Context, env Env, ws *workspace, named []string, cm
 }
 
 // writeAttest prints the findings that fail the bar and the advisory ones,
-// grouped by layer, then why a tolerance was refused, then the answer.
-func writeAttest(w io.Writer, d *corpus.Document, out bar.Outcome) error {
+// grouped by layer, then why a tolerance was refused, then which criteria do
+// not apply and why, as grades read them, then the answer.
+func writeAttest(w io.Writer, d *corpus.Document, out bar.Outcome, grades map[string]bar.Grade) error {
 	var lines []string
 	for _, r := range out.Refusals {
 		lines = append(lines, "refused: "+r)
@@ -264,6 +266,7 @@ func writeAttest(w io.Writer, d *corpus.Document, out bar.Outcome) error {
 	for _, s := range out.Notes {
 		lines = append(lines, "note: "+s)
 	}
+	lines = append(lines, naNotes(out.NotApplicable, grades)...)
 	if out.Attested {
 		at := out.Doc.Bars.Level[out.Bar]
 		lines = append(lines, fmt.Sprintf("%s: PASS, attested by %s on %s; tolerated: %s",
@@ -276,6 +279,16 @@ func writeAttest(w io.Writer, d *corpus.Document, out bar.Outcome) error {
 		Document: d.Path, Type: d.Type, Tier: d.Tier, Bar: out.Bar,
 		Verdict: strings.Join(lines, "\n"),
 	})
+}
+
+// naNotes are the notes attest and adopt print for the criteria ids that do
+// not apply: `note: x is not applicable: …`.
+func naNotes(ids []string, grades map[string]bar.Grade) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, fmt.Sprintf("note: %s is %s", id, grades[id].Note))
+	}
+	return out
 }
 
 // tolerated lists tolerances as "rule n", in rule order, or "none".

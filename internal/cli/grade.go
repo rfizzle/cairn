@@ -29,6 +29,7 @@ import (
 	"github.com/rfizzle/cairn/internal/judge/execjudge"
 	"github.com/rfizzle/cairn/internal/markdown"
 	"github.com/rfizzle/cairn/internal/model"
+	"github.com/rfizzle/cairn/internal/rule"
 	"github.com/rfizzle/cairn/internal/state"
 )
 
@@ -401,6 +402,7 @@ type gradeCall struct {
 	skipped  bool            // an override stands and --fresh is not given: nothing is asked
 	section  string          // the section id the criterion names, "" for the whole document
 	absent   bool            // the criterion names a section the document lacks: nothing is asked or stored
+	na       string          // why the criterion does not apply to the document now: nothing is asked or stored; "" when it applies
 	read     bar.Grade       // what check reads for the criterion
 	hasRead  bool
 }
@@ -750,7 +752,7 @@ func (p *gradePlan) readBack(st *state.Doc) {
 	for _, c := range p.calls {
 		items = append(items, c.item)
 	}
-	grades := bar.Grades(st, p.doc.ContentHash, quotable(p.doc.Text), items)
+	grades := gradesOf(st, p.doc, items)
 	for i := range p.calls {
 		p.calls[i].read, p.calls[i].hasRead = grades[p.calls[i].item.ID]
 	}
@@ -769,6 +771,13 @@ func (r *gradeRun) call(d *corpus.Document, st *state.Doc, it contract.Item) (gr
 		}
 	}
 	if c.skipped {
+		return c, nil
+	}
+	// A criterion that does not apply to the document now is not asked, and
+	// nothing is stored for it: check reads it as n/a.
+	// See docs/architecture.md#not-applicable.
+	if ok, why := rule.Applies(d, it); !ok {
+		c.na = why
 		return c, nil
 	}
 	// A criterion that names a section is graded on that section alone, under
@@ -1111,6 +1120,10 @@ type gradeCounts struct {
 // usage of those that were accepted. A call rejected counts as a call and as
 // rejected, and gives no verdict of its own.
 func (n *gradeCounts) add(c gradeCall) {
+	if c.na != "" {
+		// A criterion that does not apply is neither graded nor reused.
+		return
+	}
 	switch {
 	case !c.hasRead:
 	case c.verdict() == bar.GradePass:
@@ -1268,6 +1281,7 @@ const (
 	labelReuse    = "reuse"
 	labelSkip     = "skip"
 	labelAbsent   = "absent"
+	labelNA       = "n/a"
 	detailIndent  = "           "
 )
 
@@ -1292,6 +1306,10 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall, transport st
 	}
 	if c.absent {
 		fmt.Fprintf(b, "  %-8s %s   %s\n", labelAbsent, id, c.absentNote())
+		return
+	}
+	if c.na != "" {
+		fmt.Fprintf(b, "  %-8s %s   %s\n", labelNA, id, c.na)
 		return
 	}
 	runs := c.runs()
