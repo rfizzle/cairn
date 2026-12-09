@@ -886,9 +886,25 @@ Answered by the owner on 2026-12-09. Where an answer changes a part above, this 
 
 ### The score (confirmed 2026-12-09, "for now")
 
-- A document's score is the share of its contract items, up to its type's target bar, that it meets: rules that pass and criteria graded as passed. A criterion not yet graded is counted as not met and shown as its own count, so a reader can tell "failing" from "not graded".
+- A document's score is the share of its contract items, up to its type's target bar, that it meets: rules that pass and criteria graded as passed.
+- A criterion that is not graded, or graded unknown, is left out of the share and shown as its own count, so a reader can tell "failing" from "not graded".
+- Beside the share, the report says whether every blocking item is met, as a plain yes or no. Weight never offsets a failed blocking item.
 - Each item is weighted by its level, so a blocking item counts for more than an advisory one. The weights are fixed in code and listed in the report's reference page; they are not configurable for now.
 - A type and the library show the count of documents at target, and the same share summed over their documents.
 - Every score is printed with its direction: the fixes ranked by how many items, and how many documents, each would move.
 - The score is computed from the same findings as `check` and `report`. Nothing is stored. It is never an input to `ci` or to a bar.
 - A type with no target has no score.
+
+### Decisions taken from the critic survey (2026-12-09)
+
+The owner accepted the recommendations of `docs/research/2026-12-09-llm-critic-survey.md`. The two that touch reports are in the score above. The rest bind the grading design, which is written before grading is built:
+
+- A stored verdict records the judge model, the prompt hash and the contract version beside the content hash, and is reused only when all match.
+- One criterion per call, with only the section it needs where the criterion names one.
+- The judge gives the quote and the reason before the verdict. The quote is checked as a normalised substring of the document; a quote that is not found makes the verdict unknown, never pass.
+- A labelled set per document type, with pass and fail examples, measures the judge before it is trusted; agreement is reported as true-positive and true-negative rates, not plain accuracy.
+- When the judge model, the prompt or a criterion changes, the labelled set is rerun before any document is regraded.
+- A borderline criterion is graded more than once and the majority wins; disagreement is unknown.
+- A person can override a verdict; the record holds who, when, which criterion and why, and feeds the labelled set.
+- A document's own claims that it meets a criterion are not evidence.
+

@@ -363,7 +363,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 - Depends on: 27
 - Parallel with: none
 - Touches: `internal/judge`, `internal/judge/judgetest`, `internal/cli/grade.go`, `internal/bar`, `internal/state` (planned)
-- Acceptance: As increment 3 of `docs/research/2026-12-09-build-order.md`, with the examples' criteria as the first calibration set. A design note and a split into items come first.
+- Acceptance: As increment 3 of `docs/research/2026-12-09-build-order.md`, with the examples' criteria as the first calibration set. A design note and a split into items come first; it applies the decisions taken from the critic survey (the increment 2 design, section 12).
 - Gate: `make check`
 
 ## Item 33: drift increment (to be split when started)
