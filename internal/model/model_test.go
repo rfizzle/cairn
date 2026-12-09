@@ -1,0 +1,264 @@
+package model
+
+import (
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func fsOf(toml string) fstest.MapFS {
+	return fstest.MapFS{File: {Data: []byte(toml)}}
+}
+
+func TestLoadAbsentFileGivesDefaults(t *testing.T) {
+	m, err := Load(fstest.MapFS{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(m.Corpus.Include, []string{"**/*.md"}) {
+		t.Errorf("include = %v", m.Corpus.Include)
+	}
+	if len(m.Bars) != 2 || m.Bars[0].Name != "structure" || m.Bars[1].Name != "substance" {
+		t.Errorf("bars = %v", m.Bars)
+	}
+	if m.Lifecycle.RetiredField != "archived" || !reflect.DeepEqual(m.Lifecycle.RetiredValues, []string{"true"}) || m.Lifecycle.VersionField != "version" {
+		t.Errorf("lifecycle = %+v", m.Lifecycle)
+	}
+	if len(m.Types) != 0 || m.Judge.Exec != nil || m.Judge.LLM != nil {
+		t.Errorf("types or judge not empty: %+v", m)
+	}
+}
+
+func TestLoadEmptyFileGivesDefaults(t *testing.T) {
+	m, err := Load(fsOf(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Corpus.Include) != 1 || len(m.Bars) != 2 {
+		t.Errorf("model = %+v", m)
+	}
+}
+
+func TestLoadFixtureModel(t *testing.T) {
+	m, err := Load(os.DirFS("../../testdata/handbook"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, ty := range m.Types {
+		names = append(names, ty.Name)
+	}
+	want := []string{"value", "standard", "proposal", "decision", "runbook", "glossary"}
+	if !reflect.DeepEqual(names, want) {
+		t.Errorf("types in file order = %v, want %v", names, want)
+	}
+	if m.Corpus.Name != "engineering-handbook" {
+		t.Errorf("name = %q", m.Corpus.Name)
+	}
+	if m.Bars[0].Description == "" {
+		t.Error("bar description lost")
+	}
+	dec := m.Types[3]
+	if !reflect.DeepEqual(dec.MustReference, []Alternatives{{"standard", "value"}}) {
+		t.Errorf("must_reference = %v", dec.MustReference)
+	}
+	if !m.Types[0].MayReferenceSet || len(m.Types[0].MayReference) != 0 {
+		t.Errorf("may_reference = %v set=%v", m.Types[0].MayReference, m.Types[0].MayReferenceSet)
+	}
+	if g := m.Types[5]; g.Tier != "" || g.Match.Directory != "Glossary" {
+		t.Errorf("glossary = %+v", g)
+	}
+	if !reflect.DeepEqual(m.Tiers.Orthogonal, []string{"glossary"}) {
+		t.Errorf("orthogonal = %v", m.Tiers.Orthogonal)
+	}
+}
+
+const full = `
+[cairn]
+min_version = "0.3.0"
+
+[corpus]
+include = ["**/*.md"]
+exclude = ["Templates/**", "**/README.md"]
+packs = ["handbook"]
+navigation_sections = ["Related"]
+
+[tiers]
+order = ["foundational", "applied"]
+orthogonal = ["notes"]
+orthogonal_documents = ["Home.md"]
+
+[lifecycle]
+retired = { field = "status", values = ["Deprecated", "Archived"] }
+version = { field = "rev" }
+
+[types.proposal]
+tier = "applied"
+match = { path = "Proposals/**/Proposal.md" }
+must_reference = ["standard | record"]
+
+[types.record]
+tier = "applied"
+match = { path_regex = '^Decisions/ADR-\d{3} - .+\.md$', h1 = "ADR" }
+
+[types.standard]
+tier = "foundational"
+match = { filename = "Std - *.md", h1_regex = '^(Runbook|Playbook): ', content_regex = '^\| Decision \| Status \|' }
+may_reference = ["standard"]
+
+[types.notes]
+match = { directory = "Notes/" }
+
+[judge.exec]
+command = ["claude", "-p"]
+model = "m-1"
+
+[judge.llm]
+provider = "anthropic"
+model = "m-2"
+`
+
+func TestLoadFullModel(t *testing.T) {
+	m, err := Load(fsOf(full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Cairn.MinVersion != "0.3.0" {
+		t.Errorf("min_version = %q", m.Cairn.MinVersion)
+	}
+	if !reflect.DeepEqual(m.Corpus.Packs, []string{"handbook"}) || !reflect.DeepEqual(m.Corpus.NavigationSections, []string{"Related"}) {
+		t.Errorf("corpus = %+v", m.Corpus)
+	}
+	if !reflect.DeepEqual(m.Tiers.OrthogonalDocuments, []string{"Home.md"}) {
+		t.Errorf("orthogonal_documents = %v", m.Tiers.OrthogonalDocuments)
+	}
+	if m.Lifecycle.RetiredField != "status" || len(m.Lifecycle.RetiredValues) != 2 || m.Lifecycle.VersionField != "rev" {
+		t.Errorf("lifecycle = %+v", m.Lifecycle)
+	}
+	rec := m.Types[1]
+	if !rec.Match.PathRegex.MatchString("Decisions/ADR-001 - Pick a database.md") || rec.Match.H1 != "ADR" {
+		t.Errorf("record match = %+v", rec.Match)
+	}
+	std := m.Types[2]
+	if got := std.Match.Keys(); !reflect.DeepEqual(got, []string{"filename", "h1_regex", "content_regex"}) {
+		t.Errorf("match keys = %v", got)
+	}
+	if !std.Match.ContentRegex.MatchString("intro\n| Decision | Status |\n") {
+		t.Error("content_regex is not multi-line")
+	}
+	if m.Types[3].Match.Directory != "Notes" {
+		t.Errorf("directory = %q", m.Types[3].Match.Directory)
+	}
+	if m.Judge.Exec == nil || m.Judge.Exec.Model != "m-1" || m.Judge.LLM == nil || m.Judge.LLM.Provider != "anthropic" {
+		t.Errorf("judge = %+v", m.Judge)
+	}
+}
+
+func TestLoadErrors(t *testing.T) {
+	const types = `
+[tiers]
+order = ["low", "high"]
+[types.a]
+tier = "low"
+match = { directory = "A" }
+`
+	cases := []struct {
+		name string
+		toml string
+		want []string // every one must appear in the error
+	}{
+		{"syntax error", "[corpus\nname = 1", []string{File + ":2:", "table name"}},
+		{"unknown top-level key", "[corpus]\nname = \"x\"\n\n[bogus]\nx = 1\n", []string{File + ":4:", "bogus"}},
+		{"unknown nested key", "[corpus]\nname = \"x\"\ncolour = 1\n", []string{File + ":3:", "corpus.colour", "unknown key"}},
+		{"unknown judge", "[judge.other]\ncommand = [\"x\"]\n", []string{"judge.other", "unknown key"}},
+		{"wrong type", "[corpus]\ninclude = \"x\"\n", []string{"include"}},
+		{"bad min_version", "[cairn]\nmin_version = \"1.2\"\n", []string{File + ":2:", "cairn.min_version", "N.N.N"}},
+		{"empty include", "[corpus]\ninclude = []\n", []string{"corpus.include", "at least one"}},
+		{"bad glob", "[corpus]\nexclude = [\"[\"]\n", []string{"corpus.exclude", "valid glob"}},
+		{"bad pack name", "[corpus]\npacks = [\"A/b\"]\n", []string{"corpus.packs"}},
+		{"empty bars", "[bars]\norder = []\n", []string{"bars.order", "at least one"}},
+		{"duplicate bar", "[bars]\norder = [\"a\", \"a\"]\n", []string{"bars.order", "twice"}},
+		{"bar table not in order", "[bars]\norder = [\"a\"]\n[bars.b]\ndescription = \"x\"\n", []string{File + ":3:", "bars.b", "not in bars.order"}},
+		{"unknown bar key", "[bars]\norder = [\"a\"]\n[bars.a]\ncolour = \"x\"\n", []string{"bars.a.colour", "unknown key"}},
+		{"duplicate tier", "[tiers]\norder = [\"a\", \"a\"]\n", []string{"tiers.order", "twice"}},
+		{"orthogonal undefined", "[tiers]\northogonal = [\"ghost\"]\n", []string{"tiers.orthogonal", "ghost"}},
+		{"orthogonal document absolute", "[tiers]\northogonal_documents = [\"/Home.md\"]\n", []string{"tiers.orthogonal_documents", "relative"}},
+		{"type without tier", "[types.a]\nmatch = { directory = \"A\" }\n", []string{File + ":1:", "types.a.tier", "required"}},
+		{"type tier unknown", types + "[types.b]\ntier = \"mid\"\nmatch = { directory = \"B\" }\n", []string{"types.b.tier", "tiers.order"}},
+		{"fallback type", types + "[types.document]\ntier = \"low\"\nmatch = { directory = \"D\" }\n", []string{"types.document", "fallback"}},
+		{"type name", types + "[types.Bad_Name]\ntier = \"low\"\nmatch = { directory = \"D\" }\n", []string{"types.Bad_Name"}},
+		{"no match", types + "[types.b]\ntier = \"low\"\n", []string{"types.b.match", "at least one"}},
+		{"empty match", types + "[types.b]\ntier = \"low\"\nmatch = {}\n", []string{"types.b.match", "at least one"}},
+		{"unknown match key", types + "[types.b]\ntier = \"low\"\nmatch = { directory = \"B\", bogus = \"x\" }\n", []string{"types.b.match.bogus", "valid keys are directory"}},
+		{"empty match value", types + "[types.b]\ntier = \"low\"\nmatch = { h1 = \"\" }\n", []string{"types.b.match.h1", "empty"}},
+		{"bad path_regex", types + "[types.b]\ntier = \"low\"\nmatch = { path_regex = \"(\" }\n", []string{"types.b.match.path_regex", "regular expression"}},
+		{"bad content_regex", types + "[types.b]\ntier = \"low\"\nmatch = { content_regex = \"[\" }\n", []string{"types.b.match.content_regex"}},
+		{"bad filename glob", types + "[types.b]\ntier = \"low\"\nmatch = { filename = \"[\" }\n", []string{"types.b.match.filename", "glob"}},
+		{"filename with slash", types + "[types.b]\ntier = \"low\"\nmatch = { filename = \"a/b.md\" }\n", []string{"types.b.match.filename", "not a path"}},
+		{"directory escapes", types + "[types.b]\ntier = \"low\"\nmatch = { directory = \"../x\" }\n", []string{"types.b.match.directory"}},
+		{"must_reference empty alternative", types + "[types.b]\ntier = \"low\"\nmatch = { directory = \"B\" }\nmust_reference = [\"a |\"]\n", []string{"types.b.must_reference", "empty alternative"}},
+		{"must_reference undefined", types + "[types.b]\ntier = \"low\"\nmatch = { directory = \"B\" }\nmust_reference = [\"a | ghost\"]\n", []string{"types.b.must_reference", "ghost"}},
+		{"may_reference undefined", types + "[types.b]\ntier = \"low\"\nmatch = { directory = \"B\" }\nmay_reference = [\"ghost\"]\n", []string{"types.b.may_reference", "ghost"}},
+		{"retired without values", "[lifecycle]\nretired = { field = \"status\" }\n", []string{"lifecycle.retired.values"}},
+		{"retired without field", "[lifecycle]\nretired = { values = [\"x\"] }\n", []string{"lifecycle.retired.field"}},
+		{"retired empty value", "[lifecycle]\nretired = { field = \"s\", values = [\"\"] }\n", []string{"lifecycle.retired.values", "empty"}},
+		{"version without field", "[lifecycle]\nversion = {}\n", []string{"lifecycle.version.field"}},
+		{"exec without command", "[judge.exec]\nmodel = \"m\"\n", []string{File + ":1:", "judge.exec.command", "required"}},
+		{"llm without model", "[judge.llm]\nprovider = \"p\"\n", []string{"judge.llm.model", "required"}},
+		{"llm without provider", "[judge.llm]\nmodel = \"m\"\n", []string{"judge.llm.provider", "required"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Load(fsOf(tc.toml))
+			if err == nil {
+				t.Fatal("no error")
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error %q lacks %q", err, w)
+				}
+			}
+		})
+	}
+}
+
+func TestLoadReportsEveryProblem(t *testing.T) {
+	_, err := Load(fsOf("[cairn]\nmin_version = \"x\"\n[corpus]\ninclude = []\n"))
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, w := range []string{"cairn.min_version", "corpus.include"} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error %q lacks %q", err, w)
+		}
+	}
+}
+
+func TestLoadTypeOrderIsFileOrder(t *testing.T) {
+	src := `
+[tiers]
+order = ["t"]
+[types.zeta]
+tier = "t"
+match = { directory = "Z" }
+[types.alpha]
+tier = "t"
+match = { directory = "A" }
+[types.mid]
+tier = "t"
+match = { directory = "M" }
+`
+	m, err := Load(fsOf(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, ty := range m.Types {
+		got = append(got, ty.Name)
+	}
+	if want := []string{"zeta", "alpha", "mid"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
+	}
+}

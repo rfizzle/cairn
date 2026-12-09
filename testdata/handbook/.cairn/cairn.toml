@@ -1,20 +1,31 @@
 # The model of the fixture corpus: a neutral engineering handbook. Contracts
 # and the handbook pack arrive with the items that read them.
 [corpus]
-name    = "engineering-handbook"
-include = ["**/*.md"]
-exclude = ["README.md", "Drafts/**"]
+name                = "engineering-handbook"
+include             = ["**/*.md"]
+exclude             = ["README.md", "Drafts/**"]
+packs               = []
+navigation_sections = ["Related", "See Also", "References"]
 
 [bars]
 order = ["structure", "substance"]
+[bars.structure]
+description = "Metadata, required sections, links resolve, tier direction, must-reference."
+[bars.substance]
+description = "Structure, plus every pass/fail criterion passes, plus no unresolved drift."
 
 [tiers]
 order      = ["foundational", "canonical", "applied"]
 orthogonal = ["glossary"]
 
+[lifecycle]
+retired = { field = "archived", values = ["true"] }
+version = { field = "version" }
+
 [types.value]
-tier  = "foundational"
-match = { directory = "Values" }
+tier          = "foundational"
+match         = { directory = "Values" }
+may_reference = []
 
 [types.standard]
 tier           = "canonical"
@@ -37,5 +48,4 @@ match          = { directory = "Runbooks" }
 must_reference = ["standard"]
 
 [types.glossary]
-tier  = "glossary"
 match = { directory = "Glossary" }

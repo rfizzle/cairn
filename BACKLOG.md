@@ -38,7 +38,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 2: `model` loader
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 0
 - Parallel with: 1, 3, 4
 - Touches: `internal/model`, `testdata/handbook/.cairn/cairn.toml` (planned)
