@@ -86,7 +86,7 @@ internal/
   gitx/           the Git interface, exec implementation, fake, gitfs
   model/          cairn.toml to Model: bars, tiers, types, lifecycle
   pack/           (planned) pack.toml: resolvers, metadata sources, headers, rules
-  contract/       (planned) contract files merged by layer, item hashes
+  contract/       contract files merged by layer, item hashes
   corpus/         (planned) discovery, Document loading, type resolution, index
   finding/        Finding, fingerprint, text, JSON and SARIF output
   rule/           (planned) the runner and the rule types

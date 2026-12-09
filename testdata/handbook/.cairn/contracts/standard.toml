@@ -1,0 +1,65 @@
+[contract]
+type = "standard"
+purpose = """
+Rules for one topic that every team follows. Each rule traces to a Value
+with a link. Each rule carries MUST, SHOULD, or MAY and concrete parameters.
+A reader can apply it without asking the author.
+"""
+disable = []
+
+[authoring]
+template  = "Templates/standard.md"
+directory = "Standards"
+filename  = "{Title}.md"
+h1        = "Standard: {Title}"
+questions = ["What does this govern?", "What problem does standardising it solve?"]
+
+[metadata]
+version      = { required = true, pattern = '^\d+\.\d+$', bar = "structure" }
+last_updated = { required = true, format = "YYYY-MM-DD", bar = "structure" }
+
+[[section]]
+id            = "scope"
+match         = ["Purpose and Scope", "Scope"]
+required      = true
+authoritative = false
+bar           = "structure"
+
+[[section]]
+id            = "values"
+match         = ["Values", "Why"]
+required      = true
+authoritative = true
+derivation    = true
+bar           = "structure"
+
+[[section]]
+id            = "requirements"
+match         = ["Requirements", "Rules"]
+required      = true
+authoritative = true
+bar           = "structure"
+
+[[rule]]
+id      = "requirement-level-case"
+type    = "pattern"
+scope   = "sections:requirements"
+find    = '\b(must|should|may)( not)?\b'
+bar     = "structure"
+message = "Write requirement levels in capitals: MUST, SHOULD, MAY."
+
+[[criterion]]
+id          = "value-derivation"
+question    = "Does every rule trace to a value, and does every value named link to a Values page?"
+evidence    = "Quote one rule and the value it traces to."
+pass_anchor = "Each rule names the value it follows; each value links a Values page; the chain can be followed in both directions."
+fail_anchor = "Values are listed without links, or rules are asserted with no value named."
+bar         = "substance"
+
+[[criterion]]
+id          = "prescriptive-precision"
+question    = "Would two teams reading the requirements make the same choices without talking to each other?"
+evidence    = "Quote the most ambiguous requirement, or the one that shows the standard."
+pass_anchor = "Requirement levels are explicit and parameters are concrete (intervals, sizes, scopes). Conditions for SHOULD deviations are stated."
+fail_anchor = "Requirements use 'consider', 'appropriately', 'ensure' without parameters."
+bar         = "substance"

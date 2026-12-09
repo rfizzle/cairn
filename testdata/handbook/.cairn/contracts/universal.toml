@@ -1,0 +1,43 @@
+# Rules every document in the handbook follows, whatever its type.
+
+[metadata]
+version      = { required = true, pattern = '^\d+(\.\d+)*$', bar = "structure" }
+last_updated = { required = true, format = "YYYY-MM-DD", bar = "structure" }
+
+[[rule]]
+id      = "placeholder"
+type    = "pattern"
+scope   = "body"
+forbid  = '\b(TODO|TBD|FIXME)\b'
+bar     = "structure"
+message = "Replace the placeholder with the content, or remove it."
+
+[[rule]]
+id      = "empty-section"
+type    = "section"
+empty   = false
+bar     = "structure"
+message = "A section needs a body."
+
+[[rule]]
+id      = "paragraph-length"
+type    = "pattern"
+scope   = "body"
+max     = { words = 100 }
+bar     = "none"
+message = "Split a paragraph of more than 100 words."
+
+[[rule]]
+id      = "drift-suspect"
+type    = "pin"
+state   = "suspect"
+bar     = "substance"
+message = "An upstream document changed since this one was confirmed."
+
+[[criterion]]
+id          = "single-purpose"
+question    = "Does the document answer one question, and say which in its first paragraph?"
+evidence    = "Quote the sentence that states the question the document answers."
+pass_anchor = "The first paragraph names the one question; every section serves it."
+fail_anchor = "The document covers several topics, or the reader must read on to learn what it is for."
+bar         = "substance"

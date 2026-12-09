@@ -1,0 +1,53 @@
+[contract]
+type = "proposal"
+purpose = """
+A change someone asks the organisation to adopt. It states why, what is
+proposed and what is still open, so a reviewer can decide without asking the
+author.
+"""
+# A proposal is a working paper, so long paragraphs are tolerated.
+disable = ["paragraph-length"]
+
+[authoring]
+template  = "Templates/proposal.md"
+directory = "Proposals"
+filename  = "{Title}.md"
+h1        = "{Title}"
+questions = ["What is the problem?", "What do you propose, and what is still open?"]
+
+[[section]]
+id            = "summary"
+match         = ["Summary"]
+required      = true
+authoritative = false
+bar           = "structure"
+
+[[section]]
+id            = "motivation"
+match         = ["Motivation", "Problem"]
+required      = true
+authoritative = false
+bar           = "structure"
+
+[[section]]
+id            = "proposal"
+match         = ["Proposal", "Recommendation"]
+required      = true
+authoritative = true
+derivation    = true
+bar           = "structure"
+
+[[section]]
+id            = "open-questions"
+match         = ["Open questions"]
+required      = true
+authoritative = false
+bar           = "structure"
+
+[[criterion]]
+id          = "motivation-evident"
+question    = "Does the motivation show a concrete problem that the proposal would solve?"
+evidence    = "Quote the sentence that names the problem and the evidence for it."
+pass_anchor = "The problem is specific, has evidence, and the proposal addresses it."
+fail_anchor = "The motivation is a preference, or the proposal does not follow from it."
+bar         = "substance"

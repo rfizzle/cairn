@@ -78,7 +78,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 6: `contract` merge and item hashes
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 1, 2
 - Parallel with: 5, 7
 - Touches: `internal/contract`, `testdata/handbook/.cairn/contracts/**` (planned)
