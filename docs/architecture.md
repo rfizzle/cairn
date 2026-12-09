@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.2 | Draft | 2026-12-09 |
+| 0.3 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -434,7 +434,7 @@ Criteria are not run by `check`. `check` reads the committed grade for the curre
   "met": "substance",
   "substance": {
     "content_hash": "sha256:9b2e…",
-    "contract_items": { "value-derivation": "sha256:…", "required-section:requirements": "sha256:…" },
+    "contract_items": { "criterion:value-derivation": "sha256:…", "section:requirements": "sha256:…" },
     "date": "2026-12-09",
     "by": "Platform Team",
     "tolerated": {}
@@ -458,7 +458,7 @@ The bar names sit beside `met` inside `bars`. `history` is a top-level key of th
 |-------|---------|
 | `met` | The highest bar currently met. A higher bar implies the lower ones. |
 | `content_hash` | The document content the attestation was made on. When it differs from the current content, `check` prints "attested at an earlier revision". The attestation still holds for the ratchet; the consumer's own process decides whether a stale attestation is good enough (section 6). |
-| `contract_items` | Item hash of every rule and criterion that was checked. This is what lets the ratchet tell a regression from a contract change. |
+| `contract_items` | Item hash of every rule and criterion that was checked, keyed by the item's kind and id (`<kind>:<id>`). This is what lets the ratchet tell a regression from a contract change. |
 | `tolerated` | Finding counts accepted at attestation time, per rule. See "Tolerances". |
 | `history` (top level) | Every attest, lower, and tolerate event with name and reason. |
 

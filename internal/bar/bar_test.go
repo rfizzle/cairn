@@ -131,6 +131,25 @@ func TestAttestRefusesOnFindingsWithoutTolerate(t *testing.T) {
 	}
 }
 
+func TestAttestKeepsItemsOfTwoKindsWithOneID(t *testing.T) {
+	req := request("structure")
+	req.Items = []contract.Item{
+		{ID: "purpose", Kind: contract.KindRule, Bar: "structure", Hash: "sha256:rule"},
+		{ID: "purpose", Kind: contract.KindSection, Bar: "structure", Hash: "sha256:section"},
+	}
+	out, err := Attest(nil, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Attested {
+		t.Fatalf("outcome = %+v, want attested", out)
+	}
+	want := map[string]string{"rule:purpose": "sha256:rule", "section:purpose": "sha256:section"}
+	if got := out.Doc.Bars.Level["structure"].ContractItems; !reflect.DeepEqual(got, want) {
+		t.Errorf("contract_items = %v, want %v", got, want)
+	}
+}
+
 func TestAttestWritesContractItems(t *testing.T) {
 	out, err := Attest(nil, request("structure", f("paragraph-length", "universal", "")))
 	if err != nil {
@@ -141,8 +160,8 @@ func TestAttestWritesContractItems(t *testing.T) {
 	}
 	a := out.Doc.Bars.Level["structure"]
 	want := map[string]string{
-		"placeholder": "sha256:placeholder", "requirements": "sha256:requirements",
-		"broken-link": "sha256:broken-link", "banned-terms": "sha256:banned-terms",
+		"rule:placeholder": "sha256:placeholder", "section:requirements": "sha256:requirements",
+		"rule:broken-link": "sha256:broken-link", "rule:banned-terms": "sha256:banned-terms",
 	}
 	if !reflect.DeepEqual(a.ContractItems, want) {
 		t.Errorf("contract_items = %v, want %v (no advisory rule, no criterion above the bar)", a.ContractItems, want)

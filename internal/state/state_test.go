@@ -42,12 +42,12 @@ func full() *Doc {
 		Bars: Bars{Met: "substance", Level: map[string]Attestation{
 			"substance": {
 				ContentHash:   "sha256:9b2e",
-				ContractItems: map[string]string{"value-derivation": "sha256:aa", "required-section:requirements": "sha256:bb"},
+				ContractItems: map[string]string{"criterion:value-derivation": "sha256:aa", "section:requirements": "sha256:bb"},
 				Date:          "2026-12-09", By: "Platform Team", Tolerated: map[string]int{},
 			},
 			"structure": {
 				ContentHash:   "sha256:7a10",
-				ContractItems: map[string]string{"required-section:purpose": "sha256:cc"},
+				ContractItems: map[string]string{"section:purpose": "sha256:cc"},
 				Date:          "2026-11-27", By: "adoption", Tolerated: map[string]int{"title-link-syntax": 7},
 			},
 		}},

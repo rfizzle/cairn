@@ -200,10 +200,12 @@ func ceilings(st *state.Doc, in Input) map[string]int {
 		if r := rank(in.Bars, name); r < 0 || r > top {
 			continue
 		}
-		for id, h := range a.ContractItems {
-			if h == "" || current[id] != h {
+		for _, it := range in.Items {
+			h := a.ContractItems[it.Key()]
+			if h == "" || current[it.Key()] != h {
 				continue
 			}
+			id := it.ID
 			c := a.Tolerated[id]
 			if prev, ok := out[id]; !ok || c < prev {
 				out[id] = c

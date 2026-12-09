@@ -75,6 +75,13 @@ type Item struct {
 	Disabled *Origin
 }
 
+// Key is the identity of an item within a contract, <kind>:<id>: the key an
+// attestation records its item hash under. An id alone is not unique, since
+// items of two kinds may share one.
+//
+// See docs/architecture.md#attestation.
+func (it Item) Key() string { return it.Kind + ":" + it.ID }
+
 // Authoring is the [authoring] table of a type's own file.
 type Authoring struct {
 	Template  string

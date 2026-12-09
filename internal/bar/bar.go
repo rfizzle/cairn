@@ -181,12 +181,12 @@ func criteria(in Input) []finding.Finding {
 }
 
 // checked is the item hash of every rule and criterion at the bar or below,
-// by id: what an attestation records as contract_items.
+// by key: what an attestation records as contract_items.
 func checked(bars []string, items []contract.Item, bar string) map[string]string {
 	out := map[string]string{}
 	for _, it := range items {
 		if (isRule(it) || it.Kind == contract.KindCriterion) && applies(bars, it, bar) {
-			out[it.ID] = it.Hash
+			out[it.Key()] = it.Hash
 		}
 	}
 	return out

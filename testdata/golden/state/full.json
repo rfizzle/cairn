@@ -1,8 +1,8 @@
 {
   "bars": {
     "met": "substance",
-    "structure": {"by":"adoption","content_hash":"sha256:7a10","contract_items":{"required-section:purpose":"sha256:cc"},"date":"2026-11-27","tolerated":{"title-link-syntax":7}},
-    "substance": {"by":"Platform Team","content_hash":"sha256:9b2e","contract_items":{"required-section:requirements":"sha256:bb","value-derivation":"sha256:aa"},"date":"2026-12-09","tolerated":{}}
+    "structure": {"by":"adoption","content_hash":"sha256:7a10","contract_items":{"section:purpose":"sha256:cc"},"date":"2026-11-27","tolerated":{"title-link-syntax":7}},
+    "substance": {"by":"Platform Team","content_hash":"sha256:9b2e","contract_items":{"criterion:value-derivation":"sha256:aa","section:requirements":"sha256:bb"},"date":"2026-12-09","tolerated":{}}
   },
   "content_hash": "sha256:9b2e",
   "grades": {
