@@ -446,7 +446,7 @@ Later, not in this increment: section-scoped reuse (a section hash in the key's 
 ## Item 32i: tighten how stored grades are read and matched to events
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 32c, 32d
 - Parallel with: 32e
 - Touches: `internal/bar/ratchet.go`, `internal/bar/ratchet_test.go`, `internal/cli/ci_test.go`, `docs/architecture.md` (5)
