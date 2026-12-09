@@ -17,6 +17,7 @@ What was decided, when, and why. Ids are permanent and never reused; a supersede
 | D11 | Implementation follows package independence where the design conflicted | accepted |
 | D12 | Does `model.Parse` return a partial model on error? | accepted |
 | D13 | Which judge transport is built first? | accepted |
+| D14 | How is a criterion not applicable? | proposed |
 
 ## D1: What language is Cairn written in?
 
@@ -205,3 +206,16 @@ Corpus behaviour settled in implementation:
 **Why.** Under `exec` the tool runs the loop, bounds the time, records the usage, and one wrapper of a few lines serves authors, reviewers and calibration. A built-in client would name vendors and move credentials into the core, for nothing a wrapper does not already give.
 
 **Consequences.** What changes from D4: the order of the transports, and the registry, which is deferred. D4's decision on the `llm` transport stands. Under every transport the judge's identity is self-reported: `exec` checks it against `judge.exec.model` and cannot prove that the command called that model. The wrapper is a repository file, reviewed like any other. The file transport landed second, as `grade --request` and `grade --accept`, and still needed no registry: it writes and reads files beside a run rather than being a judge the model file selects. It proves less than `exec`: the tool cannot tell whether a response file was written by a fresh context or by the document's author, so it applies the same mechanical checks, records `transport = "file"`, and leaves the rest to review of the state change.
+
+## D14: How is a criterion not applicable?
+
+- Date: 2026-12-09
+- Status: proposed
+
+**Context.** A `pass` needs a quote found in the document. A criterion whose subject is absent, such as citation form in a document that cites no framework, has nothing to quote, so the judge's `pass` reads `unknown`, and `unknown` never passes a bar. The only control was `disable` per type, which also removes the criterion from the documents that do have the subject. A criterion with `section` on an optional section could never pass either: the absent section reads as not graded.
+
+**Decision.** A criterion may carry `applies_when`, one test the tool runs itself: `section = "<id>"`, or `find = '<pattern>'` with the pattern rule's scopes over the visible text. When the test fails the criterion reads `n/a`, which meets its bar. `n/a` is derived on every read from the contract and the document now and never stored; the judge is never offered it, and the prompt does not change. An override for the current content decides before it. Three points were built to the design's recommendations and wait for the owner: `applies_when` is not in the item hash; `find` matches the text with HTML comments removed, where the pattern rule does not; the default `scope` of a criterion that names a section is that section.
+
+**Why.** An answer from the model would give a lenient judge a route from a hard `fail` to a free `n/a` with nothing to quote and nothing to check. A separate applicability call is sound but doubles the calls and needs a second record kind and prompt, for cases a pattern or a heading already decides. A derived `n/a` adds nothing to forge: there is no record, so the state tripwire has nothing new to miss. Leaving the key out of the item hash keeps every stored verdict of a criterion current when the key is added, since a verdict made when the criterion applied answers the same question on the same text.
+
+**Consequences.** An author who words the subject so a `find` pattern misses it gets `n/a` for that criterion; the bounds are the contract author's reviewed pattern (a `section` test where the type allows), `check` naming every criterion that does not apply and why, and a reviewer's override. A change to the pattern is not a "contract moved" event; it can only produce a met bar or a not-graded warning, never a block. An upgrade that changes the text matched may turn an `n/a` into not graded. A test answered by the model, `applies_when.question`, is reserved for later under its own template and record.

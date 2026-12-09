@@ -192,6 +192,63 @@ func TestCriterionSectionIsInTheHash(t *testing.T) {
 	}
 }
 
+// applies_when decides only whether the grader is asked, so it is not in the
+// item hash: adding it, or changing its test, leaves the stored verdicts
+// current. See docs/decisions.md#d14-how-is-a-criterion-not-applicable.
+func TestCriterionAppliesWhenIsNotInTheHash(t *testing.T) {
+	crit := func(extra string) string {
+		return "[[criterion]]\nid = \"c\"\nquestion = \"q\"\nevidence = \"e\"\npass_anchor = \"p\"\nfail_anchor = \"f\"\nbar = \"substance\"\n" + extra
+	}
+	hashOf := func(extra string) string {
+		t.Helper()
+		set, err := load(t, map[string]string{"universal.toml": crit(extra)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		it, _ := set.For("standard").Find(KindCriterion, "c")
+		return it.Hash
+	}
+	without := hashOf("")
+	for _, extra := range []string{
+		"applies_when = { section = \"scope\" }\n",
+		"applies_when = { find = 'p' }\n",
+		"applies_when = { find = '(p|f)', scope = \"line\" }\n",
+	} {
+		if got := hashOf(extra); got != without {
+			t.Errorf("%s changed the hash: %s, was %s", strings.TrimSpace(extra), got, without)
+		}
+	}
+}
+
+// The shape of applies_when is checked when the file is read, with the file,
+// the line of the key and the key named.
+func TestCriterionAppliesWhenShape(t *testing.T) {
+	const crit = "[[criterion]]\nid = \"c\"\nquestion = \"q\"\nevidence = \"e\"\npass_anchor = \"p\"\nfail_anchor = \"f\"\nbar = \"substance\"\n"
+	cases := []struct {
+		name, line, want string
+	}{
+		{"both", `applies_when = { section = "scope", find = 'p' }`, "takes exactly one of section and find"},
+		{"neither", `applies_when = { scope = "body" }`, "takes exactly one of section and find"},
+		{"empty", `applies_when = {}`, "takes exactly one of section and find"},
+		{"scope without find", `applies_when = { section = "scope", scope = "body" }`, "scope goes with find only"},
+		{"not a table", `applies_when = "scope"`, "a criterion's applies_when is a table with section, or find and optionally scope"},
+		{"find not a string", `applies_when = { find = 3 }`, "find must be a string"},
+		{"section not a string", `applies_when = { section = ["scope"] }`, "section must be a string"},
+		{"scope not a string", `applies_when = { find = 'p', scope = 1 }`, "scope must be a string"},
+		{"unknown key", `applies_when = { find = 'p', question = "q" }`, "question: unknown key"},
+		{"section not an id", `applies_when = { section = "Not An Id" }`, `section "Not An Id" is not a section id`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := load(t, map[string]string{"universal.toml": crit + tc.line + "\n"})
+			want := "universal.toml:8: criterion.applies_when: " + tc.want
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("error = %v, want it to contain %q", err, want)
+			}
+		})
+	}
+}
+
 func TestMetadataAndSections(t *testing.T) {
 	set, err := load(t, map[string]string{
 		"universal.toml": "[metadata]\nversion = { required = true, bar = \"structure\" }\nlast_updated = { bar = \"structure\" }\n",

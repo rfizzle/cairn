@@ -250,16 +250,53 @@ func (b builder) aliases(p *params, key, id string) []string {
 }
 
 // checkCriterion reports a criterion whose section names no [[section]] id of
-// any contract, as a pattern rule's scope is reported. The shape of the key
-// is checked when the file is read.
+// any contract, as a pattern rule's scope is reported, and an applies_when
+// test that cannot be run as Applies runs it. The shape of the keys is
+// checked when the file is read.
 func (b builder) checkCriterion(it contract.Item) error {
-	id, ok := it.Fields["section"].(string)
-	if !ok {
-		return nil
-	}
 	p := &params{it: it, prefix: it.Kind, allowed: map[string]bool{}}
-	b.aliases(p, "section", id)
+	if id, ok := it.Fields["section"].(string); ok {
+		b.aliases(p, "section", id)
+	}
+	if t, ok := it.Fields[appliesWhen].(map[string]any); ok {
+		b.checkAppliesWhen(p, it, t)
+	}
 	return errors.Join(p.errs...)
+}
+
+// checkAppliesWhen reports a section test naming no [[section]] id of any
+// contract, a find that does not compile, a scope outside the pattern rule's
+// vocabulary or naming no [[section]], and a find that an anchor does not
+// match: an anchor shows the property, so it holds the subject, and a test
+// that calls an anchor not applicable is a broken pattern.
+func (b builder) checkAppliesWhen(p *params, it contract.Item, t map[string]any) {
+	const key = appliesWhen + "."
+	if id, ok := t[appliesSection].(string); ok {
+		b.aliases(p, key+appliesSection, id)
+	}
+	pattern, ok := t[appliesFind].(string)
+	if !ok {
+		return
+	}
+	if s, ok := t[appliesScope].(string); ok {
+		switch {
+		case s == scopeBody, s == scopeLine:
+		case strings.HasPrefix(s, scopeSections):
+			b.aliases(p, key+appliesScope, strings.TrimPrefix(s, scopeSections))
+		default:
+			p.fail(key+appliesScope, "%q is not body, line or sections:<id>", s)
+		}
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		p.fail(key+appliesFind, "%s", strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+		return
+	}
+	for _, anchor := range []string{"pass_anchor", "fail_anchor"} {
+		if s, _ := it.Fields[anchor].(string); !re.MatchString(s) {
+			p.fail(key+appliesFind, "%s does not match the %s: an anchor shows the property, so it holds the subject the pattern looks for", pattern, anchor)
+		}
+	}
 }
 
 // sectionAliases returns the headings of the live [[section]] item id of c.

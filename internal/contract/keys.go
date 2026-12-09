@@ -48,7 +48,7 @@ How layers combine:
 
 	{Title: "What changes an item hash", Body: `Every item has a hash over its keys, and an attestation records the hash of each item it checked. A changed hash tells the ratchet that the contract moved, not the document.
 
-- Every key is in the hash **except** ` + "`message`, `fix`, `level` and `description`" + `. Rewording a message, a fix or a description invalidates nothing.
+- Every key is in the hash **except** ` + "`message`, `fix`, `level`, `description` and a criterion's `applies_when`" + `. Rewording a message, a fix or a description invalidates nothing, and neither does adding or changing when a criterion applies.
 - Changing ` + "`bar`" + `, a regular expression, a parameter or the text of a criterion changes the hash.
 - The layer and the file are not in the hash. Moving an item to another file does not change it.`},
 
@@ -70,7 +70,8 @@ Rules for the anchors:
 - Use the highest bar for a criterion, because it costs a grade for each revision. Use ` + "`bar = \"none\"`" + ` for advice.
 - The evidence the grader returns must be a verbatim quote from the document. Say what kind of passage to quote.
 - When the property lives in one section, set ` + "`section`" + ` to the id of its ` + "`[[section]]`" + `. The grader is then shown that section's heading and body only, and a quote from anywhere else is not found, so the verdict reads ` + "`unknown`" + `. Write the question and the anchors about that section, not about the whole document. A document without the section is not graded for this criterion; the ` + "`section`" + ` rule reports the absence.
-- Editing any of ` + "`question`, `evidence`, `pass_anchor`, `fail_anchor`, `bar` or `section`" + ` changes the item hash and makes the stored verdicts of that criterion stale.`},
+- When the subject of the question can be absent from a document (a document that cites no framework has no citation to check), say so with ` + "`applies_when`" + `; the document then reads ` + "`n/a`" + ` for the criterion and meets its bar. Prefer a ` + "`section`" + ` test: an author can word a subject so a ` + "`find`" + ` pattern misses it. Write ` + "`find`" + ` for the subject's unavoidable marks (a name, a table header; a heading only with ` + "`scope = \"line\"`" + `, since the other scopes match section bodies), and write both anchors so they hold the subject; ` + "`validate`" + ` checks that the pattern matches them.
+- Editing any of ` + "`question`, `evidence`, `pass_anchor`, `fail_anchor`, `bar` or `section`" + ` changes the item hash and makes the stored verdicts of that criterion stale. Editing ` + "`applies_when`" + ` does not.`},
 }
 
 // FileKeys is the table of the keys of a contract file outside its items:
@@ -101,7 +102,7 @@ var FileKeys = []keys.Key{
 
 // CriterionKeys is the table of the keys of a [[criterion]] item.
 var CriterionKeys = []keys.Key{
-	{Path: "criterion", Type: keys.TableArray, Description: "A question a grader answers about the document. Every key not listed here is an error: `unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor, bar and section`. Criteria take no `message`, `fix` or `level`. Read \"Writing criteria and anchors\" above before writing one."},
+	{Path: "criterion", Type: keys.TableArray, Description: "A question a grader answers about the document. Every key not listed here is an error: `unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor, bar, section and applies_when`. Criteria take no `message`, `fix` or `level`. Read \"Writing criteria and anchors\" above before writing one."},
 	{Path: "criterion.id", Type: "string", Default: "none", Required: "yes", Allowed: "lower case letters, digits, hyphens and underscores, starting with a letter",
 		Error:       "is required\n\"x\" is not an item id (lower case letters, digits, hyphens and underscores)\ncriterion \"x\" is defined twice in this file\n\"x\" is both disabled and defined in this file",
 		Description: "The criterion's name, unique among the criteria of a file.", Example: "\"value-derivation\""},
@@ -122,7 +123,12 @@ var CriterionKeys = []keys.Key{
 		Description: "The typical failure, in the same terms as the pass anchor.", Example: "\"Requirements are listed with no value named.\""},
 	{Path: "criterion.section", Type: "string", Default: "none", Required: "no", Allowed: "the id of a `[[section]]` item of any contract",
 		Error:       "\"x\" is not a section id (lower case letters, digits, hyphens and underscores): name a [[section]] item\n\"x\" names no [[section]] id of any contract",
-		Description: "Grade this criterion against one section, not the whole document. The grader is shown that section's heading and body only, and the quote must come from them. A document without the section is not graded for this criterion. Changing it changes the item hash.", Example: "\"requirements\""},
+		Description: "Grade this criterion against one section, not the whole document. The grader is shown that section's heading and body only, and the quote must come from them. A document without the section is not graded for this criterion, which fails its bar; add `applies_when = { section = \"<id>\" }` when the section is optional. Changing it changes the item hash.", Example: "\"requirements\""},
+	{Path: "criterion.applies_when", Type: "inline table", Default: "none: the criterion applies to every document of the type", Required: "no",
+		Allowed:     "exactly one test: `section = \"<id>\"`, the id of a `[[section]]` item of any contract; or `find = '<pattern>'`, an RE2 regular expression, with an optional `scope` of `body`, `line` or `sections:<id>` (default: the criterion's `section` when it names one, else `body`). Every value is a string. Both anchors must match a `find`",
+		Error:       appliesWhenShape + "\nx must be a string\nx: unknown key; …\ntakes exactly one of section and find; …\nscope goes with find only: a section test has no scope\nsection \"x\" is not a section id (lower case letters, digits, hyphens and underscores): name a [[section]] item\n\"x\" names no [[section]] id of any contract\n\"x\" is not body, line or sections:<id>\na regular expression error, for example `missing closing )`\nx does not match the pass_anchor: an anchor shows the property, so it holds the subject the pattern looks for",
+		Description: "When the criterion applies. A document the test does not pass reads `n/a` for the criterion: it meets the bar, no grader is asked and nothing is stored. A `section` test passes when the document has the section. A `find` test passes when the pattern matches the visible text of its scope: HTML comments are removed first, unlike a pattern rule, and fenced code is matched. An override for the current content still decides first. The test is run on every read, so an edit that adds the subject makes the criterion not graded again. Not in the item hash: adding or changing it leaves the stored verdicts current. A grader never answers `n/a`.",
+		Example:     "{ find = '(?i)\\b(PCI DSS|NIST|GDPR)\\b' }"},
 	{Path: "criterion.description", Type: "string", Default: "none", Required: "no", Allowed: "any text",
 		Description: "A note for people who read the contract. Not in the item hash.", Example: "\"Added after the first review round.\""},
 }

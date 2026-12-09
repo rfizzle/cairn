@@ -52,12 +52,19 @@ type disabled struct {
 var idRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
 // criterionKeys are the keys a criterion may have: the ones its hash covers,
-// and description, which it does not. section is in the hash: it changes what
-// the grader is shown.
+// and description and applies_when, which it does not. section is in the
+// hash: it changes what the grader is shown. applies_when changes only
+// whether the grader is asked.
+//
+// See docs/decisions.md#d14-how-is-a-criterion-not-applicable.
 var criterionKeys = map[string]bool{
 	"id": true, "question": true, "evidence": true, "pass_anchor": true,
 	"fail_anchor": true, "bar": true, "section": true, "description": true,
+	"applies_when": true,
 }
+
+// appliesWhenShape is the error of an applies_when that is not one test.
+const appliesWhenShape = "a criterion's applies_when is a table with section, or find and optionally scope: applies_when = { section = \"<id>\" } or applies_when = { find = '<pattern>' }"
 
 // reporter collects the errors of one file.
 type reporter struct {
@@ -234,12 +241,15 @@ func buildItem(rep *reporter, kind string, fields map[string]any, line int, at f
 		}
 		sort.Strings(extra)
 		for _, k := range extra {
-			fail(k, "unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor, bar and section")
+			fail(k, "unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor, bar, section and applies_when")
 		}
 		if v, set := fields["section"]; set {
 			if s, isStr := v.(string); !isStr || !idRE.MatchString(s) {
 				fail("section", "%v is not a section id (lower case letters, digits, hyphens and underscores): name a [[section]] item", v)
 			}
+		}
+		if v, set := fields["applies_when"]; set {
+			checkAppliesWhen(v, fail)
 		}
 	case KindSection, KindMetadata, KindHeader:
 	default:
@@ -254,4 +264,45 @@ func buildItem(rep *reporter, kind string, fields map[string]any, line int, at f
 		own[k] = v
 	}
 	return Item{ID: id, Kind: kind, Bar: bar, Fields: own, Hash: itemHash(own)}, true
+}
+
+// checkAppliesWhen checks the shape of a criterion's applies_when: a table
+// holding section, or find and optionally scope, every value a string and a
+// section an id. What the values name (a [[section]], a pattern that compiles
+// and that both anchors match) is checked with the rules.
+func checkAppliesWhen(v any, fail func(key, format string, args ...any)) {
+	const key = "applies_when"
+	t, isTable := v.(map[string]any)
+	if !isTable {
+		fail(key, "%s", appliesWhenShape)
+		return
+	}
+	var extra []string
+	for k, x := range t {
+		switch k {
+		case "section", "find", "scope":
+			if _, isStr := x.(string); !isStr {
+				fail(key, "%s must be a string", k)
+			}
+		default:
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(extra)
+	for _, k := range extra {
+		fail(key, "%s: unknown key; %s", k, appliesWhenShape)
+	}
+	_, section := t["section"]
+	_, find := t["find"]
+	switch {
+	case section == find:
+		fail(key, "takes exactly one of section and find; %s", appliesWhenShape)
+	case section:
+		if _, scope := t["scope"]; scope {
+			fail(key, "scope goes with find only: a section test has no scope")
+		}
+		if s, isStr := t["section"].(string); isStr && !idRE.MatchString(s) {
+			fail(key, "section %q is not a section id (lower case letters, digits, hyphens and underscores): name a [[section]] item", s)
+		}
+	}
 }

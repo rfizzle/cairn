@@ -9,10 +9,12 @@ import (
 )
 
 // excludedItemKeys are the contract item keys that do not change what an item
-// checks, so editing them invalidates nothing.
+// checks, so editing them invalidates nothing. applies_when decides only
+// whether a criterion is asked, never what its verdict answers.
 //
-// See docs/architecture.md#1-file-formats.
-var excludedItemKeys = []string{"message", "fix", "level", "description"}
+// See docs/architecture.md#1-file-formats and
+// docs/decisions.md#d14-how-is-a-criterion-not-applicable.
+var excludedItemKeys = []string{"message", "fix", "level", "description", "applies_when"}
 
 // NormSection is one counted section of a document, heading and body both
 // already normalised by the caller (markdown.Normalize). hash imports nothing
@@ -57,7 +59,7 @@ func Norm(sections []NormSection) string {
 }
 
 // Item hashes a contract item's fields as canonical JSON, leaving out message,
-// fix, level and description. The caller's map is not changed.
+// fix, level, description and applies_when. The caller's map is not changed.
 func Item(fields map[string]any) string {
 	kept := make(map[string]any, len(fields))
 	for k, v := range fields {

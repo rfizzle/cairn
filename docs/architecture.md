@@ -459,12 +459,15 @@ Criteria are not run by `check`. `check` reads the committed grade for the curre
 | Stored for the criterion | Read as | Message when it does not pass |
 |---|---|---|
 | Nothing for the current content hash and item hash (the document or the criterion changed since) | not graded | `not graded` |
+| Anything, or nothing, when the criterion's `applies_when` test finds no subject in the current text (see [Not applicable](#not-applicable)) | `n/a`, met | (none; `check` counts it, `substance: PASS (1 not applicable)`, and names why) |
 | An override made on the current content | the override's verdict | `overridden by <name> on <date>: <note>` |
 | Verdicts for the current content and item | the majority of the runs of the latest prompt and judge; a tie is `unknown` | `graded <verdict> by <judge> on <date>` |
 | A `pass` whose quote is not in the document now, or a `fail` that quotes text not in it | `unknown` | `graded <verdict> but the quote is not in the document` |
 | A `pass` whose quote, with its whitespace collapsed, is shorter than the 12 characters `grade` requires of a new one | `unknown` | `graded pass but the quote is too short to support a pass` |
 
 The quote is compared with the document's text in the quotable form (comments and inline markup removed, whitespace collapsed; see [The request and the response](#the-request-and-the-response)), and a quote stored in the earlier normalised form with the text in that form, so a quote taken from an HTML comment is never found. `unknown` never passes a bar. The prompt and judge of a stored verdict are not compared with the present ones on read, so a new binary does not change what `check` or `ci` answers.
+
+The rows are read in this order: an override made on the current content decides first, then `n/a`, then the stored verdicts. A reviewer who finds the subject under another word records `--override <criterion>=fail` and beats the test. `n/a` is decided from the contract and the document now on every read, like a rule's result, and is never stored: a stored verdict that says `n/a` is outside the vocabulary and reads `unknown`.
 
 ### Attestation
 
@@ -524,6 +527,7 @@ Scope: documents in the diff against the base ref, plus direct dependents of cha
 | A local rule at or below the met bar fails, and its item hash is **not** in `contract_items` (new or changed rule) | **warn** "contract moved; re-attest" | This editor did not cause it. The contract author's own change gets the whole-corpus report (below) |
 | A tolerated count rose | **block** | Shrink-only |
 | A criterion at or below the met bar has a grade for the current content hash, and it is `fail` or `unknown`, or an override for the current content says so | **block** | The author graded, saw the result, and committed anyway. A stored `pass` whose quote is no longer in the document, or is too short, reads as `unknown` |
+| A criterion at or below the met bar reads `n/a` | **met**, nothing printed | Decided from the contract and the document now, like a rule; nothing is stored, so nothing can be forged. An override for the current content decides first. A `grades` record of such a criterion is not read, so removing it raises nothing; adding one still needs its event (below). An edit that makes the criterion apply turns it into the next row |
 | A criterion at or below the met bar has no grade for the current content hash | **warn** "substance not re-attested for this revision" | CI never calls a model, and forcing a grade on every typo fix would make the gate hated. The warning names the gap instead of passing silently |
 | `drift-suspect`, `upstream-retired`, `authority-cites` pin changed | **warn** | Caused by another document's change. Clearing it needs a judgment (`confirm`, `deviate`), not a mechanical fix. Blocking would punish an unrelated edit |
 | `bars.met` lowered or an attestation removed, with a `history` entry carrying `by` and `reason` | **allowed**, listed in the job output | A recorded decision |
@@ -551,6 +555,7 @@ When `.cairn/contracts/**` or `cairn.toml` changes, CI also runs `cairn check --
 | Contract tightened; attested documents now fail | Not blocked at the contract change (warned there). Not blocked on their next unrelated edit (warned as "contract moved"). Blocked only after someone re-attests under the new contract and a later change regresses. The gap is visible in the sweep. |
 | Drift arrives from another author's change | Never a block. Warn on the dependent's next edit and in the sweep. |
 | `substance` attested, then edited without re-grading | Warn "not re-attested". The consuming process may require a current attestation for its own purposes (section 6). |
+| An author words a criterion's subject so its `applies_when.find` pattern misses it ("parts" for "components") | **Not caught** by the tool: the criterion reads `n/a` and meets the bar. Bounded by the contract author's pattern, which is committed and reviewed (prefer a `section` test, and write `find` for the subject's unavoidable marks), by `check` naming every criterion that does not apply and why, and by a reviewer's `--override <criterion>=fail`, which decides before the test. A weak pattern is a hole in that criterion for every document of its type, with the same power and visibility as `disable`. |
 | Tolerances used to pass everything | Every tolerance has a name, a reason, and a date, and is listed in the sweep. The social cost is the control; Cairn does not try to be smarter than that. |
 | Two authors attest different bars for the same document in parallel branches | The state file conflicts in git and must be resolved by hand, like any other file. One file per document keeps this rare. |
 | Someone deletes the state file while the document is still there | `bars.met` disappears without a `history` entry: block. A deleted or moved document is a different case and never blocks (section 3). |
@@ -733,6 +738,17 @@ A criterion may name one section with `section = "<id>"`, the id of a `[[section
 The prompt for a section is a second template: the whole-document template with one paragraph added after the role, which says that only one section is given and quotes its heading. The two share every other byte and each has its own prompt hash, so a verdict for a section is keyed by the section prompt hash, a change to the note asks only the criteria that name a section, and the whole-document template is as it was before sections existed.
 
 A document without the section is not graded for that criterion: `grade` prints `section <id> not present; not graded`, makes no call and stores nothing, and the bar reads the criterion as not graded. The `section` rule reports the absence at `structure`. `section` is in the item hash. `--dry-run` shows `section <id>` where it shows `whole document`. Reuse is still keyed on the content hash of the whole document, so an edit anywhere asks the criterion again; keying on the section's own text is a later refinement.
+
+### Not applicable
+
+A criterion whose subject can be absent says when it applies with `applies_when`, a table holding one test the tool runs itself. A criterion without it applies to every document of its type, as before.
+
+| Test | Applies when |
+|------|--------------|
+| `section = "<id>"` | The document has the section the `[[section]]` item `<id>` matches, found as a criterion's `section` is found. `applies_when = { section = "x" }` beside `section = "x"` grades the section when it is present and accepts its absence, which `section` alone does not |
+| `find = '<pattern>'`, optional `scope` | The RE2 pattern matches the visible text of at least one region of the scope: the pattern rule's `body`, `line` and `sections:<id>`, by default the criterion's section when it names one, else `body`. HTML comments are removed first, as they are from a quote, so a subject hidden in a comment does not make the criterion apply; fenced code is matched. The pattern rule does not remove comments; the difference is deliberate |
+
+When the test fails, the criterion reads `n/a`: it meets its bar, `check` counts it and prints why (`not applicable: no section "x"`, `not applicable: nothing in the body matches <pattern>`), `attest` and `adopt` note it, and `grade` asks nothing and stores nothing for it. The test runs on every read, so an edit that adds the subject makes the criterion not graded again, and `ci` warns as for any criterion with no current grade. The judge is never offered `n/a`: the prompt does not mention applicability, and a response whose verdict is `n/a` is rejected like any word outside the vocabulary. `applies_when` is not in the item hash, because it changes only whether the judge is asked, never what a verdict answers; adding it leaves the stored verdicts current. `validate` requires both anchors to match a `find` pattern: an anchor shows the property, so it holds the subject, and a pattern that calls an anchor not applicable is broken. The reasons are in D14 of [decisions](decisions.md).
 
 ### Cache
 
