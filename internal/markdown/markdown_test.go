@@ -149,3 +149,18 @@ func TestNormalize(t *testing.T) {
 		})
 	}
 }
+
+func TestStripComments(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"lines kept", "<!-- Id: 1 -->\n# T\n\na  [x](y.md) <!-- note\nmore -->b\n", "\n# T\n\na  [x](y.md) b\n"},
+		{"unclosed", "a <!-- b", "a <!-- b"},
+		{"none", "a\n\nb", "a\n\nb"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := StripComments(tt.in); got != tt.want {
+				t.Errorf("StripComments(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}

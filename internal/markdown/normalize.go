@@ -20,7 +20,7 @@ var (
 //
 // See docs/architecture.md#4-drift-model.
 func Normalize(text string) string {
-	text = commentRe.ReplaceAllString(text, "")
+	text = StripComments(text)
 	text = wikiNormRe.ReplaceAllStringFunc(text, func(m string) string {
 		sub := wikiNormRe.FindStringSubmatch(m)
 		if sub[2] != "" {
@@ -31,4 +31,11 @@ func Normalize(text string) string {
 	text = linkRe.ReplaceAllString(text, "[$1]")
 	text = refDefRe.ReplaceAllString(text, "")
 	return strings.Join(strings.Fields(text), " ")
+}
+
+// StripComments removes every HTML comment, "<!--" to the next "-->", and
+// changes nothing else: the first step of Normalize, for text that keeps its
+// lines. An unclosed "<!--" is left as it is.
+func StripComments(text string) string {
+	return commentRe.ReplaceAllString(text, "")
 }
