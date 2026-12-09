@@ -57,7 +57,7 @@ check: ## Fast gate with standard tools only: gofmt, go vet, go test
 	@$(MAKE) --no-print-directory vet test
 
 docs-check: ## Verify docs links, citations, paths and make targets exist, and no work-item id leaks
-	@$(HERMETIC_ENV) $(GOCMD) run ./scripts/docscheck
+	@$(HERMETIC_ENV) $(GOCMD) run ./scripts/docscheck -skip .plan,.cache,node_modules,vendor,bin,dist,testdata
 
 skills-sync: ## Refresh the shared skills from $(SKILLS_SOURCE); add new ones with SKILLS="a b" (local only)
 	@$(SKILLS_SOURCE)/scripts/sync -C . $(SKILLS)
