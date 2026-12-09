@@ -4,6 +4,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -20,7 +22,8 @@ import (
 // runCheck is `cairn check <path>... [--bar B] [--type T] [--untracked]
 // [--explain] [--format text|json|sarif]` and `cairn check --library
 // [--untracked] [--format ...]`, which checks the library against the
-// model's [[require]] entries and is in check_library.go. It runs the rules of each named
+// model's [[require]] entries and is in check_library.go. A path that is a
+// directory stands for every document under it. It runs the rules of each named
 // document at the bar and below, reads the criteria at those bars, and prints
 // the verdict, which bar.Verdict decides, as attest does. It never calls a
 // model and never writes a file.
@@ -67,15 +70,41 @@ func runCheck(args []string, env Env) int {
 	if err != nil {
 		return configError(env, "check", err)
 	}
-	named := make([]string, len(paths))
-	for i, p := range paths {
-		if named[i], err = rootRelative(env, root, p); err != nil {
+	var named, dirs []string
+	for _, p := range paths {
+		rel, err := rootRelative(env, root, p)
+		if err != nil {
 			return configError(env, "check", err)
 		}
+		if isDir(root, rel) {
+			dirs = append(dirs, rel)
+			continue
+		}
+		named = append(named, rel)
 	}
 	ws, err := openWorkspaceWith(ctx, env, openOptions{named: named, untracked: *untracked, typ: *typ})
 	if err != nil {
 		return configError(env, "check", err)
+	}
+	// A directory stands for the documents under it, the selection
+	// `check --library` makes, limited to that directory.
+	if len(dirs) > 0 {
+		var added []string
+		for _, dir := range dirs {
+			under := docsUnder(ws, dir)
+			if len(under) == 0 {
+				fmt.Fprintf(env.Stderr, "cairn check: %s: no documents under this directory\n", dir)
+				return ExitUsage
+			}
+			added = append(added, under...)
+		}
+		named = append(named, added...)
+		if *typ != "" {
+			// --type applies to the named documents only.
+			if ws, err = openWorkspaceWith(ctx, env, openOptions{named: named, untracked: *untracked, typ: *typ}); err != nil {
+				return configError(env, "check", err)
+			}
+		}
 	}
 	bars, err := barsUpTo(ws.model, *barName)
 	if err != nil {
@@ -111,7 +140,53 @@ func runCheck(args []string, env Env) int {
 		fmt.Fprintf(env.Stderr, "cairn check: %v\n", err)
 		return ExitUsage
 	}
+	if len(dirs) > 0 && *format == finding.FormatText {
+		fmt.Fprintf(env.Stdout, "\n%s\n", directorySummary(dirs, reports))
+	}
 	return code
+}
+
+// isDir says whether the root-relative path is a directory on disk.
+func isDir(root, rel string) bool {
+	fi, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
+	return err == nil && fi.IsDir()
+}
+
+// docsUnder lists the documents of the corpus under dir, sorted by path; "."
+// is the whole repository.
+func docsUnder(ws *workspace, dir string) []string {
+	prefix := ""
+	if dir != "." {
+		prefix = strings.TrimSuffix(dir, "/") + "/"
+	}
+	var out []string
+	for _, d := range ws.corpus.Index.Documents() {
+		if strings.HasPrefix(d.Path, prefix) {
+			out = append(out, d.Path)
+		}
+	}
+	return out
+}
+
+// directorySummary is the last line of a check that named a directory:
+// "checked 5 documents under Guidelines: 4 pass, 1 fail".
+func directorySummary(dirs []string, reports []checkResult) string {
+	var pass, fail, retired int
+	for _, r := range reports {
+		switch {
+		case r.failed:
+			fail++
+		case r.summary.Verdict == retiredVerdict:
+			retired++
+		default:
+			pass++
+		}
+	}
+	line := fmt.Sprintf("checked %s under %s: %d pass, %d fail", plural(len(reports), "document"), strings.Join(dirs, ", "), pass, fail)
+	if retired > 0 {
+		line += fmt.Sprintf(", %d retired, skipped", retired)
+	}
+	return line
 }
 
 // configError prints a usage or configuration error, one line per joined

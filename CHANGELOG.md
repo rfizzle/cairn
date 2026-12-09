@@ -60,6 +60,8 @@ Examples:
 
 ### Fixed
 
+- `cairn check <directory>` checks every document under the directory, with the usual report for each and a summary line, instead of failing with "not a document"; a directory with no document is an error. `cairn report <directory>` says it is a directory and points at `cairn check`.
+
 - `cairn report` (library): the retired count was always 0; it now counts the retired documents, as `cairn check --library` does.
 - `hierarchy-upward`: a type with `may_reference = []` now reads "may not reference any other typed document", not "may reference only no type".
 - The fix hints of `cairn grade` and of the `grade-unrecorded` and `override-unrecorded` findings name `n/a` among the words `--override` takes.

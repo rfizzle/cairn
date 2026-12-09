@@ -60,6 +60,10 @@ func runReport(args []string, env Env) int {
 	if err != nil {
 		return configError(env, "report", err)
 	}
+	if isDir(root, named) {
+		fmt.Fprintf(env.Stderr, "cairn report: %s: is a directory, not a document; name one document, or run cairn check %s for every document under it\n", named, named)
+		return ExitUsage
+	}
 	w, err := openWorkspaceWith(ctx, env, openOptions{named: []string{named}, untracked: *untracked})
 	if err != nil {
 		return configError(env, "report", err)
