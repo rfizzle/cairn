@@ -1,0 +1,16 @@
+replacing 1 stored run of 1 criterion
+
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
+
+universal
+  pass     single-purpose
+           quote:  "Review exists to keep changes small and reversible."
+           reason: The passage settles it.
+           note:   replaced 1 run (unknown)
+
+graded 1 criterion: 1 pass, 0 fail, 0 unknown; 1 call, 0 reused; 1000 prompt tokens, 20 completion tokens, $0.0025
+structure: PASS (1 advisory)      substance: FAIL (3 criteria)

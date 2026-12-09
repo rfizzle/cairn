@@ -1,0 +1,16 @@
+Base       main, merge base 0b1e2c3d
+Changed    1 document, 0 removed
+
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   structure on 2026-12-09 by Platform Team
+
+state
+  note   grade-recorded   single-purpose: pass by fake-judge@1 on 2026-12-09, run 2 (exec)   [advisory]   [none]
+  note   grade-redone   single-purpose: runs replaced by Platform Team on 2026-12-09: unknown; 1 new run by fake-judge@1 in the change   [advisory]   [none]
+
+ratchet: PASS
+
+ci: PASS

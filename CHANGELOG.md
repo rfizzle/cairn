@@ -9,6 +9,8 @@ in `cairn.toml`, a contract or a pack is a breaking change and is noted here.
 
 ### Changed
 
+- Behaviour change: `cairn ci` blocks a stored run removed while a run of the same content, criterion, prompt and judge stays, unless a new `redo` event records it, and blocks a run changed in place. Adding a run with `--fresh` and deleting a failing one by hand used to pass with the `grade` event alone. A regrade under a new prompt or judge, which drops the old one's runs, still passes with its `grade` event.
+- `cairn grade`: runs asked to bring a criterion to `--runs` are numbered on from the highest run stored, so no run number is used twice.
 - `cairn grade`: a quote longer than 600 characters is no longer a rejection. It is cut at the last word boundary at or under 600 characters before it is looked for, the cut quote is what is checked and stored, and `grade` prints `quote cut from N to M characters`; a cut quote that is not in the document reads `unknown` as any unfound quote does.
 - Behaviour change: the grading prompt tells the model to quote one unbroken passage exactly as written, never to join passages with an ellipsis or leave words out, to keep the quote under 500 characters, and to quote a table cell or row as it is written. This changes both prompt hashes (the whole-document and the section prompt). Every stored grade is asked again the next time `cairn grade` runs on its document, and each type needs `cairn calibrate` once and its `calibrated_with` line pasted before `grade` runs without `--uncalibrated`. `check`, `report` and `ci` keep reading the grades already stored until then.
 - Behaviour change: a `pattern` rule no longer matches inside a fenced code block (``` or ~~~), as the link scanner reads no link there. Add `code = true` to the rule to match fenced code as before. `applies_when.find` still matches it.
@@ -59,6 +61,7 @@ Grading cost:
 
 - `cairn grade --dry-run`: end with the characters it would send in all, how many of them are the shared prefix repeated (what a provider's prompt cache can serve), and, for a long document sent whole, a hint that a criterion naming a `section` sends only that section.
 - `cairn grade --budget <amount>`: stop asking once the `cost_usd` the judge reported in the run reaches the amount; the verdicts made stay stored, the criteria left are printed `not asked`, and the run exits 1. A judge that reports no cost is refused after its first response, with exit 2. It goes with none of `--dry-run`, `--request`, `--accept` and `--override`.
+- `cairn grade --redo --criterion <id>`: replace the runs stored for the current content, prompt and judge of each criterion named with new runs (one, or `--runs n`), recording a `redo` event whose `replaced` lists the verdicts discarded. Nothing is discarded unless every new run of the criterion is stored. It needs `judge.exec.model` and goes with none of `--fresh`, `--override`, `--request` and `--accept`; `--dry-run` shows the runs it would replace. `cairn ci` lists each redo and blocks one whose `replaced` is not the runs the change removed, or that no `grade` event follows.
 
 Examples:
 

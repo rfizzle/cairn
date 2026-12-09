@@ -1,0 +1,17 @@
+replacing 1 stored run of 1 criterion
+
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
+
+universal
+  UNKNOWN  single-purpose
+           reason: The text does not settle it.
+           why:    (run 2): judge response rejected (answer): not a JSON object
+           note:   a run was rejected, so nothing was replaced or stored: the runs stored stand
+           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override single-purpose=<pass|fail|n/a> --reason WHY
+
+graded 1 criterion: 0 pass, 0 fail, 1 unknown; 1 call, 0 reused, 1 rejected
+structure: PASS (1 advisory)      substance: FAIL (4 criteria)

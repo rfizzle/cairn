@@ -51,6 +51,7 @@ type gradeArgs struct {
 	runs                      int    // runs a criterion should have, from 1 to maxRuns
 	runsSet                   bool   // --runs was given
 	fresh                     bool   // add one run beside the stored ones
+	redo                      bool   // replace the stored runs of the criteria named
 	budget                    string // --budget: the most the judge may report in cost_usd over this invocation, a positive decimal; "" for none
 	uncalibrated              bool   // grade a type whose calibration names another judge or prompt
 	request                   string // --request: the directory to write request files to
@@ -71,7 +72,7 @@ const longDocument = 20_000
 const maxRuns = 5
 
 // runGrade is `cairn grade <path>... [--criterion ID]... [--bar B]
-// [--runs N | --fresh] [--uncalibrated] [--dry-run [--show-prompt]] [--by NAME]`, which grades the criteria of
+// [--runs N | --fresh | --redo] [--uncalibrated] [--dry-run [--show-prompt]] [--by NAME]`, which grades the criteria of
 // each document through the configured judge, and `cairn grade <path>
 // --override <criterion>=<pass|fail|unknown|n/a|none> --reason WHY [--by NAME]`,
 // which records, or removes, a named verdict with a history event and prints
@@ -95,6 +96,7 @@ func runGrade(args []string, env Env) int {
 	fs.BoolVar(&g.showPrompt, "show-prompt", false, "with --dry-run, print the first prompt that would be sent")
 	fs.IntVar(&g.runs, "runs", 1, fmt.Sprintf("ask the judge until each criterion has this many `n` runs for the content now, 1 to %d; the majority decides", maxRuns))
 	fs.BoolVar(&g.fresh, "fresh", false, "add one new run beside the stored ones, even when enough exist, and skip nothing for an override")
+	fs.BoolVar(&g.redo, "redo", false, "replace the runs stored for the content, prompt and judge now of each --criterion named with new runs, and record the verdicts replaced")
 	fs.StringVar(&g.budget, "budget", "", "stop asking once the cost_usd the judge reported in this run reaches this `amount`, a positive decimal in the unit of cost_usd; the criteria left are printed as not asked")
 	fs.BoolVar(&g.uncalibrated, "uncalibrated", false, "grade a type whose calibration names another judge or prompt; each grade event records it")
 	fs.StringVar(&g.request, "request", "", "write one request file per criterion and run to this empty or new `dir`, for a grader with a fresh context; run no judge and write no state")
@@ -121,6 +123,10 @@ func runGrade(args []string, env Env) int {
 	}
 	if g.runsSet || g.fresh {
 		fmt.Fprintln(env.Stderr, "cairn grade: --override takes no --runs or --fresh")
+		return ExitUsage
+	}
+	if g.redo {
+		fmt.Fprintln(env.Stderr, "cairn grade: --override runs no judge; it takes no --redo")
 		return ExitUsage
 	}
 	if g.uncalibrated {
@@ -452,12 +458,21 @@ type gradeCall struct {
 	na       string          // why the criterion does not apply to the document now: nothing is asked or stored; "" when it applies
 	read     bar.Grade       // what check reads for the criterion
 	hasRead  bool
+	// replace are, under --redo, the runs stored for the content, item,
+	// prompt and judge now that the new runs replace; they are dropped only
+	// when every new run of the criterion is stored. have is then empty.
+	replace []haveRun
+	// kept is set when a run of a redo was rejected: nothing of the
+	// criterion was stored, and the runs in have stand.
+	kept bool
+	redo bool // the run was given --redo
 }
 
 // haveRun is a run stored in the state.
 type haveRun struct {
-	n int
-	v state.Verdict
+	n   int
+	key string
+	v   state.Verdict
 }
 
 // askedRun is one call: the response that passed judge.Validate, or why it
@@ -486,8 +501,14 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 		return usage("name at least one document")
 	case g.showPrompt && !g.dryRun:
 		return usage("--show-prompt needs --dry-run")
-	case g.reason != "":
+	case g.reason != "" && !g.redo:
 		return usage("--reason goes with --override")
+	case g.redo && g.fresh:
+		return usage("--redo replaces the stored runs and --fresh adds one beside them: give one of them")
+	case g.redo && g.file():
+		return usage("--redo replaces runs through the exec judge; it takes no --request or --accept")
+	case g.redo && len(g.criteria) == 0:
+		return usage("--redo replaces the runs of the criteria named: give --criterion")
 	case g.runs < 1 || g.runs > maxRuns:
 		return usage("--runs %d: want a number from 1 to %d", g.runs, maxRuns)
 	case g.fresh && g.runsSet:
@@ -593,6 +614,9 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 	if err != nil {
 		return usage("%v", err)
 	}
+	if g.redo {
+		writeReplacing(env.Stdout, plans)
+	}
 	code := ExitOK
 	for i, p := range plans {
 		if i > 0 {
@@ -601,6 +625,22 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 		code = max(code, r.gradeDoc(ctx, p))
 	}
 	return code
+}
+
+// writeReplacing prints how many stored runs of how many criteria a --redo
+// run replaces. It is printed before the first call, so a run cut short has
+// said what it set out to discard.
+func writeReplacing(w io.Writer, plans []*gradePlan) {
+	runs, criteria := 0, 0
+	for _, p := range plans {
+		for _, c := range p.calls {
+			if len(c.replace) > 0 {
+				runs += len(c.replace)
+				criteria++
+			}
+		}
+	}
+	fmt.Fprintf(w, "replacing %s of %s\n\n", plural(runs, "stored run"), counted(criteria, "criterion", "criteria"))
 }
 
 // configure reads the judge of the model and the bar asked for; it returns
@@ -621,11 +661,15 @@ func (r *gradeRun) configure() string {
 	if r.pin != "" && !validPin(r.pin) {
 		return fmt.Sprintf("judge.exec.model %q is not name@version, the form a judge names itself in: no response could match it", r.pin)
 	}
-	if r.pin == "" && (r.g.runs > 1 || r.g.fresh) {
+	if r.pin == "" && (r.g.runs > 1 || r.g.fresh || r.g.redo) {
 		// Runs are counted per judge: unpinned, each run may name another
-		// judge, and runs by different judges never make one majority.
+		// judge, and runs by different judges never make one majority. A
+		// redo replaces the runs of one judge, so it needs the pin too.
 		flag := fmt.Sprintf("--runs %d", r.g.runs)
-		if r.g.fresh {
+		switch {
+		case r.g.redo:
+			flag = "--redo"
+		case r.g.fresh:
 			flag = "--fresh"
 		}
 		return flag + " needs judge.exec.model: without a pin each run may come from another judge, and runs by different judges are kept apart, so they make no majority"
@@ -814,9 +858,9 @@ func (p *gradePlan) readBack(st *state.Doc) {
 // call is the plan for criterion it of d: the runs stored for the content,
 // item, prompt and judge now, and the requests that bring them to the runs
 // asked. A criterion with an override for the content now is skipped, unless
-// --fresh is given.
+// --fresh is given; --redo asks nothing for it, since the override decides.
 func (r *gradeRun) call(d *corpus.Document, st *state.Doc, it contract.Item) (gradeCall, error) {
-	c := gradeCall{item: it}
+	c := gradeCall{item: it, redo: r.g.redo}
 	if st != nil {
 		if o, ok := st.Overrides[it.ID]; ok && o.ContentHash == d.ContentHash {
 			c.override = &o
@@ -858,7 +902,12 @@ func (r *gradeRun) call(d *corpus.Document, st *state.Doc, it contract.Item) (gr
 		prompt = judge.SectionPromptHash()
 	}
 	c.who, c.have = storedRuns(st, it.ID, d.ContentHash, it.Hash, prompt, r.pin)
-	runs := nextRuns(c.have, r.g.runs, r.g.fresh)
+	runs := nextRuns(c.have, r.g.runs, r.g.fresh, r.g.redo)
+	if r.g.redo {
+		// The runs stored are replaced, not counted: the new runs alone
+		// decide once they are all stored.
+		c.replace, c.have = c.have, nil
+	}
 	if len(runs) == 0 {
 		return c, nil
 	}
@@ -907,23 +956,27 @@ func sectionOf(d *corpus.Document, id string) *markdown.Section {
 }
 
 // nextRuns are the run numbers to ask for a criterion with the runs have
-// stored: with fresh one more than the highest, else the lowest numbers not
-// stored, as many as bring the count to want.
-func nextRuns(have []haveRun, want int, fresh bool) []int {
-	stored := map[int]bool{}
+// stored, always numbered on from the highest stored, so no run number is
+// asked twice and the state never rewrites a run: with fresh one, with redo
+// want (they replace every run stored), else as many as bring the count to
+// want.
+//
+// See docs/architecture.md#the-ratchet-in-ci.
+func nextRuns(have []haveRun, want int, fresh, redo bool) []int {
 	top := 0
 	for _, h := range have {
-		stored[h.n] = true
 		top = max(top, h.n)
 	}
-	if fresh {
-		return []int{top + 1}
+	n := want - len(have)
+	switch {
+	case fresh:
+		n = 1
+	case redo:
+		n = want
 	}
 	var out []int
-	for n := 1; len(have)+len(out) < want; n++ {
-		if !stored[n] {
-			out = append(out, n)
-		}
+	for i := 1; i <= n; i++ {
+		out = append(out, top+i)
 	}
 	return out
 }
@@ -956,7 +1009,7 @@ func storedRuns(st *state.Doc, id, content, item, prompt, pin string) (string, [
 			continue
 		}
 		who = name
-		runs = append(runs, haveRun{n: n, v: st.Grades[id][k]})
+		runs = append(runs, haveRun{n: n, key: k, v: st.Grades[id][k]})
 	}
 	sort.Slice(runs, func(i, j int) bool { return runs[i].n < runs[j].n })
 	return who, runs
@@ -968,8 +1021,10 @@ func storedRuns(st *state.Doc, id, content, item, prompt, pin string) (string, [
 // a pass, else 0.
 func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 	var accepted []judge.Result
+	var redone []gradeCall
 	for i := range p.calls {
 		c := &p.calls[i]
+		var mine []judge.Result
 		for _, req := range c.reqs {
 			if r.stop != "" {
 				c.unasked++
@@ -985,12 +1040,27 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 				a.res, err = judge.Validate(req, resp, r.pin)
 			}
 			if a.err = err; err == nil {
-				accepted = append(accepted, a.res)
+				mine = append(mine, a.res)
 			}
 			c.asked = append(c.asked, a)
 		}
+		if len(c.replace) > 0 && len(mine) < len(c.reqs) {
+			// A redo is whole or not at all: with a run rejected, or left
+			// unasked by --budget, nothing of the criterion is stored and the
+			// runs stored stand, so a failed redo never leaves a criterion
+			// emptied or half replaced.
+			c.kept, c.have, c.replace = true, c.replace, nil
+			continue
+		}
+		if len(c.replace) > 0 {
+			redone = append(redone, *c)
+		}
+		accepted = append(accepted, mine...)
 	}
 	if len(accepted) > 0 {
+		for _, c := range redone {
+			p.st = dropRuns(p.st, c, r.g.by, r.date, r.pin, r.g.reason)
+		}
 		st := recordGrades(p.st, p.doc.ContentHash, accepted, r.g.by, r.date, r.uncalibrated[p.doc.Type])
 		if err := saveState(r.ws.root, p.from, p.doc.Path, st); err != nil {
 			fmt.Fprintf(r.env.Stderr, "cairn grade: %s: %v\n", p.doc.Path, err)
@@ -1094,7 +1164,8 @@ func (c gradeCall) runs() []runView {
 		out = append(out, runView{n: h.n, verdict: h.v.Verdict, quote: h.v.Evidence, reason: h.v.Note, date: h.v.Date})
 	}
 	for i, a := range c.asked {
-		if a.err != nil {
+		if a.err != nil || c.kept {
+			// A run of a redo that was not stored is not shown as a run.
 			continue
 		}
 		res := a.res
@@ -1105,6 +1176,35 @@ func (c gradeCall) runs() []runView {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].n < out[j].n })
 	return out
+}
+
+// dropRuns removes from st the runs c replaces and records a redo event that
+// names the criterion, who, the judge pinned, the verdicts replaced in run
+// order, and reason when one was given. It is called in the same save as the
+// new runs and before their grade event, which ci requires after it.
+//
+// See docs/architecture.md#the-ratchet-in-ci.
+func dropRuns(st *state.Doc, c gradeCall, by, date, pin, reason string) *state.Doc {
+	var vs []string
+	for _, h := range c.replace {
+		delete(st.Grades[c.item.ID], h.key)
+		vs = append(vs, replacedVerdict(h.v.Verdict))
+	}
+	st.History = append(st.History, state.Event{
+		Date: date, Event: state.EventRedo, Criterion: c.item.ID, By: by, Reason: reason, Judge: pin,
+		Replaced: strings.Join(vs, ", "),
+	})
+	return st
+}
+
+// replacedVerdict is a stored verdict as a redo event records it: pass, fail
+// or unknown, any other value reading unknown, as every reader reads it.
+func replacedVerdict(v string) string {
+	switch v {
+	case bar.GradePass, bar.GradeFail:
+		return v
+	}
+	return bar.GradeUnknown
 }
 
 // recordGrades adds each result to st, nil when there is none, and returns
@@ -1416,6 +1516,7 @@ const (
 	labelUnknown  = "UNKNOWN"
 	labelRejected = "REJECTED"
 	labelAsk      = "ask"
+	labelRedo     = "redo"
 	labelReuse    = "reuse"
 	labelSkip     = "skip"
 	labelAbsent   = "absent"
@@ -1428,8 +1529,11 @@ const (
 // criterion's own test says n/a, the override's verdict is named beside it.
 func (c gradeCall) skipNote() string {
 	s := "overridden by " + printable(c.override.By)
-	if c.beaten {
+	switch {
+	case c.beaten:
 		s += ": reads " + printable(c.override.Verdict) + "; the test of the criterion says n/a"
+	case c.redo:
+		s += ": --redo replaces no runs while an override for the content decides"
 	}
 	return s
 }
@@ -1440,6 +1544,15 @@ func (c gradeCall) stoppedNote() string {
 		return "the judge reports no cost, so --budget cannot be kept"
 	}
 	return "budget reached"
+}
+
+// naNote is why a criterion does not apply, and under --redo that nothing is
+// asked for it.
+func (c gradeCall) naNote() string {
+	if c.redo {
+		return c.na + "; --redo asks nothing for it"
+	}
+	return c.na
 }
 
 // absentNote says why a criterion that names a section is not graded.
@@ -1466,7 +1579,7 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall, transport st
 		return
 	}
 	if c.na != "" {
-		fmt.Fprintf(b, "  %-8s %s   %s\n", labelNA, id, c.na)
+		fmt.Fprintf(b, "  %-8s %s   %s\n", labelNA, id, c.naNote())
 		return
 	}
 	runs := c.runs()
@@ -1513,10 +1626,27 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall, transport st
 	if c.unasked > 0 {
 		fmt.Fprintf(b, "%snote:   %s not asked: %s\n", detailIndent, counted(c.unasked, "run", "runs"), c.stoppedNote())
 	}
+	switch {
+	case len(c.replace) > 0:
+		fmt.Fprintf(b, "%snote:   replaced %s\n", detailIndent, c.replacedNote())
+	case c.kept && c.unasked > 0:
+		fmt.Fprintf(b, "%snote:   not every new run was asked, so nothing was replaced or stored: the runs stored stand\n", detailIndent)
+	case c.kept:
+		fmt.Fprintf(b, "%snote:   a run was rejected, so nothing was replaced or stored: the runs stored stand\n", detailIndent)
+	}
 	if c.override != nil {
 		fmt.Fprintf(b, "%snote:   overridden by %s on %s: this run does not change it\n", detailIndent, printable(c.override.By), printable(c.override.Date))
 	}
 	writeFix(b, d, id, c.verdict())
+}
+
+// replacedNote is "2 runs (fail, unknown)": the runs a redo replaces.
+func (c gradeCall) replacedNote() string {
+	var vs []string
+	for _, h := range c.replace {
+		vs = append(vs, replacedVerdict(h.v.Verdict))
+	}
+	return plural(len(vs), "run") + " (" + strings.Join(vs, ", ") + ")"
 }
 
 // runsNote is "   (runs: pass, fail)" for a criterion with more than one run
@@ -1662,7 +1792,7 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 				fmt.Fprintf(&b, "  %-8s %s   %s\n", labelAbsent, c.item.ID, c.absentNote())
 			case c.na != "":
 				na++
-				fmt.Fprintf(&b, "  %-8s %s   %s\n", labelNA, c.item.ID, c.na)
+				fmt.Fprintf(&b, "  %-8s %s   %s\n", labelNA, c.item.ID, c.naNote())
 			case len(c.reqs) == 0:
 				reused++
 				fmt.Fprintf(&b, "  %-8s %s   %s, graded on %s by %s%s\n", labelReuse, c.item.ID, c.read.Verdict, printable(c.read.Date), printable(c.who), c.runsNote())
@@ -1682,7 +1812,11 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 				if c.section != "" {
 					scope = "section " + c.section
 				}
-				fmt.Fprintf(&b, "  %-8s %s   %s, a prompt of %d characters%s\n", labelAsk, c.item.ID, scope, utf8.RuneCountInString(c.reqs[0].Prompt), c.asksNote())
+				label, replaces := labelAsk, ""
+				if len(c.replace) > 0 {
+					label, replaces = labelRedo, "replaces "+c.replacedNote()+"; "
+				}
+				fmt.Fprintf(&b, "  %-8s %s   %s%s, a prompt of %d characters%s\n", label, c.item.ID, replaces, scope, utf8.RuneCountInString(c.reqs[0].Prompt), c.asksNote())
 			}
 		})
 		if len(p.calls) == 0 {

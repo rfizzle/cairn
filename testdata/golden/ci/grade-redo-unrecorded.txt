@@ -1,0 +1,17 @@
+Base       main, merge base 0b1e2c3d
+Changed    1 document, 0 removed
+
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   structure on 2026-12-09 by Platform Team
+
+state
+  FAIL   grade-unrecorded   run 1 of single-purpose removed while runs of the same prompt and judge remain, with no new redo event: the state file was edited by hand   [block]
+         fix: restore .cairn/docs/Standards/Testing.md.json from the base, then replace the runs on record: cairn grade "Standards/Testing.md" --criterion single-purpose --redo
+  note   grade-recorded   single-purpose: pass by fake-judge@1 on 2026-12-09, run 2 (exec)   [advisory]   [none]
+
+ratchet: BLOCK (1 block)
+
+ci: BLOCK (1 block)

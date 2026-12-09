@@ -626,7 +626,7 @@ The design is `docs/research/2026-12-09-grading-cost-design.md`; read the sectio
 ## Item 42: `grade --redo` replaces the stored runs with an event `ci` lists and checks
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 40a, 41b
 - Touches: `internal/cli/grade.go` (`--redo`; exclusive with `--fresh` and `--override`; needs the pin; runs numbered from `top + 1`; the drop and the `redo` event written in the same save as the new runs; `--dry-run` label; the "replacing N runs" line), `internal/state/types.go` (`EventRedo`, `Event.Replaced`), `internal/state/keys.go` (`history[].replaced`; `redo` among the event words), `docs/reference/state.md` (regenerated), `internal/bar/ratchet.go` (`RuleGradeRedone` listing; the rule of section 3.4: a run removed or changed under the prompt and judge of an added or kept record needs a `redo` event whose `replaced` count equals the records removed; a `redo` event with no `grade` event blocks), `internal/bar/ratchet_test.go`, `internal/cli/ci_test.go`, `testdata/golden/grade/redo-*.txt`, `testdata/golden/ci/*`, `docs/architecture.md` (5: three rows; 8: the `--redo` paragraph beside `--fresh`), `CHANGELOG.md`
