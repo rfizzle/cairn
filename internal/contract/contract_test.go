@@ -159,7 +159,8 @@ func TestCriterionHash(t *testing.T) {
 	if hashOf("one?") == hashOf("two?") {
 		t.Fatal("a reworded question did not change the hash")
 	}
-	if hashOf("one?") != hashOf("one?") {
+	first := hashOf("one?")
+	if second := hashOf("one?"); first != second {
 		t.Fatal("hash is not stable")
 	}
 }

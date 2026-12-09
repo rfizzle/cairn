@@ -86,64 +86,14 @@ func Discover(ctx context.Context, root string, fsys fs.FS, m model.Model, g git
 	files := map[string]bool{}     // every candidate file
 	untracked := map[string]bool{} // candidates git does not track
 	var ignoredNamed map[string]bool
+	var err error
 	if inGit {
-		tracked, err := g.Tracked(ctx, root)
-		if err != nil {
-			return Discovery{}, err
-		}
-		for _, p := range tracked {
-			// The index can list a file the working tree no longer has.
-			if exists(fsys, p) {
-				files[p] = true
-			}
-		}
-		var extra []string
-		if opts.Untracked {
-			walked, err := walk(fsys)
-			if err != nil {
-				return Discovery{}, err
-			}
-			for _, p := range walked {
-				// Only documents-to-be go to git: asking about every
-				// untracked file of a large tree would be slow for nothing.
-				if !files[p] && reject(m, p) == "" {
-					extra = append(extra, p)
-				}
-			}
-		}
-		for _, p := range cleanAll(opts.Named) {
-			if !files[p] && exists(fsys, p) {
-				extra = append(extra, p)
-			}
-		}
-		extra = dedupe(extra)
-		ignored, err := g.Ignored(ctx, root, extra)
-		if err != nil {
-			return Discovery{}, err
-		}
-		skip := setOf(ignored)
-		for _, p := range extra {
-			if !skip[p] {
-				files[p] = true
-				untracked[p] = true
-			}
-		}
-		ignoredNamed = skip
+		ignoredNamed, err = gitCandidates(ctx, root, fsys, m, g, opts, files, untracked)
 	} else {
-		walked, err := walk(fsys)
-		if err != nil {
-			return Discovery{}, err
-		}
-		for _, p := range walked {
-			files[p] = true
-		}
-		// The walk skips dot-directories; a named file there is still a
-		// file, so the rejection can say why it is not a document.
-		for _, p := range cleanAll(opts.Named) {
-			if exists(fsys, p) {
-				files[p] = true
-			}
-		}
+		err = walkCandidates(fsys, opts, files)
+	}
+	if err != nil {
+		return Discovery{}, err
 	}
 
 	for p := range files {
@@ -159,7 +109,82 @@ func Discover(ctx context.Context, root string, fsys fs.FS, m model.Model, g git
 	sort.Strings(d.Paths)
 	sort.Strings(d.Untracked)
 
-	for _, p := range dedupe(cleanAll(opts.Named)) {
+	d.Rejected = rejections(m, opts.Named, files, ignoredNamed)
+	return d, nil
+}
+
+// gitCandidates fills files with the tracked files and the untracked ones
+// discovery was asked for, and untracked with the latter. It returns the named
+// paths git ignores.
+func gitCandidates(ctx context.Context, root string, fsys fs.FS, m model.Model, g gitx.Git, opts DiscoverOptions, files, untracked map[string]bool) (map[string]bool, error) {
+	tracked, err := g.Tracked(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range tracked {
+		// The index can list a file the working tree no longer has.
+		if exists(fsys, p) {
+			files[p] = true
+		}
+	}
+	var extra []string
+	if opts.Untracked {
+		walked, err := walk(fsys)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range walked {
+			// Only documents-to-be go to git: asking about every
+			// untracked file of a large tree would be slow for nothing.
+			if !files[p] && reject(m, p) == "" {
+				extra = append(extra, p)
+			}
+		}
+	}
+	for _, p := range cleanAll(opts.Named) {
+		if !files[p] && exists(fsys, p) {
+			extra = append(extra, p)
+		}
+	}
+	extra = dedupe(extra)
+	ignored, err := g.Ignored(ctx, root, extra)
+	if err != nil {
+		return nil, err
+	}
+	skip := setOf(ignored)
+	for _, p := range extra {
+		if !skip[p] {
+			files[p] = true
+			untracked[p] = true
+		}
+	}
+	return skip, nil
+}
+
+// walkCandidates fills files from a walk of the file system, for a root
+// outside a git repository.
+func walkCandidates(fsys fs.FS, opts DiscoverOptions, files map[string]bool) error {
+	walked, err := walk(fsys)
+	if err != nil {
+		return err
+	}
+	for _, p := range walked {
+		files[p] = true
+	}
+	// The walk skips dot-directories; a named file there is still a
+	// file, so the rejection can say why it is not a document.
+	for _, p := range cleanAll(opts.Named) {
+		if exists(fsys, p) {
+			files[p] = true
+		}
+	}
+	return nil
+}
+
+// rejections lists the named paths that are not documents, in the order named.
+func rejections(m model.Model, named []string, files, ignoredNamed map[string]bool) []Rejection {
+	var out []Rejection
+	for _, p := range dedupe(cleanAll(named)) {
 		var why string
 		switch {
 		case files[p]:
@@ -170,10 +195,10 @@ func Discover(ctx context.Context, root string, fsys fs.FS, m model.Model, g git
 			why = ReasonNotFound
 		}
 		if why != "" {
-			d.Rejected = append(d.Rejected, Rejection{Path: p, Reason: why})
+			out = append(out, Rejection{Path: p, Reason: why})
 		}
 	}
-	return d, nil
+	return out
 }
 
 // reject says why a candidate file is not a document, or "" when it is one.

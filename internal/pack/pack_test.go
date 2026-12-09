@@ -219,7 +219,7 @@ func TestLayerFeedsContract(t *testing.T) {
 	for _, id := range []string{"id-header-format", "owner-required", "title-link-syntax", "banned-terms"} {
 		found := false
 		for _, it := range c.Items {
-			if it.ID == id && strings.HasPrefix(it.Origin.Layer, contract.LayerPack) {
+			if it.ID == id && strings.HasPrefix(it.Layer, contract.LayerPack) {
 				found = true
 			}
 		}

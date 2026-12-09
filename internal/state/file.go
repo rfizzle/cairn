@@ -59,7 +59,7 @@ func Save(root, doc string, d *Doc) error {
 	}
 	name := tmp.Name()
 	fail := func(err error) error {
-		os.Remove(name)
+		_ = os.Remove(name) // best effort: the write error is the one to report
 		return err
 	}
 	if _, err := tmp.Write(Marshal(d)); err != nil {
