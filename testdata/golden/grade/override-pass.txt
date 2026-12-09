@@ -1,0 +1,13 @@
+Standards/Code Review.md: single-purpose overridden pass by Docs Guild on 2026-12-09: A standard's scope is its purpose.
+  for content sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790; an edit to the document makes single-purpose not graded again
+
+the calibration example for type standard:
+
+[[example]]
+criterion    = "single-purpose"
+path         = "Standards/Code Review.md"
+content_hash = "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790"
+expect       = "pass"
+by           = "Docs Guild"
+date         = "2026-12-09"
+note         = "A standard's scope is its purpose."

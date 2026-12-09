@@ -102,7 +102,7 @@ internal/
   report/         the data, score and text, Markdown and JSON renderings of `cairn report`
   judge/          (planned) grading request and response, validation, registry
   judge/llmjudge/ (planned, behind the build tag llm) the llm-library judge
-  cli/            one file per command (check, types, brief, validate, impact, report, attest, adopt, ci, version); the only assembler
+  cli/            one file per command (check, types, brief, validate, impact, report, attest, adopt, ci, grade, version); the only assembler
 testdata/handbook/  the fixture corpus (a neutral engineering handbook)
 examples/         copyable setups: a configuration and sample documents, each tested
 scripts/          docscheck and skillscheck (vendored); refgen writes docs/reference/

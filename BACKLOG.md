@@ -364,7 +364,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 32a: read stored grades in every command, and `grade --override`
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 27
 - Parallel with: 32b
 - Touches: `internal/bar/ratchet.go` (`CurrentGrades` becomes `Grades(st, contentHash, normalized string, items)` with the key `content/item/prompt/judge/run`, the majority rule, the override's `content_hash`, and the quote recheck; `Subject.Normalized`), `internal/bar/bar.go` (the `graded` message names judge and date), `internal/cli/assess.go`, `attest.go`, `report.go`, `ci.go` (feed `Grades` and `Normalized`), `internal/cli/grade.go` (new: `--override`, `--reason`, `--by`), `internal/cli/cli.go` (command table), `internal/state/types.go` (`Override.ContentHash`, `Event.Criterion`, `EventGrade`, `EventOverride`), `internal/state/keys.go` (key rows, the example key, the event list), `docs/reference/state.md` (regenerated), `testdata/golden/grade/override-*.txt`, `testdata/golden/check/*` (byte for byte unchanged), `docs/architecture.md` (5, 8, 10), `README.md` (planned)

@@ -9,7 +9,7 @@
 
 Cairn keeps a library of typed Markdown documents up to standard and in agreement with each other. It checks each document against the contract for its type, and when a document changes it tells you which others depend on it.
 
-> **Status: early.** `check`, `types`, `brief`, `validate`, `impact`, `report`, `attest`, `adopt` and `ci` work. `cairn impact "Values/Small Reversible Changes.md"` lists the documents that cite a document, by section and line. `cairn report "Standards/Code Review.md"` prints the whole standing of one document, with a score and the fixes that would raise it; `cairn report` with no path prints the same for the whole library; AI grading and drift tracking are designed in [`docs/`](docs/) and not built yet, so parts of the output below are the planned interface, not a recording.
+> **Status: early.** `check`, `types`, `brief`, `validate`, `impact`, `report`, `attest`, `adopt` and `ci` work. `cairn impact "Values/Small Reversible Changes.md"` lists the documents that cite a document, by section and line. `cairn report "Standards/Code Review.md"` prints the whole standing of one document, with a score and the fixes that would raise it; `cairn report` with no path prints the same for the whole library. Every command reads the grades stored for a document's current content, and `cairn grade "Standards/Code Review.md" --override single-purpose=pass --reason "…"` records a named verdict for a criterion by hand; AI grading and drift tracking are designed in [`docs/`](docs/) and not built yet, so parts of the output below are the planned interface, not a recording.
 
 ## See it work
 
