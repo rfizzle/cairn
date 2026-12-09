@@ -1,0 +1,35 @@
+[contract]
+type = "playbook"
+purpose = """
+How the team does one piece of recurring work, step by step, so that a new
+member can do it and a requester knows what to expect.
+"""
+
+[[section]]
+id          = "when"
+match       = ["When to run it", "When"]
+description = "What starts the work, and what does not."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "steps"
+match       = ["Steps"]
+description = "The ordered steps, each with its owner."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "outputs"
+match       = ["Outputs"]
+description = "What exists when the work is done, and where it is kept."
+required    = true
+bar         = "structure"
+
+[[criterion]]
+id          = "step-owners"
+question    = "Does every step name the role that does it?"
+evidence    = "Quote a step that names no role, or the first step if every step names one."
+pass_anchor = "3. The Design Reviewer reads the design and writes each finding with the principle it rests on."
+fail_anchor = "3. The design is reviewed and findings are written."
+bar         = "substance"

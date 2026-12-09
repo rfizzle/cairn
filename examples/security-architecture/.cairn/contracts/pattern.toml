@@ -1,0 +1,35 @@
+[contract]
+type = "pattern"
+purpose = """
+A reusable design that solves a recurring problem. It says when to use it,
+when not to, and which principle it serves.
+"""
+
+[[section]]
+id          = "problem"
+match       = ["Problem"]
+description = "The recurring situation the pattern answers."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "solution"
+match       = ["Solution"]
+description = "The design, with what crosses each boundary."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "consequences"
+match       = ["Consequences"]
+description = "What the pattern gives and what it costs."
+required    = true
+bar         = "structure"
+
+[[criterion]]
+id          = "says-when-not"
+question    = "Does the pattern name a situation in which it should not be used?"
+evidence    = "Quote the sentence that names the situation."
+pass_anchor = "Do not use it between two services that share one process and one owner; a function call is enough."
+fail_anchor = "The pattern suits every system that needs to be secure."
+bar         = "substance"

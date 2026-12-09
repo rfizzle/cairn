@@ -1,0 +1,90 @@
+[contract]
+type = "principle"
+purpose = """
+One rule of design the team holds to. It states the rule in a sentence,
+says what a design must do or must not do because of it, and says what it
+costs, so a reviewer can apply it to a design without asking its author.
+"""
+
+[authoring]
+directory = "Principles"
+filename  = "{Title}.md"
+h1        = "{Title}"
+questions = ["What is the rule, in one sentence?", "What must a design do, or not do, because of it?"]
+
+[[section]]
+id          = "statement"
+match       = ["Statement"]
+description = "The rule in one or two sentences."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "consequences"
+match       = ["What this means for a design", "Consequences"]
+description = "What a design must do or must not do because of the rule."
+required    = true
+authoritative = true
+bar         = "structure"
+
+[[section]]
+id          = "why"
+match       = ["Why", "Rationale"]
+description = "The reason for the rule, and what following it costs."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "exceptions"
+match       = ["Exceptions"]
+description = "Who may grant an exception, and how it is recorded."
+required    = true
+bar         = "structure"
+
+[[rule]]
+id      = "statement-short"
+type    = "pattern"
+scope   = "sections:statement"
+max     = { words = 40 }
+bar     = "structure"
+message = "State the principle in no more than 40 words; move the reasoning to Why."
+
+[[rule]]
+id      = "requirement-level"
+type    = "pattern"
+scope   = "sections:consequences"
+find    = '\b(MUST|MUST NOT|SHOULD|SHOULD NOT)\b'
+bar     = "structure"
+message = "State each consequence with MUST, MUST NOT, SHOULD or SHOULD NOT in capitals."
+
+[[criterion]]
+id          = "states-consequence"
+question    = "Does the principle state a consequence: one thing a design must do or must not do because of it?"
+evidence    = "Quote the sentence that says what a design must do or must not do."
+pass_anchor = "A service MUST NOT hold a credential that grants more access than its own operations need."
+fail_anchor = "Teams should keep least privilege in mind when they design systems."
+bar         = "substance"
+
+[[criterion]]
+id          = "checkable-in-review"
+question    = "Could a reviewer tell from a design document alone whether the design follows the principle?"
+evidence    = "Quote the consequence and name the part of a design document a reviewer would read to check it."
+pass_anchor = "The design lists each role a service holds; a role that allows more than the service's operations need is visible in that list."
+fail_anchor = "Designs should be as secure as reasonably possible."
+bar         = "substance"
+
+[[criterion]]
+id          = "names-cost"
+question    = "Does the principle name something that following it costs, or something a team gives up?"
+evidence    = "Quote the sentence that names the cost."
+pass_anchor = "Following it means more roles to maintain, and a slower first setup for a new service."
+fail_anchor = "Following it has no downside, and every team benefits."
+bar         = "substance"
+
+[[criterion]]
+id          = "exception-owner"
+question    = "Does the exceptions section name who may grant an exception and where it is recorded?"
+evidence    = "Quote the sentence that names the person or role and the record."
+pass_anchor = "The Security Architect may grant an exception for up to six months and records it in the design review log."
+fail_anchor = "Exceptions are possible in special cases."
+bar         = "substance"

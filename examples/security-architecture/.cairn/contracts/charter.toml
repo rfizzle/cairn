@@ -1,0 +1,89 @@
+[contract]
+type = "charter"
+purpose = """
+The one document that says why the team exists, what it does and does not
+do, who does it, and which principles guide it. Every other document in the
+handbook starts from here.
+"""
+
+[authoring]
+directory = "Charter"
+filename  = "{Title}.md"
+h1        = "{Title}"
+questions = ["What outcome is the team here to change?", "Which requests does the team decline, and who takes them instead?"]
+
+[[section]]
+id          = "purpose"
+match       = ["Purpose"]
+description = "The one outcome the team exists to change."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "scope"
+match       = ["What we do", "Scope"]
+description = "The work the team does, in terms a requester can recognise."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "not-do"
+match       = ["What we do not do", "Out of scope"]
+description = "The requests the team declines, and who takes them."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "roles"
+match       = ["Roles"]
+description = "Each role in the team, linked to its role document."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "principles"
+match       = ["Principles"]
+description = "The principles that guide the work, linked to their documents."
+required    = true
+derivation  = true
+bar         = "structure"
+
+[[rule]]
+id      = "roles-linked"
+type    = "pattern"
+scope   = "sections:roles"
+find    = '\]\([^)]+\)'
+bar     = "structure"
+message = "Link each role to its role document."
+
+[[criterion]]
+id          = "purpose-observable"
+question    = "Does the purpose name one outcome that someone could observe having changed?"
+evidence    = "Quote the sentence that names the outcome."
+pass_anchor = "Every design that reaches production has its trust boundaries written down and reviewed."
+fail_anchor = "To provide security architecture excellence across the organisation."
+bar         = "substance"
+
+[[criterion]]
+id          = "declines-requests"
+question    = "Does the charter say what the team does NOT do, naming at least one kind of request it declines or hands to another team?"
+evidence    = "Quote the sentence that names a declined request and, if given, who takes it instead."
+pass_anchor = "We do not run vulnerability scans or triage alerts; those requests go to the security operations team."
+fail_anchor = "The team is committed to supporting the organisation in all matters of security."
+bar         = "substance"
+
+[[criterion]]
+id          = "decision-rights"
+question    = "Does the charter say who decides when the team and a delivery team disagree about a design?"
+evidence    = "Quote the sentence that names the decider and how the decision is recorded."
+pass_anchor = "If a delivery team rejects a finding, the head of the team decides within five working days and records the reason."
+fail_anchor = "The team works closely with delivery teams to reach a shared view."
+bar         = "substance"
+
+[[criterion]]
+id          = "roles-all-linked"
+question    = "Does every role the charter names link to its role document?"
+evidence    = "Quote a role named in the text, and the link beside it, or the role that has no link."
+pass_anchor = "The Roles section lists Security Architect and Design Reviewer, each as a link to its role document."
+fail_anchor = "The text says the reviewer signs off a design, but no link leads to a reviewer role document."
+bar         = "substance"

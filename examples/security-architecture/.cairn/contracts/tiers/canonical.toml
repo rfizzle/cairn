@@ -1,0 +1,10 @@
+# Canonical documents are reused across systems, so a reader must be able to
+# apply one without asking its author.
+
+[[criterion]]
+id          = "reusable"
+question    = "Could a team that did not write this document apply it to its own system as written?"
+evidence    = "Quote the sentence that most depends on context the reader may not have."
+pass_anchor = "Each term is defined or linked, and each step names a role, not a person or a named system."
+fail_anchor = "A step says: ask whoever built the old gateway, because the setup is not written down."
+bar         = "substance"

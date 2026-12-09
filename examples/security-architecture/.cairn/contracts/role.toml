@@ -1,0 +1,28 @@
+[contract]
+type = "role"
+purpose = """
+One role in the team: what it is accountable for and what it decides. It
+links back to the charter, which names it.
+"""
+
+[[section]]
+id          = "accountable"
+match       = ["Accountable for", "Responsibilities"]
+description = "The outcomes the role answers for."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "decides"
+match       = ["Decides", "Decision rights"]
+description = "What the role decides alone, and what it only recommends."
+required    = true
+bar         = "structure"
+
+[[criterion]]
+id          = "decides-or-recommends"
+question    = "Does the role say at least one thing it decides alone and at least one thing it only recommends?"
+evidence    = "Quote the sentence that names a decision the role makes and one it does not."
+pass_anchor = "Decides whether a design may go to production; recommends, but does not decide, the delivery team's schedule."
+fail_anchor = "Is involved in decisions about the security of new systems."
+bar         = "substance"

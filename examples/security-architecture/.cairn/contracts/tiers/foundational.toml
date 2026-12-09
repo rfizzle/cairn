@@ -1,0 +1,10 @@
+# Foundational documents say what is true however the team is organised, so
+# they carry no date-bound wording.
+
+[[rule]]
+id      = "no-time-bound-wording"
+type    = "pattern"
+scope   = "body"
+forbid  = '(?i)\b(currently|this year|this quarter|next quarter|at the moment)\b'
+bar     = "structure"
+message = "A foundational document is not tied to a date: remove the time reference, or move it to an applied document."

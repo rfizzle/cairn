@@ -1,0 +1,63 @@
+# The model of the security architecture example: a generic team handbook.
+# No pack: documents carry plain front matter, and links are ordinary
+# relative Markdown links.
+[corpus]
+name    = "security-architecture-handbook"
+include = ["**/*.md"]
+exclude = ["README.md"]
+
+[bars]
+order = ["structure", "substance"]
+[bars.structure]
+description = "Metadata, required sections, links resolve, tier direction, must-reference."
+[bars.substance]
+description = "Structure, plus every pass/fail criterion passes."
+
+# A link may go to the same tier or an earlier one. The charter links each
+# role, so the charter and the roles share the top tier.
+[tiers]
+order = ["foundational", "canonical", "applied"]
+
+[types.charter]
+tier           = "foundational"
+target         = "substance"
+match          = { directory = "Charter" }
+must_reference = ["role", "principle"]
+
+[types.role]
+tier           = "foundational"
+target         = "substance"
+match          = { directory = "Roles" }
+must_reference = ["charter"]
+
+[types.principle]
+tier   = "foundational"
+target = "substance"
+match  = { directory = "Principles" }
+
+[types.pattern]
+tier           = "canonical"
+target         = "substance"
+match          = { directory = "Patterns" }
+must_reference = ["principle"]
+
+[types.playbook]
+tier           = "applied"
+target         = "substance"
+match          = { directory = "Playbooks" }
+must_reference = ["principle | pattern"]
+
+# The handbook starts from one charter, and holds at least one role and one
+# principle. Run `cairn check --library` to check this.
+[[require]]
+type = "charter"
+min  = 1
+max  = 1
+
+[[require]]
+type = "role"
+min  = 1
+
+[[require]]
+type = "principle"
+min  = 1
