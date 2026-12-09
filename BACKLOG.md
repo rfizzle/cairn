@@ -443,6 +443,16 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 
 Later, not in this increment: section-scoped reuse (a section hash in the key's first slot for criteria that name a section); a second judge from another family on a criterion that flips (the survey's panel option); summing grade cost in the library report; parallel calls.
 
+## Item 32i: tighten how stored grades are read and matched to events
+
+- Size: S
+- Status: todo
+- Depends on: 32c, 32d
+- Parallel with: 32e
+- Touches: `internal/bar/ratchet.go`, `internal/bar/ratchet_test.go`, `internal/cli/ci_test.go`, `docs/architecture.md` (5)
+- Acceptance: In `ci`, a new or changed grade record needs a new `grade` event that names its criterion; an event with no criterion covers nothing. When the event and the record's key both name a judge, they must be equal. A stored `pass` whose quote is shorter than the minimum the judge package enforces reads as `unknown` in every command; `bar` keeps its import rule, and a test fails if the two minimums differ. A removed override (`--override x=none`) appears in the `ci` listing. The failure-mode row in the architecture is updated to say what is now caught and what is not.
+- Gate: `make check`
+
 ## Item 33: drift increment (to be split when started)
 
 - Size: L
