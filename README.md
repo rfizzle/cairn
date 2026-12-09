@@ -7,9 +7,9 @@
 
 <h1 align="center">Cairn</h1>
 
-Cairn is a quality gate and drift check for a library of typed Markdown documents. It tells you whether a document meets a named bar, and when a document no longer agrees with the ones it cites.
+Cairn keeps a library of typed Markdown documents up to standard and in agreement with each other. It checks each document against the contract for its type, and when a document changes it tells you which others depend on it.
 
-> **Status: design stage.** The model and file formats are written down in [`docs/`](docs/). The code is not built yet, so the output below is the planned interface, not a recording.
+> **Status: early.** `check`, `types`, `brief`, `attest`, `adopt` and `ci` work. Reports, AI grading and drift tracking are designed in [`docs/`](docs/) and not built yet, so parts of the output below are the planned interface, not a recording.
 
 ## See it work
 
@@ -43,9 +43,9 @@ block   Standards/Code Review.md   met "substance"; prescriptive-precision now f
 
 A library of documents grows faster than anyone can re-read it. Each document can pass on its own while the set drifts apart. A change to one document leaves others out of date.
 
-Reports and dashboards do not fix this. People ignore findings that have no owner, sit outside their work, or come with no fix.
+A dashboard that nobody owns does not fix this. People ignore findings that have no owner, sit outside their work, or come with no fix.
 
-Cairn blocks only the document being changed, and only for a problem its author can fix there. Everything else is a warning with an owner and a proposed fix.
+Cairn gives every finding an owner and a proposed fix, for one document or for the whole library. Blocking is optional: if you wire `cairn ci` into CI, it blocks only the document being changed, and only for a problem its author can fix there.
 
 ## What it does
 
@@ -101,7 +101,7 @@ The [architecture](docs/architecture.md) has the full file formats. The [concept
 
 ## What Cairn will not do
 
-- Produce a score, a trend or a dashboard.
+- Run a server or host a dashboard.
 - Know a document's status, its reviewers, or how your team approves work.
 - Block a document that has not yet met a bar.
 - Call an AI model unless a person or their agent asks.

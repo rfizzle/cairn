@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.1 | Draft | 2026-12-09 |
+| 0.2 | Draft | 2026-12-09 |
 
 ## Thesis
 
@@ -33,7 +33,7 @@ Published experience points the same way. Google's experience with static analys
 
 One contract serves all three jobs. Today those jobs read from different files, which is why they disagree.
 
-Cairn is strictly a quality gate. It does not know a document's status, who reviews it, or how a team promotes its work. A team's own process decides when to ask Cairn and what to do with the answer.
+Cairn checks quality and tracks drift. It does not manage a workflow: it does not know a document's status, who reviews it, or how a team promotes its work. A team's own process decides when to ask Cairn and what to do with the answer. Whether an answer blocks anything is also the team's choice: `cairn ci` exists to be wired into CI, and nothing requires it.
 
 ## Vocabulary
 
@@ -54,7 +54,7 @@ Cairn is strictly a quality gate. It does not know a document's status, who revi
 
 ## What Cairn must not do
 
-- It must not produce a score, a trend or a dashboard.
+- It must not need a server or host a dashboard. A report is produced on demand, for one document or for the whole library, and nothing is stored to make it.
 - It must not know a document's status or a team's promotion process.
 - It must not block a document that has not yet met a bar.
 - It must not call an AI model unless a person or their agent asks.
