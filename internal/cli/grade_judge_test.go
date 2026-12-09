@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -62,6 +63,21 @@ func TestJudgeHelperProcess(t *testing.T) {
 			a = judge.Answer{Reason: "The text does not settle whether every rule traces to a value.", Verdict: judge.Unknown}
 		case "prescriptive-precision":
 			a = judge.Answer{Quote: inventedQuote, Reason: "The requirements name numbers.", Verdict: judge.Pass}
+		}
+	case "byrun": // answers by run number: records "id run" in the file named, then gives verdicts[run-1], cycling
+		if f, err := os.OpenFile(extra[0], os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			fmt.Fprintln(f, id, req.Run)
+			f.Close()
+		}
+		vs := strings.Split(extra[1], ",")
+		switch vs[(req.Run-1)%len(vs)] {
+		case "fail":
+			a = judge.Answer{Quote: scopeQuote, Reason: "The scope names one group's repositories.", Verdict: judge.Fail}
+		case "unknown":
+			a = judge.Answer{Reason: "The text does not settle it.", Verdict: judge.Unknown}
+		case "bad":
+			writeResponse(req, name, "I think it passes.")
+			os.Exit(0)
 		}
 	case "escape": // text that would drive a terminal
 		a = judge.Answer{Quote: "\x1b]0;owned\x07 Review is optional.", Reason: "\x1b[31mred\x1b[0m and \u202Ereversed", Verdict: judge.Fail}
@@ -479,4 +495,244 @@ func TestCIPassesWhatGradeRecorded(t *testing.T) {
 	c.dropLastEvent(testing_)
 	code, out, errOut = c.ci(nil)
 	wantCode(t, code, out, errOut, ExitFail, "grade-unrecorded", "[block]")
+}
+
+// runsOf is the run numbers the judge was asked for id, in order, read from
+// the file the byrun helper wrote.
+func runsOf(t *testing.T, calls, id string) string {
+	t.Helper()
+	b, err := os.ReadFile(calls)
+	if os.IsNotExist(err) {
+		return ""
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	var runs []string
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if name, n, ok := strings.Cut(line, " "); ok && name == id {
+			runs = append(runs, n)
+		}
+	}
+	return strings.Join(runs, ",")
+}
+
+// storedRunKeys are the run numbers stored for id, in order.
+func storedRunKeys(t *testing.T, root, id string) string {
+	t.Helper()
+	st, err := state.Load(root, codeReview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var runs []string
+	for k := range st.Grades[id] {
+		runs = append(runs, k[strings.LastIndex(k, "/")+1:])
+	}
+	sort.Strings(runs)
+	return strings.Join(runs, ",")
+}
+
+// --runs 3 stores runs 1 to 3 and prints the majority; two of three pass
+// reads pass, and the criterion has one grade event with the usage summed.
+func TestGradeRunsStoresEachRunAndPrintsTheMajority(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "byrun", calls, "pass,fail,pass")
+	code, out, errOut := grade(t, root, nil, codeReview, "--criterion", "single-purpose", "--runs", "3")
+	if code != ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	golden(t, "grade/runs-majority.txt", []byte(out))
+	if got := runsOf(t, calls, "single-purpose"); got != "1,2,3" {
+		t.Errorf("asked runs %q, want 1,2,3", got)
+	}
+	if got := storedRunKeys(t, root, "single-purpose"); got != "1,2,3" {
+		t.Errorf("stored runs %q, want 1,2,3", got)
+	}
+	st, err := state.Load(root, codeReview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.History) != 1 {
+		t.Fatalf("history %+v, want one grade event for three runs", st.History)
+	}
+	if e := st.History[0]; e.Criterion != "single-purpose" || e.Judge != "fake-judge@1" || e.PromptTokens != 3000 || e.CompletionTokens != 60 || e.CostUSD != "0.0075" {
+		t.Errorf("event %+v", e)
+	}
+	// check reads the same majority.
+	if code, out, _ := run(t, root, "check", codeReview, "--bar", "structure"); code == ExitUsage || strings.Contains(out, "single-purpose   graded fail") {
+		t.Errorf("check after grade: exit %d\n%s", code, out)
+	}
+}
+
+// One of two reads unknown and says which runs disagreed.
+func TestGradeRunsSplitReadsUnknown(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "byrun", calls, "pass,fail")
+	code, out, errOut := grade(t, root, nil, codeReview, "--criterion", "single-purpose", "--runs", "2")
+	if code != ExitFail {
+		t.Fatalf("exit %d, want %d\n%s%s", code, ExitFail, out, errOut)
+	}
+	golden(t, "grade/runs-split.txt", []byte(out))
+	if !strings.Contains(out, "UNKNOWN  single-purpose   (runs: pass, fail)") {
+		t.Errorf("a split does not read unknown:\n%s", out)
+	}
+}
+
+// Reuse counts the runs present against the runs asked; --fresh adds one
+// run beside them even when enough exist, which settles a split.
+func TestGradeRunsReuseAndFresh(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "byrun", calls, "pass,fail,pass,pass")
+	args := []string{codeReview, "--criterion", "single-purpose"}
+	if code, out, errOut := grade(t, root, nil, append(args, "--runs", "2")...); code != ExitFail {
+		t.Fatalf("two runs: exit %d\n%s%s", code, out, errOut)
+	}
+	// Enough runs exist: nothing is asked, nothing written.
+	before := readState(t, root, codeReview)
+	code, out, _ := grade(t, root, nil, append(args, "--runs", "2")...)
+	if code != ExitFail || !strings.Contains(out, "UNKNOWN  single-purpose   (runs: pass, fail)   (reused: graded on 2026-12-09 by fake-judge@1)") || !strings.Contains(out, "0 calls, 1 reused") {
+		t.Errorf("reuse: exit %d\n%s", code, out)
+	}
+	if got := runsOf(t, calls, "single-purpose"); got != "1,2" || string(readState(t, root, codeReview)) != string(before) {
+		t.Errorf("reuse asked %q or wrote the state", got)
+	}
+	// Fewer runs asked than present: still reused.
+	if code, out, _ := grade(t, root, nil, args...); !strings.Contains(out, "0 calls, 1 reused") {
+		t.Errorf("--runs 1 beside two runs: exit %d\n%s", code, out)
+	}
+	// More runs asked: only the missing run is asked.
+	code, out, _ = grade(t, root, nil, append(args, "--runs", "3")...)
+	if code != ExitOK || !strings.Contains(out, "pass     single-purpose   (runs: pass, fail, pass)") || !strings.Contains(out, "1 call, 0 reused") {
+		t.Errorf("--runs 3: exit %d\n%s", code, out)
+	}
+	if got := runsOf(t, calls, "single-purpose"); got != "1,2,3" {
+		t.Errorf("asked runs %q, want 1,2,3", got)
+	}
+	// --fresh adds run 4 though three exist.
+	code, out, _ = grade(t, root, nil, append(args, "--fresh")...)
+	if code != ExitOK || !strings.Contains(out, "(runs: pass, fail, pass, pass)") || !strings.Contains(out, "1 call, 0 reused") {
+		t.Errorf("--fresh: exit %d\n%s", code, out)
+	}
+	if got := storedRunKeys(t, root, "single-purpose"); got != "1,2,3,4" {
+		t.Errorf("stored runs %q, want 1,2,3,4", got)
+	}
+}
+
+// A split stored as unknown is settled by --fresh.
+func TestGradeFreshSettlesAStoredUnknown(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "byrun", calls, "pass,fail,fail")
+	args := []string{codeReview, "--criterion", "single-purpose"}
+	grade(t, root, nil, append(args, "--runs", "2")...)
+	code, out, _ := grade(t, root, nil, append(args, "--fresh")...)
+	if code != ExitFail || !strings.Contains(out, "FAIL     single-purpose   (runs: pass, fail, fail)") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
+// A rejected run stores nothing and is not a run: the next --runs asks for
+// it again.
+func TestGradeRunsRejectedRunIsNotARun(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "byrun", calls, "pass,bad")
+	args := []string{codeReview, "--criterion", "single-purpose", "--runs", "2"}
+	code, out, errOut := grade(t, root, nil, args...)
+	if code != ExitUsage || !strings.Contains(errOut, "single-purpose (run 2): judge response rejected") || !strings.Contains(out, "1 rejected") {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	if got := storedRunKeys(t, root, "single-purpose"); got != "1" {
+		t.Errorf("stored runs %q, want only run 1", got)
+	}
+	grade(t, root, nil, args...)
+	if got := runsOf(t, calls, "single-purpose"); got != "1,2,2" {
+		t.Errorf("asked runs %q: the rejected run 2 should be asked again, and run 1 not", got)
+	}
+}
+
+// A criterion with an override for the content now is not asked; --fresh asks
+// and the override still decides.
+func TestGradeSkipsAnOverriddenCriterion(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "byrun", calls, "fail")
+	if code, out, errOut := grade(t, root, nil, codeReview, "--override", "single-purpose=pass", "--reason", "reviewed"); code != ExitOK {
+		t.Fatalf("override: exit %d\n%s%s", code, out, errOut)
+	}
+	args := []string{codeReview, "--criterion", "single-purpose"}
+	code, out, errOut := grade(t, root, nil, args...)
+	if code != ExitOK || !strings.Contains(out, "skip     single-purpose   overridden by Platform Team") || !strings.Contains(out, "0 calls, 0 reused, 1 skipped") {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	if got := runsOf(t, calls, "single-purpose"); got != "" {
+		t.Errorf("an overridden criterion was asked: %q", got)
+	}
+	code, out, _ = grade(t, root, nil, append(args, "--dry-run")...)
+	if code != ExitOK || !strings.Contains(out, "skip     single-purpose   overridden by Platform Team") || !strings.Contains(out, "would make 0 calls, 0 reused, 1 skipped") {
+		t.Errorf("dry run: exit %d\n%s", code, out)
+	}
+	code, out, _ = grade(t, root, nil, append(args, "--fresh")...)
+	if code != ExitOK || !strings.Contains(out, "pass     single-purpose") || !strings.Contains(out, "this run does not change it") {
+		t.Errorf("--fresh: exit %d\n%s", code, out)
+	}
+	if got := runsOf(t, calls, "single-purpose"); got != "1" {
+		t.Errorf("--fresh asked %q, want run 1", got)
+	}
+}
+
+// A dry run says which runs it would ask and makes no call.
+func TestGradeRunsDryRun(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "byrun", calls, "pass,fail")
+	grade(t, root, nil, codeReview, "--criterion", "single-purpose", "--runs", "2")
+	before := readState(t, root, codeReview)
+	code, out, errOut := grade(t, root, nil, codeReview, "--dry-run", "--runs", "3")
+	if code != ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	golden(t, "grade/runs-dry-run.txt", []byte(out))
+	if got := runsOf(t, calls, "single-purpose"); got != "1,2" || string(readState(t, root, codeReview)) != string(before) {
+		t.Errorf("a dry run asked %q or wrote the state", got)
+	}
+}
+
+func TestGradeRunsUsageErrors(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "pass", purposeQuote)
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{codeReview, "--runs", "0"}, "--runs 0: want a number from 1 to 5"},
+		{[]string{codeReview, "--runs", "6"}, "--runs 6: want a number from 1 to 5"},
+		{[]string{codeReview, "--runs", "1", "--fresh"}, "--fresh adds one run; it takes no --runs"},
+		{[]string{codeReview, "--override", "single-purpose=pass", "--reason", "r", "--runs", "2"}, "--override takes no --runs or --fresh"},
+		{[]string{codeReview, "--override", "single-purpose=pass", "--reason", "r", "--fresh"}, "--override takes no --runs or --fresh"},
+	}
+	for _, c := range cases {
+		code, out, errOut := grade(t, root, nil, c.args...)
+		if code != ExitUsage || !strings.Contains(errOut, c.want) || out != "" {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q, want %q", c.args, code, out, errOut, c.want)
+		}
+	}
+	noState(t, root, codeReview)
+}
+
+// After grade --runs, ci passes its tripwire: the one grade event of the
+// criterion covers its runs.
+func TestCIPassesWhatGradeRecordedWithRuns(t *testing.T) {
+	c := newCIRepo(t)
+	withJudge(t, c.root, nil, "pass", testingQuote)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.commit()
+	c.cairn("grade", testing_, "--runs", "3")
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitOK, "grade-recorded   single-purpose: pass by fake-judge@1 on 2026-12-09 (exec)")
+	if strings.Contains(out, bar.RuleGradeUnrecorded) || strings.Contains(out, "[block]") {
+		t.Errorf("runs recorded by grade trip the tripwire:\n%s", out)
+	}
 }

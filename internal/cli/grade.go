@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -38,10 +39,17 @@ type gradeArgs struct {
 	override, reason, by, bar string
 	criteria                  listFlag
 	dryRun, showPrompt        bool
+	runs                      int  // runs a criterion should have, from 1 to maxRuns
+	runsSet                   bool // --runs was given
+	fresh                     bool // add one run beside the stored ones
 }
 
+// maxRuns is the most runs --runs asks for: each is a call to a model, and
+// a handful settles a majority.
+const maxRuns = 5
+
 // runGrade is `cairn grade <path>... [--criterion ID]... [--bar B]
-// [--dry-run [--show-prompt]] [--by NAME]`, which grades the criteria of
+// [--runs N | --fresh] [--dry-run [--show-prompt]] [--by NAME]`, which grades the criteria of
 // each document through the configured judge, and `cairn grade <path>
 // --override <criterion>=<pass|fail|unknown|none> --reason WHY [--by NAME]`,
 // which records, or removes, a named verdict with a history event and prints
@@ -60,15 +68,22 @@ func runGrade(args []string, env Env) int {
 	fs.Var(&g.criteria, "criterion", "grade only this criterion `id`; repeatable")
 	fs.BoolVar(&g.dryRun, "dry-run", false, "print what would be asked and what reused; run nothing and write nothing")
 	fs.BoolVar(&g.showPrompt, "show-prompt", false, "with --dry-run, print the first prompt that would be sent")
+	fs.IntVar(&g.runs, "runs", 1, fmt.Sprintf("ask the judge until each criterion has this many `n` runs for the content now, 1 to %d; the majority decides", maxRuns))
+	fs.BoolVar(&g.fresh, "fresh", false, "add one new run beside the stored ones, even when enough exist, and skip nothing for an override")
 	paths, err := parseArgs(fs, args)
 	if err != nil {
 		return ExitUsage
 	}
+	fs.Visit(func(f *flag.Flag) { g.runsSet = g.runsSet || f.Name == "runs" })
 	if g.override == "" {
 		return runJudge(paths, g, env)
 	}
 	if g.bar != "" || len(g.criteria) > 0 || g.dryRun || g.showPrompt {
 		fmt.Fprintln(env.Stderr, "cairn grade: --override takes no --bar, --criterion, --dry-run or --show-prompt")
+		return ExitUsage
+	}
+	if g.runsSet || g.fresh {
+		fmt.Fprintln(env.Stderr, "cairn grade: --override takes no --runs or --fresh")
 		return ExitUsage
 	}
 	return runOverride(paths, g, env)
@@ -337,23 +352,33 @@ type gradePlan struct {
 	calls []gradeCall
 }
 
-// gradeCall is one criterion of a plan: the request, or the verdict stored
-// for it that is reused; then, after the call, what came back. A call with
-// no item id stands for the heading of a layer.
+// gradeCall is one criterion of a plan: the runs stored for it that count,
+// the runs still to ask; then, after the calls, what came back and the
+// verdict check reads from the state. A call with no item id stands for the
+// heading of a layer.
 type gradeCall struct {
-	item   contract.Item
-	req    judge.Request
-	reused *reusedVerdict
-	asked  bool
-	res    judge.Result
-	err    error // the call returned no response, or the response was rejected
+	item     contract.Item
+	who      string          // the judge of the runs stored
+	have     []haveRun       // runs stored for the content, item, prompt and judge now, by run
+	reqs     []judge.Request // the runs to ask
+	asked    []askedRun      // one per request, once asked
+	override *state.Override // the override for the content now, nil when none
+	skipped  bool            // an override stands and --fresh is not given: nothing is asked
+	read     bar.Grade       // what check reads for the criterion
+	hasRead  bool
 }
 
-// reusedVerdict is a stored verdict for the content, item, prompt and judge
-// now, so the criterion is not asked again.
-type reusedVerdict struct {
-	judge string
-	v     state.Verdict
+// haveRun is a run stored in the state.
+type haveRun struct {
+	n int
+	v state.Verdict
+}
+
+// askedRun is one call: the response that passed judge.Validate, or why it
+// did not.
+type askedRun struct {
+	res judge.Result
+	err error // the call returned no response, or the response was rejected
 }
 
 // runJudge grades the criteria of each document named through the judge of
@@ -377,6 +402,10 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 		return usage("--show-prompt needs --dry-run")
 	case g.reason != "":
 		return usage("--reason goes with --override")
+	case g.runs < 1 || g.runs > maxRuns:
+		return usage("--runs %d: want a number from 1 to %d", g.runs, maxRuns)
+	case g.fresh && g.runsSet:
+		return usage("--fresh adds one run; it takes no --runs")
 	}
 	if !g.dryRun {
 		if g.by == "" && env.User != nil {
@@ -554,42 +583,94 @@ func (r *gradeRun) plan(d *corpus.Document, moves map[string]state.Move) (*grade
 		}
 		p.calls = append(p.calls, c)
 	}
+	p.readBack(p.st)
 	return p, nil
 }
 
-// call is the request for criterion it of d, and the verdict it reuses when
-// st holds one for the content, item, prompt and judge now.
+// readBack reads the verdict of each criterion of p from st, as check reads
+// it: the override, else the majority of the runs of the latest prompt and
+// judge.
+func (p *gradePlan) readBack(st *state.Doc) {
+	var items []contract.Item
+	for _, c := range p.calls {
+		items = append(items, c.item)
+	}
+	grades := bar.Grades(st, p.doc.ContentHash, markdown.Normalize(p.doc.Text), items)
+	for i := range p.calls {
+		p.calls[i].read, p.calls[i].hasRead = grades[p.calls[i].item.ID]
+	}
+}
+
+// call is the plan for criterion it of d: the runs stored for the content,
+// item, prompt and judge now, and the requests that bring them to the runs
+// asked. A criterion with an override for the content now is skipped, unless
+// --fresh is given.
 func (r *gradeRun) call(d *corpus.Document, st *state.Doc, it contract.Item) (gradeCall, error) {
+	c := gradeCall{item: it}
+	if st != nil {
+		if o, ok := st.Overrides[it.ID]; ok && o.ContentHash == d.ContentHash {
+			c.override = &o
+			c.skipped = !r.g.fresh
+		}
+	}
+	if c.skipped {
+		return c, nil
+	}
+	c.who, c.have = storedRuns(st, it.ID, d.ContentHash, it.Hash, r.prompt, r.pin)
+	runs := nextRuns(c.have, r.g.runs, r.g.fresh)
+	if len(runs) == 0 {
+		return c, nil
+	}
 	field := func(k string) string {
 		s, _ := it.Fields[k].(string)
 		return s
 	}
-	// Two seams, not built: every criterion is asked once, as run 1 (repeat
-	// runs and a fresh run beside a stored one would choose the run here),
-	// and the whole document is sent (a criterion that names a section
-	// would send that section's text here).
+	// One seam, not built: the whole document is sent (a criterion that
+	// names a section would send that section's text here).
 	req, err := judge.NewRequest(judge.Doc{Path: d.Path, ContentHash: d.ContentHash}, d.Text, judge.Criterion{
 		ID: it.ID, ItemHash: it.Hash, Question: field("question"), Evidence: field("evidence"),
 		PassAnchor: field("pass_anchor"), FailAnchor: field("fail_anchor"),
-	}, 1)
+	}, runs[0])
 	if err != nil {
 		return gradeCall{}, err
 	}
-	c := gradeCall{item: it, req: req}
-	if who, v, ok := reusable(st, it.ID, d.ContentHash, it.Hash, r.prompt, r.pin); ok {
-		c.reused = &reusedVerdict{judge: who, v: v}
+	for _, n := range runs {
+		req.Run = n
+		c.reqs = append(c.reqs, req)
 	}
 	return c, nil
 }
 
-// reusable finds the verdict of run 1 stored for criterion id under the
-// content, item and prompt now and the judge pinned, or any judge when none
-// is pinned.
+// nextRuns are the run numbers to ask for a criterion with the runs have
+// stored: with fresh one more than the highest, else the lowest numbers not
+// stored, as many as bring the count to want.
+func nextRuns(have []haveRun, want int, fresh bool) []int {
+	stored := map[int]bool{}
+	top := 0
+	for _, h := range have {
+		stored[h.n] = true
+		top = max(top, h.n)
+	}
+	if fresh {
+		return []int{top + 1}
+	}
+	var out []int
+	for n := 1; len(have)+len(out) < want; n++ {
+		if !stored[n] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// storedRuns finds the runs stored for criterion id under the content, item
+// and prompt now and the judge pinned, or the first judge in key order when
+// none is pinned; the judge, and its runs in order.
 //
 // See docs/architecture.md#cache.
-func reusable(st *state.Doc, id, content, item, prompt, pin string) (string, state.Verdict, bool) {
+func storedRuns(st *state.Doc, id, content, item, prompt, pin string) (string, []haveRun) {
 	if st == nil {
-		return "", state.Verdict{}, false
+		return "", nil
 	}
 	prefix := content + "/" + item + "/" + prompt + "/"
 	keys := make([]string, 0, len(st.Grades[id]))
@@ -597,17 +678,23 @@ func reusable(st *state.Doc, id, content, item, prompt, pin string) (string, sta
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	var who string
+	var runs []haveRun
 	for _, k := range keys {
 		rest, ok := strings.CutPrefix(k, prefix)
 		if !ok {
 			continue
 		}
-		who, run, ok := strings.Cut(rest, "/")
-		if ok && run == "1" && (pin == "" || who == pin) {
-			return who, st.Grades[id][k], true
+		name, run, ok := strings.Cut(rest, "/")
+		n, err := strconv.Atoi(run)
+		if !ok || err != nil || n < 1 || strconv.Itoa(n) != run || (pin != "" && name != pin) || (who != "" && name != who) {
+			continue
 		}
+		who = name
+		runs = append(runs, haveRun{n: n, v: st.Grades[id][k]})
 	}
-	return "", state.Verdict{}, false
+	sort.Slice(runs, func(i, j int) bool { return runs[i].n < runs[j].n })
+	return who, runs
 }
 
 // gradeDoc asks the judge each criterion of p not reused, one call at a
@@ -618,18 +705,18 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 	var accepted []judge.Result
 	for i := range p.calls {
 		c := &p.calls[i]
-		if c.reused != nil {
-			continue
-		}
-		c.asked = true
-		resp, err := r.judge.Grade(ctx, c.req)
-		if err == nil {
-			// The pin is enforced here: a response from any other judge is
-			// rejected, and nothing of it is stored.
-			c.res, err = judge.Validate(c.req, resp, r.pin)
-		}
-		if c.err = err; err == nil {
-			accepted = append(accepted, c.res)
+		for _, req := range c.reqs {
+			a := askedRun{}
+			resp, err := r.judge.Grade(ctx, req)
+			if err == nil {
+				// The pin is enforced here: a response from any other judge is
+				// rejected, and nothing of it is stored.
+				a.res, err = judge.Validate(req, resp, r.pin)
+			}
+			if a.err = err; err == nil {
+				accepted = append(accepted, a.res)
+			}
+			c.asked = append(c.asked, a)
 		}
 	}
 	if len(accepted) > 0 {
@@ -638,7 +725,9 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 			fmt.Fprintf(r.env.Stderr, "cairn grade: %s: %v\n", p.doc.Path, err)
 			return ExitUsage
 		}
+		p.st = st
 	}
+	p.readBack(p.st)
 	// The verdict of each bar, read back from the state as check reads it.
 	checked, err := r.ws.check(ctx, p.doc, p.bars, false)
 	if err != nil {
@@ -650,28 +739,72 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 	}
 	code := ExitOK
 	for _, c := range p.calls {
-		switch {
-		case c.err != nil:
-			fmt.Fprintf(r.env.Stderr, "cairn grade: %s: %s: %s\n", p.doc.Path, c.item.ID, printable(c.err.Error()))
-			code = ExitUsage
-		case c.verdict() != bar.GradePass:
+		for i, a := range c.asked {
+			if a.err != nil {
+				fmt.Fprintf(r.env.Stderr, "cairn grade: %s: %s%s: %s\n", p.doc.Path, c.item.ID, c.runLabel(i), printable(a.err.Error()))
+				code = ExitUsage
+			}
+		}
+		if c.hasRead && c.read.Verdict != bar.GradePass {
 			code = max(code, ExitFail)
 		}
 	}
 	return code
 }
 
-// verdict is the verdict a call stands at: the one reused, or the one stored.
-func (c gradeCall) verdict() string {
-	if c.reused != nil {
-		return c.reused.v.Verdict
+// runLabel names run i of the requests, " (run 2)", for a call that is not
+// the one run 1 of a criterion asked once; "" for that one.
+func (c gradeCall) runLabel(i int) string {
+	if len(c.reqs) == 1 && c.reqs[0].Run == 1 {
+		return ""
 	}
-	return string(c.res.Verdict)
+	return fmt.Sprintf(" (run %d)", c.reqs[i].Run)
+}
+
+// verdict is the verdict check reads for the criterion after the run: the
+// override, else the majority of its runs; "" when it has none.
+func (c gradeCall) verdict() string {
+	if !c.hasRead {
+		return ""
+	}
+	return c.read.Verdict
+}
+
+// runView is one run of a criterion as it is printed.
+type runView struct {
+	n                              int
+	verdict                        string
+	quote, unfound, reason, demote string
+	answered                       string
+	date                           string
+	fresh                          bool // asked now, not stored before
+}
+
+// runs are the runs of the criterion that were stored or accepted, by run
+// number.
+func (c gradeCall) runs() []runView {
+	var out []runView
+	for _, h := range c.have {
+		out = append(out, runView{n: h.n, verdict: h.v.Verdict, quote: h.v.Evidence, reason: h.v.Note, date: h.v.Date})
+	}
+	for i, a := range c.asked {
+		if a.err != nil {
+			continue
+		}
+		res := a.res
+		out = append(out, runView{
+			n: c.reqs[i].Run, verdict: string(res.Verdict), quote: res.Quote, unfound: res.Unfound, reason: res.Reason,
+			demote: res.Demoted, answered: string(res.Answered), fresh: true,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].n < out[j].n })
+	return out
 }
 
 // recordGrades adds each result to st, nil when there is none, and returns
-// the state to save. Each verdict is stored under its key with a grade event
-// of its own that names the criterion, who ran it, the judge and the usage.
+// the state to save. Each verdict is stored under its key; each criterion
+// gets one grade event that names it, who ran it, the judge and the usage of
+// its runs added.
 // Before it is stored, the criterion's verdicts for the same content and
 // item under another prompt or judge are dropped, and so are its verdicts
 // for a content that is neither the content now nor one an attestation was
@@ -706,14 +839,57 @@ func recordGrades(st *state.Doc, content string, results []judge.Result, by, dat
 			}
 		}
 		byKey[res.Key()] = state.Verdict{Date: date, Evidence: res.Quote, Note: res.Note, Transport: res.Transport, Verdict: string(res.Verdict)}
-		u := boundedUsage(res.Usage)
+	}
+	// One event per criterion, whatever the runs it was asked: the usage of
+	// its runs is summed.
+	var order []string
+	byID := map[string][]judge.Result{}
+	for _, res := range results {
+		if _, ok := byID[res.Criterion]; !ok {
+			order = append(order, res.Criterion)
+		}
+		byID[res.Criterion] = append(byID[res.Criterion], res)
+	}
+	for _, id := range order {
+		u := sumUsage(byID[id])
 		st.History = append(st.History, state.Event{
-			Date: date, Event: state.EventGrade, Criterion: res.Criterion, By: by, Judge: res.Judge,
+			Date: date, Event: state.EventGrade, Criterion: id, By: by, Judge: byID[id][0].Judge,
 			PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, CostUSD: u.CostUSD,
 		})
 	}
 	st.ContentHash = content
 	return st
+}
+
+// sumUsage is the usage of the runs of one criterion added. The cost is the
+// sum of the costs when every run reports a decimal one, else it is left
+// out, so a sum never understates what was spent.
+func sumUsage(results []judge.Result) judge.Usage {
+	var sum judge.Usage
+	total := new(big.Rat)
+	digits := 0
+	costed := true
+	for _, res := range results {
+		u := boundedUsage(res.Usage)
+		sum.PromptTokens += u.PromptTokens
+		sum.CompletionTokens += u.CompletionTokens
+		v, ok := new(big.Rat).SetString(u.CostUSD)
+		if !ok || u.CostUSD == "" {
+			costed = false
+			continue
+		}
+		total.Add(total, v)
+		if _, frac, _ := strings.Cut(u.CostUSD, "."); len(frac) > digits {
+			digits = len(frac)
+		}
+	}
+	switch {
+	case len(results) == 1:
+		sum.CostUSD = boundedUsage(results[0].Usage).CostUSD
+	case costed:
+		sum.CostUSD = total.FloatString(digits)
+	}
+	return sum
 }
 
 // boundedUsage is u with a count over maxTokens and a cost longer than
@@ -734,15 +910,17 @@ func boundedUsage(u judge.Usage) judge.Usage {
 
 // gradeCounts are the totals of one document's report.
 type gradeCounts struct {
-	pass, fail, unknown, calls, reused, rejected int
-	promptTokens, completionTokens               int
-	cost                                         *big.Rat // nil when no call reported one
+	pass, fail, unknown, calls, reused, skipped, rejected int
+	promptTokens, completionTokens                        int
+	cost                                                  *big.Rat // nil when no call reported one
 }
 
+// add counts one criterion: its verdict, the calls made for it, and the
+// usage of those that were accepted. A call rejected counts as a call and as
+// rejected, and gives no verdict of its own.
 func (n *gradeCounts) add(c gradeCall) {
 	switch {
-	case c.err != nil:
-		n.rejected++
+	case !c.hasRead:
 	case c.verdict() == bar.GradePass:
 		n.pass++
 	case c.verdict() == bar.GradeFail:
@@ -750,28 +928,36 @@ func (n *gradeCounts) add(c gradeCall) {
 	default:
 		n.unknown++
 	}
-	if !c.asked {
+	switch {
+	case c.skipped:
+		n.skipped++
+	case len(c.asked) == 0:
 		n.reused++
-		return
 	}
-	n.calls++
-	if c.err != nil {
-		return
-	}
-	u := boundedUsage(c.res.Usage)
-	n.promptTokens += u.PromptTokens
-	n.completionTokens += u.CompletionTokens
-	if v, ok := new(big.Rat).SetString(u.CostUSD); ok && u.CostUSD != "" {
-		if n.cost == nil {
-			n.cost = new(big.Rat)
+	for _, a := range c.asked {
+		n.calls++
+		if a.err != nil {
+			n.rejected++
+			continue
 		}
-		n.cost.Add(n.cost, v)
+		u := boundedUsage(a.res.Usage)
+		n.promptTokens += u.PromptTokens
+		n.completionTokens += u.CompletionTokens
+		if v, ok := new(big.Rat).SetString(u.CostUSD); ok && u.CostUSD != "" {
+			if n.cost == nil {
+				n.cost = new(big.Rat)
+			}
+			n.cost.Add(n.cost, v)
+		}
 	}
 }
 
 func (n gradeCounts) String() string {
 	s := fmt.Sprintf("graded %s: %d pass, %d fail, %d unknown; %s, %d reused",
 		counted(n.pass+n.fail+n.unknown, "criterion", "criteria"), n.pass, n.fail, n.unknown, plural(n.calls, "call"), n.reused)
+	if n.skipped > 0 {
+		s += fmt.Sprintf(", %d skipped", n.skipped)
+	}
 	if n.rejected > 0 {
 		s += fmt.Sprintf(", %d rejected", n.rejected)
 	}
@@ -875,6 +1061,7 @@ const (
 	labelRejected = "REJECTED"
 	labelAsk      = "ask"
 	labelReuse    = "reuse"
+	labelSkip     = "skip"
 	detailIndent  = "           "
 )
 
@@ -887,42 +1074,113 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall) {
 		return
 	}
 	id := c.item.ID
-	switch {
-	case c.err != nil:
+	if c.skipped {
+		fmt.Fprintf(b, "  %-8s %s   overridden by %s\n", labelSkip, id, printable(c.override.By))
+		return
+	}
+	runs := c.runs()
+	if len(runs) == 0 {
+		// Every call was rejected, and nothing was stored before.
 		fmt.Fprintf(b, "  %-8s %s\n", labelRejected, id)
-		fmt.Fprintf(b, "%swhy:    %s\n", detailIndent, printable(c.err.Error()))
+		c.writeRejected(b)
 		fmt.Fprintf(b, "%sfix:    correct the judge command or its pin, then run cairn grade %q again; nothing was stored for %s\n", detailIndent, d.Path, id)
 		return
-	case c.reused != nil:
-		v := c.reused.v
-		fmt.Fprintf(b, "  %-8s %s   (reused: graded on %s by %s)\n", verdictLabel(v.Verdict), id, printable(v.Date), printable(c.reused.judge))
-		if v.Evidence != "" {
-			fmt.Fprintf(b, "%squote:  \"%s\"\n", detailIndent, printable(v.Evidence))
+	}
+	line := fmt.Sprintf("  %-8s %s", verdictLabel(c.verdict()), id)
+	if len(runs) > 1 {
+		var vs []string
+		for _, r := range runs {
+			vs = append(vs, r.verdict)
 		}
-		if v.Note != "" {
-			fmt.Fprintf(b, "%sreason: %s\n", detailIndent, printable(v.Note))
+		line += "   (runs: " + strings.Join(vs, ", ") + ")"
+	}
+	if len(c.asked) == 0 {
+		last := ""
+		for _, r := range runs {
+			last = max(last, r.date)
 		}
-		writeFix(b, d, id, v.Verdict)
+		line += fmt.Sprintf("   (reused: graded on %s by %s)", printable(last), printable(c.who))
+	}
+	b.WriteString(line + "\n")
+	if len(runs) == 1 {
+		c.writeRun(b, runs[0], detailIndent)
+	} else {
+		for _, r := range runs {
+			fmt.Fprintf(b, "%srun %d: %s\n", detailIndent, r.n, verdictLabel(r.verdict))
+			c.writeRun(b, r, detailIndent+"       ")
+		}
+	}
+	c.writeRejected(b)
+	if c.override != nil {
+		fmt.Fprintf(b, "%snote:   overridden by %s on %s: this run does not change it\n", detailIndent, printable(c.override.By), printable(c.override.Date))
+	}
+	writeFix(b, d, id, c.verdict())
+}
+
+// runsNote is "   (runs: pass, fail)" for a criterion with more than one run
+// stored, "" for one run.
+func (c gradeCall) runsNote() string {
+	if len(c.have) < 2 {
+		return ""
+	}
+	var vs []string
+	for _, h := range c.have {
+		vs = append(vs, h.v.Verdict)
+	}
+	return "   (runs: " + strings.Join(vs, ", ") + ")"
+}
+
+// asksNote names the runs a dry run would ask, "" for the run 1 alone.
+func (c gradeCall) asksNote() string {
+	if len(c.reqs) == 1 && c.reqs[0].Run == 1 {
+		return ""
+	}
+	var ns []string
+	for _, q := range c.reqs {
+		ns = append(ns, strconv.Itoa(q.Run))
+	}
+	word := "run"
+	if len(ns) > 1 {
+		word = "runs"
+	}
+	return ", " + word + " " + strings.Join(ns, ", ")
+}
+
+// writeRejected prints why each call of the criterion that was rejected was.
+func (c gradeCall) writeRejected(b *strings.Builder) {
+	for i, a := range c.asked {
+		if a.err == nil {
+			continue
+		}
+		label := ""
+		if l := c.runLabel(i); l != "" {
+			label = strings.TrimSpace(l) + ": "
+		}
+		fmt.Fprintf(b, "%swhy:    %s%s\n", detailIndent, label, printable(a.err.Error()))
+	}
+}
+
+// writeRun prints the quote, the reason and the notes of one run, under
+// indent. A reused run has no notes: they belong to the call that made it.
+func (c gradeCall) writeRun(b *strings.Builder, r runView, indent string) {
+	switch {
+	case r.quote != "":
+		fmt.Fprintf(b, "%squote:  \"%s\"\n", indent, printable(r.quote))
+	case r.unfound != "":
+		fmt.Fprintf(b, "%squote:  \"%s\"   (not counted)\n", indent, printable(r.unfound))
+	}
+	if r.reason != "" {
+		fmt.Fprintf(b, "%sreason: %s\n", indent, printable(r.reason))
+	}
+	if !r.fresh {
 		return
 	}
-	res := c.res
-	fmt.Fprintf(b, "  %-8s %s\n", verdictLabel(string(res.Verdict)), id)
-	switch {
-	case res.Quote != "":
-		fmt.Fprintf(b, "%squote:  \"%s\"\n", detailIndent, printable(res.Quote))
-	case res.Unfound != "":
-		fmt.Fprintf(b, "%squote:  \"%s\"   (not counted)\n", detailIndent, printable(res.Unfound))
+	if r.demote != "" {
+		fmt.Fprintf(b, "%snote:   answered %s, read as %s: %s\n", indent, r.answered, r.verdict, r.demote)
 	}
-	if res.Reason != "" {
-		fmt.Fprintf(b, "%sreason: %s\n", detailIndent, printable(res.Reason))
+	if echo := anchorEcho(c.item, r.quote); echo != "" {
+		fmt.Fprintf(b, "%snote:   the quote repeats the %s anchor word for word\n", indent, echo)
 	}
-	if res.Demoted != "" {
-		fmt.Fprintf(b, "%snote:   answered %s, read as %s: %s\n", detailIndent, res.Answered, res.Verdict, res.Demoted)
-	}
-	if echo := anchorEcho(c.item, res.Quote); echo != "" {
-		fmt.Fprintf(b, "%snote:   the quote repeats the %s anchor word for word\n", detailIndent, echo)
-	}
-	writeFix(b, d, id, string(res.Verdict))
 }
 
 // verdictLabel is the label of a verdict: a pass in lower case, the others
@@ -968,7 +1226,7 @@ func anchorEcho(it contract.Item, quote string) string {
 // nothing.
 func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 	var b strings.Builder
-	var calls, reused int
+	var calls, reused, skipped int
 	var shown *gradeCall
 	for i, p := range plans {
 		if i > 0 {
@@ -979,25 +1237,32 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 			switch {
 			case c.item.ID == "":
 				fmt.Fprintf(&b, "\n%s\n", layerHeading(c.item.Layer))
-			case c.reused != nil:
+			case c.skipped:
+				skipped++
+				fmt.Fprintf(&b, "  %-8s %s   overridden by %s\n", labelSkip, c.item.ID, printable(c.override.By))
+			case len(c.reqs) == 0:
 				reused++
-				fmt.Fprintf(&b, "  %-8s %s   %s, graded on %s by %s\n", labelReuse, c.item.ID, c.reused.v.Verdict, printable(c.reused.v.Date), printable(c.reused.judge))
+				fmt.Fprintf(&b, "  %-8s %s   %s, graded on %s by %s%s\n", labelReuse, c.item.ID, c.read.Verdict, printable(c.read.Date), printable(c.who), c.runsNote())
 			default:
-				calls++
+				calls += len(c.reqs)
 				if shown == nil {
 					shown = &c
 				}
-				fmt.Fprintf(&b, "  %-8s %s   whole document, a prompt of %d characters\n", labelAsk, c.item.ID, utf8.RuneCountInString(c.req.Prompt))
+				fmt.Fprintf(&b, "  %-8s %s   whole document, a prompt of %d characters%s\n", labelAsk, c.item.ID, utf8.RuneCountInString(c.reqs[0].Prompt), c.asksNote())
 			}
 		})
 		if len(p.calls) == 0 {
 			fmt.Fprintf(&b, "\nno criterion to grade at %s\n", p.bars[len(p.bars)-1])
 		}
 	}
-	fmt.Fprintf(&b, "\nwould make %s, %d reused; a dry run runs nothing and writes nothing\n", plural(calls, "call"), reused)
+	fmt.Fprintf(&b, "\nwould make %s, %d reused", plural(calls, "call"), reused)
+	if skipped > 0 {
+		fmt.Fprintf(&b, ", %d skipped", skipped)
+	}
+	b.WriteString("; a dry run runs nothing and writes nothing\n")
 	if r.g.showPrompt && shown != nil {
-		fmt.Fprintf(&b, "\nthe prompt for %s of %s:\n\n", shown.item.ID, shown.req.Doc.Path)
-		for _, line := range strings.Split(strings.TrimSuffix(shown.req.Prompt, "\n"), "\n") {
+		fmt.Fprintf(&b, "\nthe prompt for %s of %s:\n\n", shown.item.ID, shown.reqs[0].Doc.Path)
+		for _, line := range strings.Split(strings.TrimSuffix(shown.reqs[0].Prompt, "\n"), "\n") {
 			b.WriteString(printable(line) + "\n")
 		}
 	}

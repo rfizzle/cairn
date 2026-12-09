@@ -1,0 +1,20 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+
+universal
+  pass     single-purpose   (runs: pass, fail, pass)
+           run 1: pass
+                  quote:  "Review exists to keep changes small and reversible."
+                  reason: The passage settles it.
+           run 2: FAIL
+                  quote:  "It does not cover experiments that are never merged."
+                  reason: The scope names one group's repositories.
+           run 3: pass
+                  quote:  "Review exists to keep changes small and reversible."
+                  reason: The passage settles it.
+
+graded 1 criterion: 1 pass, 0 fail, 0 unknown; 3 calls, 0 reused; 3000 prompt tokens, 60 completion tokens, $0.0075
+structure: PASS (1 advisory)      substance: FAIL (3 criteria)
