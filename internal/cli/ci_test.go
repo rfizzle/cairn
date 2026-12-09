@@ -220,8 +220,8 @@ const testingQuote = "A fixed fault MUST have a test that reproduces it."
 
 // substance gives doc's state a substance attestation over the contract now,
 // with the grades given stored for the content now, each quoting
-// testingQuote, as a judge's grade would be stored. The structure
-// attestation it builds on is attest's own.
+// testingQuote, and a grade event, as a judge's grade would be stored. The
+// structure attestation it builds on is attest's own.
 func (c *ciRepo) substance(doc string, grades map[string]string) {
 	c.t.Helper()
 	env, _, _ := repoEnv(c.t, c.root)
@@ -247,6 +247,7 @@ func (c *ciRepo) substance(doc string, grades map[string]string) {
 			}
 		}
 	}
+	st.History = append(st.History, state.Event{Date: "2026-12-09", Event: state.EventGrade, By: "Platform Team", Judge: "fake-judge@1"})
 	st.Bars.Met = "substance"
 	st.Bars.Level["substance"] = state.Attestation{ContentHash: d.ContentHash, ContractItems: items, Date: "2026-12-09", By: "Platform Team", Tolerated: map[string]int{}}
 	if err := state.Save(c.root, doc, st); err != nil {
@@ -282,7 +283,8 @@ func TestCIReadsAPassForTheCurrentContent(t *testing.T) {
 }
 
 // ci checks every stored quote against the document now: an invented one
-// reads as unknown, and unknown on a met bar blocks.
+// reads as unknown, and unknown on a met bar blocks, though a grade event
+// records it.
 func TestCIBlocksAPassWhoseQuoteIsNotInTheDocument(t *testing.T) {
 	c := newCIRepo(t)
 	c.cairn("attest", testing_, "--bar", "structure")
@@ -292,6 +294,9 @@ func TestCIBlocksAPassWhoseQuoteIsNotInTheDocument(t *testing.T) {
 	c.substance(testing_, passing)
 	code, out, errOut := c.ci(nil)
 	wantCode(t, code, out, errOut, ExitFail, "graded pass but the quote is not in the document", "[block]")
+	if strings.Contains(out, bar.RuleGradeUnrecorded) {
+		t.Errorf("a grade with its event trips the state check:\n%s", out)
+	}
 }
 
 func TestCIWarnsOnACriterionWithNoGradeForTheCurrentContent(t *testing.T) {
@@ -302,6 +307,120 @@ func TestCIWarnsOnACriterionWithNoGradeForTheCurrentContent(t *testing.T) {
 	c.edit(testing_, "It does not cover manual exploratory testing.", "It does not cover manual testing.")
 	code, out, errOut := c.ci(nil)
 	wantCode(t, code, out, errOut, ExitOK, "substance not re-attested for this revision", "[warn]")
+}
+
+// recordGrades stores the verdicts given for doc's content now, each quoting
+// testingQuote, beside the grades already stored, with the grade event a
+// judge's run writes.
+func (c *ciRepo) recordGrades(doc string, verdicts map[string]string) {
+	c.t.Helper()
+	content, items := criteria(c.t, c.root, doc)
+	st, err := loadState(c.root, doc)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if st == nil {
+		st = &state.Doc{HashVersion: 1, ContentHash: content, History: []state.Event{}}
+	}
+	if st.Grades == nil {
+		st.Grades = map[string]map[string]state.Verdict{}
+	}
+	for id, v := range verdicts {
+		it, ok := items[id]
+		if !ok {
+			c.t.Fatalf("%s is not a criterion of %s", id, doc)
+		}
+		st.Grades[id] = map[string]state.Verdict{
+			gradeKey(content, it.Hash, 1): {Date: "2026-12-09", Evidence: testingQuote, Note: "a reason", Transport: "exec", Verdict: v},
+		}
+	}
+	st.History = append(st.History, state.Event{Date: "2026-12-09", Event: state.EventGrade, By: "Platform Team", Judge: "fake-judge@1"})
+	if err := state.Save(c.root, doc, st); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// dropLastEvent removes the last history entry of doc's state: the hand
+// edit that writes a record without its event.
+func (c *ciRepo) dropLastEvent(doc string) {
+	c.t.Helper()
+	st, err := state.Load(c.root, doc)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	st.History = st.History[:len(st.History)-1]
+	if err := state.Save(c.root, doc, st); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// A pass written into the state by hand, quoting a real sentence: the quote
+// check reads it as a pass, and only the missing grade event shows the edit.
+// See docs/architecture.md#the-ratchet-in-ci.
+func TestCIBlocksAPassWrittenByHandWithNoEvent(t *testing.T) {
+	c := newCIRepo(t)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.substance(testing_, passing)
+	c.commit()
+	c.edit(testing_, "It does not cover manual exploratory testing.", "It does not cover manual testing.")
+	c.recordGrades(testing_, map[string]string{"value-derivation": bar.GradePass})
+	c.dropLastEvent(testing_)
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitFail,
+		"grade-unrecorded   grades of value-derivation added with no new grade event in the history: the state file was edited by hand   [block]",
+		`fix: restore .cairn/docs/Standards/Testing.md.json from the base, then record the verdict with cairn grade "Standards/Testing.md"`)
+	golden(t, "ci/grade-unrecorded.txt", []byte(out))
+
+	// The same record with the event a grade run writes passes the tripwire.
+	c.recordGrades(testing_, map[string]string{"value-derivation": bar.GradePass})
+	code, out, errOut = c.ci(nil)
+	wantCode(t, code, out, errOut, ExitOK)
+	if strings.Contains(out, bar.RuleGradeUnrecorded) {
+		t.Errorf("a grade with its event trips the state check:\n%s", out)
+	}
+}
+
+func TestCIBlocksAnOverrideWrittenByHandWithNoEvent(t *testing.T) {
+	c := newCIRepo(t)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.substance(testing_, passing)
+	c.commit()
+	c.cairn("grade", testing_, "--override", "reusable=pass", "--reason", "reviewed by hand", "--by", "Docs Guild")
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitOK)
+	c.dropLastEvent(testing_)
+	code, out, errOut = c.ci(nil)
+	wantCode(t, code, out, errOut, ExitFail, "override-unrecorded   the override of reusable added with no new override event naming who and why", "[block]")
+}
+
+// The path a real change takes: verdicts graded with their event, an override
+// named, and the bar attested over them, all in one change.
+func TestCIPassesAGradeAndAnAttestInOneChange(t *testing.T) {
+	c := newCIRepo(t)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.commit()
+	c.recordGrades(testing_, passing)
+	c.cairn("grade", testing_, "--override", "reusable=pass", "--reason", "reviewed by hand", "--by", "Docs Guild")
+	c.cairn("attest", testing_, "--bar", "substance")
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitOK, "substance on 2026-12-09 by Platform Team")
+	if strings.Contains(out, "[block]") || strings.Contains(out, "[warn]") {
+		t.Errorf("a recorded grade and attest is flagged:\n%s", out)
+	}
+}
+
+// A document that has met no bar is never blocked, even by a record written
+// by hand.
+func TestCIWarnsOnlyOnAGradeWrittenByHandWhenNothingIsMet(t *testing.T) {
+	c := newCIRepo(t)
+	c.commit()
+	c.recordGrades(testing_, passing)
+	c.dropLastEvent(testing_)
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitOK, "grade-unrecorded", "[warn]")
+	if strings.Contains(out, "[block]") {
+		t.Errorf("a document that met nothing blocks:\n%s", out)
+	}
 }
 
 // The drift row (drift-suspect, upstream-retired, a changed authority pin)

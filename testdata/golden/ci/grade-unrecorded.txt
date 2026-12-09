@@ -1,0 +1,28 @@
+Base       main, merge base 0b1e2c3d
+Changed    1 document, 0 removed
+
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        substance
+Attested   substance on 2026-12-09 by Platform Team
+
+universal
+  FAIL   single-purpose   substance not re-attested for this revision: no grade for the current content   [warn]
+         fix: run cairn grade "Standards/Testing.md", then cairn attest "Standards/Testing.md" --bar substance
+
+tier: canonical
+  FAIL   reusable   substance not re-attested for this revision: no grade for the current content   [warn]
+         fix: run cairn grade "Standards/Testing.md", then cairn attest "Standards/Testing.md" --bar substance
+
+type: standard
+  FAIL   prescriptive-precision   substance not re-attested for this revision: no grade for the current content   [warn]
+         fix: run cairn grade "Standards/Testing.md", then cairn attest "Standards/Testing.md" --bar substance
+
+state
+  FAIL   grade-unrecorded   grades of value-derivation added with no new grade event in the history: the state file was edited by hand   [block]
+         fix: restore .cairn/docs/Standards/Testing.md.json from the base, then record the verdict with cairn grade "Standards/Testing.md", or name one: cairn grade "Standards/Testing.md" --override value-derivation=<pass|fail|unknown> --reason WHY
+
+ratchet: BLOCK (1 block, 3 warnings)
+
+ci: BLOCK (1 block, 3 warnings)

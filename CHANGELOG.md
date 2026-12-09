@@ -21,6 +21,7 @@ Commands:
 - `cairn impact`: list the documents that cite a document, by section and line.
 - `cairn report`: print the whole standing of one document, with its score and how to raise it.
 - `cairn grade --override`: record, or remove, a named verdict for one criterion of a document's current content. `check`, `attest`, `adopt`, `report` and `ci` read the grades stored for the current content; a quote no longer in the document, or runs that disagree, read as `unknown`, which never passes a bar.
+- `cairn ci`: block a grade or override written into a state file with no `grade` or `override` event.
 - `cairn version`: print the version, the revision and the hash version.
 
 Configuration:

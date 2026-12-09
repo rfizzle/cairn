@@ -2,6 +2,7 @@ package bar
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -32,6 +33,10 @@ const (
 	RuleStateUnreadable = "state-unreadable"
 	RuleStateMoved      = "state-moved"
 	RuleDocumentRemoved = "document-removed"
+	// A grade or an override the change wrote with no history event to
+	// match it.
+	RuleGradeUnrecorded    = "grade-unrecorded"
+	RuleOverrideUnrecorded = "override-unrecorded"
 )
 
 // The words the ratchet puts in front of a message, and the message of a
@@ -118,11 +123,12 @@ func (s Subject) Bar() string {
 // carries Ratchet Block, Warn or Allow. A local rule of the attested contract
 // that fails, a tolerated count that rose, a criterion graded fail for the
 // current content, a met bar lowered or an attestation removed with no
-// history entry, a tolerance raised by hand and a state file that does not
-// parse block. A rule the attestation did not record, a criterion with no
-// grade for the current content, drift and every finding of a document that
-// has met no bar warn. A lowering with a named, reasoned history entry is
-// listed. Tolerated and advisory findings are left out.
+// history entry, a tolerance raised by hand, a grade or an override written
+// with no history event, and a state file that does not parse block. A rule
+// the attestation did not record, a criterion with no grade for the current
+// content, drift and every finding of a document that has met no bar warn. A
+// lowering with a named, reasoned history entry is listed. Tolerated and
+// advisory findings are left out.
 //
 // See docs/architecture.md#the-ratchet-in-ci.
 func Ratchet(s Subject) []finding.Finding {
@@ -136,6 +142,7 @@ func Ratchet(s Subject) []finding.Finding {
 	var out []finding.Finding
 	if !s.Dependent {
 		out = append(out, stateChanges(s)...)
+		out = append(out, gradeChanges(s)...)
 	}
 	out = append(out, classify(s)...)
 	// In CI the level follows the ratchet, so a SARIF reader shows a block
@@ -381,6 +388,203 @@ func newEvents(base, head *state.Doc) []state.Event {
 	return out
 }
 
+// How a grade or an override differs from the base.
+const (
+	recordAdded   = "added"
+	recordChanged = "changed"
+	recordRemoved = "removed"
+)
+
+// record is one grade or override that differs between the base and now:
+// the record now, or the one at the base when it was removed.
+type record struct {
+	criterion string
+	change    string
+	override  bool
+	key       string // a grade's key; "" for an override
+	grade     state.Verdict
+	ovr       state.Override
+}
+
+// gradeChanges compares the grades and overrides now with those at the base,
+// the tripwire on the state file. A grade added, changed, or removed while it held its
+// criterion below pass for the content now, with no new grade event in the
+// history, blocks; so does an override with no new override event naming its
+// criterion, who and why. grade and grade --override write that event, so a
+// record without one was written by hand. A document that has met no bar is
+// warned instead. A pass removed is not caught here: its criterion reads as
+// not graded, which warns.
+//
+// The event is not proof. Whoever can write the state file can write the
+// event too, and a record with a real quote then passes; the change shows
+// the record's judge, transport and quote to its reviewer.
+//
+// See docs/architecture.md#the-ratchet-in-ci.
+func gradeChanges(s Subject) []finding.Finding {
+	if s.Head == nil {
+		return nil
+	}
+	doc := s.Change.Path
+	events := s.Head.History
+	if s.Base != nil {
+		events = newEvents(s.Base, s.Head)
+	}
+	ratchet := Block
+	if s.Met() == "" {
+		// It has met nothing, so it has nothing to lose.
+		ratchet = Warn
+	}
+	items := map[string]string{}
+	for _, it := range s.Items {
+		if it.Kind == contract.KindCriterion {
+			items[it.ID] = it.Hash
+		}
+	}
+
+	type gap struct {
+		criterion string
+		override  bool
+		changes   []string
+	}
+	var gaps []*gap
+	for _, r := range diffRecords(s.Base, s.Head) {
+		if r.change == recordRemoved && !heldBelowPass(r, s, items) {
+			continue
+		}
+		if hasEvent(events, r) {
+			continue
+		}
+		if n := len(gaps); n == 0 || gaps[n-1].criterion != r.criterion || gaps[n-1].override != r.override {
+			gaps = append(gaps, &gap{criterion: r.criterion, override: r.override})
+		}
+		g := gaps[len(gaps)-1]
+		if !slices.Contains(g.changes, r.change) {
+			g.changes = append(g.changes, r.change)
+		}
+	}
+
+	var out []finding.Finding
+	file := state.File(doc)
+	for _, g := range gaps {
+		if g.override {
+			out = append(out, stateFinding(doc, RuleOverrideUnrecorded, ratchet, s.Bar(), g.criterion,
+				fmt.Sprintf("the override of %s %s with no new override event naming who and why: the state file was edited by hand", g.criterion, andList(g.changes)),
+				fmt.Sprintf("restore %s from the base, then record the override: cairn grade %q --override %s=<pass|fail|unknown|none> --reason WHY", file, doc, g.criterion)))
+			continue
+		}
+		out = append(out, stateFinding(doc, RuleGradeUnrecorded, ratchet, s.Bar(), g.criterion,
+			fmt.Sprintf("grades of %s %s with no new grade event in the history: the state file was edited by hand", g.criterion, andList(g.changes)),
+			fmt.Sprintf("restore %s from the base, then record the verdict with cairn grade %q, or name one: cairn grade %q --override %s=<pass|fail|unknown> --reason WHY", file, doc, doc, g.criterion)))
+	}
+	return out
+}
+
+// diffRecords lists the grades and overrides that differ between base and
+// head, by criterion, a criterion's grades by key before its override. A nil
+// state holds none.
+func diffRecords(base, head *state.Doc) []record {
+	var was, now state.Doc
+	if base != nil {
+		was = *base
+	}
+	if head != nil {
+		now = *head
+	}
+	ids := map[string]bool{}
+	for _, m := range []map[string]map[string]state.Verdict{was.Grades, now.Grades} {
+		for id := range m {
+			ids[id] = true
+		}
+	}
+	for _, m := range []map[string]state.Override{was.Overrides, now.Overrides} {
+		for id := range m {
+			ids[id] = true
+		}
+	}
+	var out []record
+	for _, id := range sortedKeys(ids) {
+		keys := map[string]bool{}
+		for k := range was.Grades[id] {
+			keys[k] = true
+		}
+		for k := range now.Grades[id] {
+			keys[k] = true
+		}
+		for _, k := range sortedKeys(keys) {
+			b, inBase := was.Grades[id][k]
+			h, inHead := now.Grades[id][k]
+			if c := changeOf(inBase, inHead, b == h); c != "" {
+				r := record{criterion: id, change: c, key: k, grade: h}
+				if c == recordRemoved {
+					r.grade = b
+				}
+				out = append(out, r)
+			}
+		}
+		b, inBase := was.Overrides[id]
+		h, inHead := now.Overrides[id]
+		if c := changeOf(inBase, inHead, b == h); c != "" {
+			r := record{criterion: id, change: c, override: true, ovr: h}
+			if c == recordRemoved {
+				r.ovr = b
+			}
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// changeOf is how a record differs from the base; "" when it does not.
+func changeOf(inBase, inHead, same bool) string {
+	switch {
+	case inHead && !inBase:
+		return recordAdded
+	case inHead && !same:
+		return recordChanged
+	case inBase && !inHead:
+		return recordRemoved
+	}
+	return ""
+}
+
+// heldBelowPass says whether a removed record was read for the criterion's
+// content and item now and did not read as a pass: removing it can only
+// raise the grade read.
+func heldBelowPass(r record, s Subject, items map[string]string) bool {
+	item, ok := items[r.criterion]
+	if !ok {
+		return false
+	}
+	if r.override {
+		return r.ovr.ContentHash == s.ContentHash && vocabulary(r.ovr.Verdict) != GradePass
+	}
+	parts, ok := splitKey(r.key)
+	return ok && parts[0] == s.ContentHash && parts[1] == item && quoted(r.grade, s.Normalized).verdict != GradePass
+}
+
+// hasEvent says whether events hold the event that records r: a grade event
+// that names who, for this criterion or for every criterion graded in its
+// run, or an override event that names the criterion, who and why.
+func hasEvent(events []state.Event, r record) bool {
+	for _, e := range events {
+		switch {
+		case r.override && e.Event == state.EventOverride && e.Criterion == r.criterion && e.By != "" && e.Reason != "":
+			return true
+		case !r.override && e.Event == state.EventGrade && e.By != "" && (e.Criterion == "" || e.Criterion == r.criterion):
+			return true
+		}
+	}
+	return false
+}
+
+// andList joins words as "a, b and c".
+func andList(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+}
+
 func lowerFix(doc, file string) string {
 	return fmt.Sprintf("restore %s from the base, or lower the bar on record: cairn attest %q --lower-to <bar|none> --by NAME --reason WHY", file, doc)
 }
@@ -592,11 +796,8 @@ type group struct {
 func stored(byKey map[string]state.Verdict, content, item, normalized string) (Grade, bool) {
 	groups := map[string]*group{}
 	for k, v := range byKey {
-		parts := strings.Split(k, "/")
-		if len(parts) != 5 || parts[0] != content || parts[1] != item || parts[2] == "" || !validJudge(parts[3]) {
-			continue
-		}
-		if n, err := strconv.Atoi(parts[4]); err != nil || n < 1 || strconv.Itoa(n) != parts[4] {
+		parts, ok := splitKey(k)
+		if !ok || parts[0] != content || parts[1] != item {
 			continue
 		}
 		id := parts[2] + "/" + parts[3]
@@ -626,6 +827,19 @@ func stored(byKey map[string]state.Verdict, content, item, normalized string) (G
 		}
 	}
 	return out, true
+}
+
+// splitKey splits a stored verdict's key into content, item, prompt, judge
+// and run; false when it is not of that shape, and so is never read.
+func splitKey(k string) ([]string, bool) {
+	parts := strings.Split(k, "/")
+	if len(parts) != 5 || parts[2] == "" || !validJudge(parts[3]) {
+		return nil, false
+	}
+	if n, err := strconv.Atoi(parts[4]); err != nil || n < 1 || strconv.Itoa(n) != parts[4] {
+		return nil, false
+	}
+	return parts, true
 }
 
 // validJudge says whether a key's judge is name@version with no whitespace;

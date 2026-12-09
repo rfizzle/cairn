@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.8 | Draft | 2026-12-09 |
+| 0.9 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -527,6 +527,8 @@ Scope: documents in the diff against the base ref, plus direct dependents of cha
 | `drift-suspect`, `upstream-retired`, `authority-cites` pin changed | **warn** | Caused by another document's change. Clearing it needs a judgment (`confirm`, `deviate`), not a mechanical fix. Blocking would punish an unrelated edit |
 | `bars.met` lowered or an attestation removed, with a `history` entry carrying `by` and `reason` | **allowed**, listed in the job output | A recorded decision |
 | `bars.met` lowered or an attestation removed without such an entry | **block** | The state file was edited by hand |
+| A `grades` record added or changed with no new `grade` event in `history`, or an `overrides` record added or changed with no new `override` event naming its criterion, who and why | **block** | The state file was edited by hand. `cairn grade` and `cairn grade --override` write the event with the record. A forged `pass` can quote a real sentence, so the quote check alone does not catch it |
+| A `grades` or `overrides` record removed that held its criterion below `pass` for the current content, with no such event | **block** | Removing it can only raise the grade read. A `pass` removed leaves the criterion not graded, which warns (row above) |
 | Document has no `bars.met` | **warn** only; findings shown | It has met nothing, so it has nothing to lose. This is how a new document is never blocked |
 | Document is not in the diff but is a direct dependent of a changed or removed document | **warn** | Report only; the dependent's author gets the finding on their next edit |
 
@@ -550,6 +552,7 @@ When `.cairn/contracts/**` or `cairn.toml` changes, CI also runs `cairn check --
 | Tolerances used to pass everything | Every tolerance has a name, a reason, and a date, and is listed in the sweep. The social cost is the control; Cairn does not try to be smarter than that. |
 | Two authors attest different bars for the same document in parallel branches | The state file conflicts in git and must be resolved by hand, like any other file. One file per document keeps this rare. |
 | Someone deletes the state file while the document is still there | `bars.met` disappears without a `history` entry: block. A deleted or moved document is a different case and never blocks (section 3). |
+| Someone with write access to `.cairn/docs/` writes a `pass` that quotes a real sentence of the document | Without a new `grade` event: block. With a forged event as well: **not caught**. Cairn has no secret to sign a verdict with, so a record and its event written by hand pass both the event check and the quote check. The pull request shows the record's judge, transport and quote beside the event; a review rule on changes under `.cairn/docs/`, such as a code owner, is the control, and it is outside Cairn. A `grade` event that names no criterion covers every grade the change records, so records written by hand beside a real run are not caught either. |
 
 ## 6. One lifecycle fact: retired
 
