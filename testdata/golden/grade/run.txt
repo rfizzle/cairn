@@ -13,17 +13,17 @@ tier: canonical
   FAIL     reusable
            quote:  "It does not cover experiments that are never merged."
            reason: The scope names one group's repositories.
-           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override reusable=<pass|fail> --reason WHY
+           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override reusable=<pass|fail|n/a> --reason WHY
 
 type: standard
   UNKNOWN  value-derivation
            reason: The text does not settle whether every rule traces to a value.
-           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override value-derivation=<pass|fail> --reason WHY
+           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override value-derivation=<pass|fail|n/a> --reason WHY
   UNKNOWN  prescriptive-precision
            quote:  "Every change is approved by two reviewers."   (not counted)
            reason: The requirements name numbers.
            note:   answered pass, read as unknown: the quote is not in the document
-           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override prescriptive-precision=<pass|fail> --reason WHY
+           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override prescriptive-precision=<pass|fail|n/a> --reason WHY
 
 graded 4 criteria: 1 pass, 1 fail, 2 unknown; 4 calls, 0 reused; 4000 prompt tokens, 80 completion tokens, $0.0100
 structure: PASS (1 advisory)      substance: FAIL (3 criteria)

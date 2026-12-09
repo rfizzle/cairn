@@ -1467,7 +1467,7 @@ func writeFix(b *strings.Builder, d *corpus.Document, id, verdict string) {
 	if verdict == bar.GradePass {
 		return
 	}
-	fmt.Fprintf(b, "%sfix:    edit the document, then run cairn grade %q; or record an override: cairn grade %q --override %s=<pass|fail> --reason WHY\n", detailIndent, d.Path, d.Path, id)
+	fmt.Fprintf(b, "%sfix:    edit the document, then run cairn grade %q; or record an override: cairn grade %q --override %s=<pass|fail|n/a> --reason WHY\n", detailIndent, d.Path, d.Path, id)
 }
 
 // anchorEcho names the anchor, "pass" or "fail", that quote repeats, "" when

@@ -494,12 +494,12 @@ func gradeChanges(s Subject) []finding.Finding {
 		if g.override {
 			out = append(out, stateFinding(doc, RuleOverrideUnrecorded, ratchet, s.Bar(), g.criterion,
 				fmt.Sprintf("the override of %s %s with no new override event naming who and why: the state file was edited by hand", g.criterion, andList(g.changes)),
-				fmt.Sprintf("restore %s from the base, then record the override: cairn grade %q --override %s=<pass|fail|unknown|none> --reason WHY", file, doc, g.criterion)))
+				fmt.Sprintf("restore %s from the base, then record the override: cairn grade %q --override %s=<pass|fail|unknown|n/a|none> --reason WHY", file, doc, g.criterion)))
 			continue
 		}
 		out = append(out, stateFinding(doc, RuleGradeUnrecorded, ratchet, s.Bar(), g.criterion,
 			fmt.Sprintf("grades of %s %s with no new grade event in the history: the state file was edited by hand", g.criterion, andList(g.changes)),
-			fmt.Sprintf("restore %s from the base, then record the verdict with cairn grade %q, or name one: cairn grade %q --override %s=<pass|fail|unknown> --reason WHY", file, doc, doc, g.criterion)))
+			fmt.Sprintf("restore %s from the base, then record the verdict with cairn grade %q, or name one: cairn grade %q --override %s=<pass|fail|unknown|n/a> --reason WHY", file, doc, doc, g.criterion)))
 	}
 	return append(out, listed...)
 }

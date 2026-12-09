@@ -6,7 +6,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rfizzle/cairn/internal/corpus"
 )
+
+// The fix of an ungraded criterion names n/a among the override words.
+func TestGradeFixNamesNotApplicable(t *testing.T) {
+	var b strings.Builder
+	writeFix(&b, &corpus.Document{Path: "A.md"}, "reusable", "unknown")
+	if !strings.Contains(b.String(), "--override reusable=<pass|fail|n/a>") {
+		t.Errorf("fix = %q", b.String())
+	}
+}
 
 // naRoot is a handbook whose Code Review has one criterion that does not
 // apply to it (citation-form) and the four criteria of the fixture, none

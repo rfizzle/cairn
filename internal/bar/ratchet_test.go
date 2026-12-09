@@ -472,6 +472,10 @@ func TestRatchetBlocksAnOverrideWrittenWithNoEvent(t *testing.T) {
 	if got[1].Message != "value-derivation: overridden pass by Docs Guild on 2026-12-09: reviewed" {
 		t.Errorf("listing = %q", got[1].Message)
 	}
+	// The hint names every word an override takes, n/a included.
+	if !strings.Contains(got[0].Fix, "=<pass|fail|unknown|n/a|none>") {
+		t.Errorf("fix = %q", got[0].Fix)
+	}
 
 	// grade --override writes the event: who, why and the criterion.
 	head.History = append(head.History, state.Event{Date: "2026-12-09", Event: state.EventOverride, Criterion: "value-derivation", By: "Docs Guild", Reason: "reviewed"})

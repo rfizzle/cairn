@@ -12,7 +12,7 @@ universal
            run 2: FAIL
                   quote:  "It does not cover experiments that are never merged."
                   reason: The scope names one group's repositories.
-           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override single-purpose=<pass|fail> --reason WHY
+           fix:    edit the document, then run cairn grade "Standards/Code Review.md"; or record an override: cairn grade "Standards/Code Review.md" --override single-purpose=<pass|fail|n/a> --reason WHY
 
 graded 1 criterion: 0 pass, 0 fail, 1 unknown; 2 calls, 0 reused; 2000 prompt tokens, 40 completion tokens, $0.0050
 structure: PASS (1 advisory)      substance: FAIL (4 criteria)
