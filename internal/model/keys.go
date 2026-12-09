@@ -111,10 +111,11 @@ retired = { field = "archived", values = ["true"] }
 version = { field = "version" }
 
 [judge.exec]
-command = ["./judge.sh"]
-model   = "example-judge@2026-12"
-env     = ["HOME"]
-timeout = "120s"
+command  = ["./judge.sh"]
+model    = "example-judge@2026-12"
+env      = ["HOME"]
+timeout  = "120s"
+parallel = 1
 `
 
 // Keys is the table of every key the model file takes. It is the source of
@@ -239,6 +240,9 @@ var Keys = []keys.Key{
 	{Path: "judge.exec.timeout", Type: "string", Default: "\"120s\"", Required: "no", Allowed: "a positive Go duration",
 		Error:       "\"x\" is not a positive duration such as \"120s\"",
 		Description: "How long one call may take. A call that takes longer is stopped and rejected.", Example: "\"120s\""},
+	{Path: "judge.exec.parallel", Type: "integer", Default: "1", Required: "no", Allowed: "a whole number from 1 to 8",
+		Error:       "must be a whole number from 1 to 8, not 0",
+		Description: "How many calls to the command may run at once: `cairn grade` for one document, `cairn calibrate` for one type. The first call runs alone, and the first call of each other shared prompt prefix (a section, a calibration case) finishes before the rest with that prefix start, so a provider can cache the prefix; then up to this many go out. What is printed and stored keeps the contract's order whatever order the calls finish in. Documents are still graded one after another.", Example: "4"},
 	{Path: "judge.llm", Type: keys.Table, Description: "A provider and a pinned model."},
 	{Path: "judge.llm.provider", Type: "string", Default: "none", Required: "yes, when `[judge.llm]` is given", Allowed: "a provider name",
 		Error:       "is required",

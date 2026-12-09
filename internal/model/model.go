@@ -150,7 +150,16 @@ type JudgeExec struct {
 	Env []string
 	// Timeout bounds one call; DefaultJudgeTimeout when the file gives none.
 	Timeout time.Duration
+	// Parallel is how many calls for one document may run at once, from 1
+	// to MaxJudgeParallel; 1 when the file gives none.
+	Parallel int
 }
+
+// MaxJudgeParallel is the most calls of an exec judge judge.exec.parallel
+// lets run at once: more would mostly meet a provider's rate limit.
+//
+// See docs/architecture.md#the-exec-judge.
+const MaxJudgeParallel = 8
 
 // DefaultJudgeTimeout bounds one call of an exec judge whose table names no
 // timeout. A model call is slower than a script.

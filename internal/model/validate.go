@@ -78,10 +78,11 @@ type rawLifecycle struct {
 
 type rawJudge struct {
 	Exec *struct {
-		Command []string `toml:"command"`
-		Model   string   `toml:"model"`
-		Env     []string `toml:"env"`
-		Timeout *string  `toml:"timeout"`
+		Command  []string `toml:"command"`
+		Model    string   `toml:"model"`
+		Env      []string `toml:"env"`
+		Timeout  *string  `toml:"timeout"`
+		Parallel *int     `toml:"parallel"`
 	} `toml:"exec"`
 	LLM *struct {
 		Provider string `toml:"provider"`
@@ -450,7 +451,7 @@ func (v *validator) judge(m *Model, r rawJudge) {
 		} else if e.Command[0] == "" {
 			v.errf(append(key, "command"), "the program may not be empty")
 		}
-		j := &JudgeExec{Command: append([]string{}, e.Command...), Model: e.Model, Timeout: DefaultJudgeTimeout}
+		j := &JudgeExec{Command: append([]string{}, e.Command...), Model: e.Model, Timeout: DefaultJudgeTimeout, Parallel: 1}
 		seen := map[string]bool{}
 		for _, name := range e.Env {
 			switch {
@@ -462,14 +463,7 @@ func (v *validator) judge(m *Model, r rawJudge) {
 			seen[name] = true
 			j.Env = append(j.Env, name)
 		}
-		if e.Timeout != nil {
-			d, err := time.ParseDuration(*e.Timeout)
-			if err != nil || d <= 0 {
-				v.errf(append(key, "timeout"), "%q is not a positive duration such as \"120s\"", *e.Timeout)
-			} else {
-				j.Timeout = d
-			}
-		}
+		v.judgeLimits(key, e.Timeout, e.Parallel, j)
 		m.Judge.Exec = j
 	}
 	if l := r.LLM; l != nil {
@@ -481,6 +475,26 @@ func (v *validator) judge(m *Model, r rawJudge) {
 			v.errf(append(key, "model"), "is required: the pinned model")
 		}
 		m.Judge.LLM = &JudgeLLM{Provider: l.Provider, Model: l.Model}
+	}
+}
+
+// judgeLimits reads judge.exec.timeout and judge.exec.parallel into j, which
+// holds their defaults; key is the judge.exec table.
+func (v *validator) judgeLimits(key []string, timeout *string, parallel *int, j *JudgeExec) {
+	if timeout != nil {
+		d, err := time.ParseDuration(*timeout)
+		if err != nil || d <= 0 {
+			v.errf(append(key, "timeout"), "%q is not a positive duration such as \"120s\"", *timeout)
+		} else {
+			j.Timeout = d
+		}
+	}
+	if parallel != nil {
+		if n := *parallel; n < 1 || n > MaxJudgeParallel {
+			v.errf(append(key, "parallel"), "must be a whole number from 1 to %d, not %d", MaxJudgeParallel, n)
+		} else {
+			j.Parallel = n
+		}
 	}
 }
 

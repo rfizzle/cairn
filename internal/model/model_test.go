@@ -155,17 +155,17 @@ func TestLoadFullModel(t *testing.T) {
 	if m.Judge.Exec == nil || m.Judge.Exec.Model != "m-1" || m.Judge.LLM == nil || m.Judge.LLM.Provider != "anthropic" {
 		t.Errorf("judge = %+v", m.Judge)
 	}
-	if m.Judge.Exec.Timeout != DefaultJudgeTimeout || m.Judge.Exec.Env != nil {
-		t.Errorf("exec defaults: timeout %s, env %v", m.Judge.Exec.Timeout, m.Judge.Exec.Env)
+	if m.Judge.Exec.Timeout != DefaultJudgeTimeout || m.Judge.Exec.Env != nil || m.Judge.Exec.Parallel != 1 {
+		t.Errorf("exec defaults: timeout %s, env %v, parallel %d", m.Judge.Exec.Timeout, m.Judge.Exec.Env, m.Judge.Exec.Parallel)
 	}
 }
 
 func TestLoadJudgeExecEnvAndTimeout(t *testing.T) {
-	m, err := Load(fsOf("[judge.exec]\ncommand = [\"./judge.sh\"]\nenv = [\"HOME\", \"JUDGE_KEY_FILE\"]\ntimeout = \"45s\"\n"))
+	m, err := Load(fsOf("[judge.exec]\ncommand = [\"./judge.sh\"]\nenv = [\"HOME\", \"JUDGE_KEY_FILE\"]\ntimeout = \"45s\"\nparallel = 8\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := m.Judge.Exec; e.Timeout != 45*time.Second || !reflect.DeepEqual(e.Env, []string{"HOME", "JUDGE_KEY_FILE"}) {
+	if e := m.Judge.Exec; e.Timeout != 45*time.Second || e.Parallel != 8 || !reflect.DeepEqual(e.Env, []string{"HOME", "JUDGE_KEY_FILE"}) {
 		t.Errorf("exec = %+v", e)
 	}
 }
@@ -235,6 +235,11 @@ match = { directory = "A" }
 		{"exec env twice", "[judge.exec]\ncommand = [\"j\"]\nenv = [\"HOME\", \"HOME\"]\n", []string{"judge.exec.env", `"HOME" is listed twice`}},
 		{"exec timeout bad", "[judge.exec]\ncommand = [\"j\"]\ntimeout = \"soon\"\n", []string{File + ":3:", "judge.exec.timeout", "positive duration"}},
 		{"exec timeout zero", "[judge.exec]\ncommand = [\"j\"]\ntimeout = \"0s\"\n", []string{"judge.exec.timeout", "positive duration"}},
+		{"exec parallel zero", "[judge.exec]\ncommand = [\"j\"]\nparallel = 0\n", []string{File + ":3:", "judge.exec.parallel", "must be a whole number from 1 to 8, not 0"}},
+		{"exec parallel nine", "[judge.exec]\ncommand = [\"j\"]\nparallel = 9\n", []string{File + ":3:", "judge.exec.parallel", "not 9"}},
+		{"exec parallel negative", "[judge.exec]\ncommand = [\"j\"]\nparallel = -2\n", []string{File + ":3:", "judge.exec.parallel"}},
+		{"exec parallel fraction", "[judge.exec]\ncommand = [\"j\"]\nparallel = 1.5\n", []string{"parallel"}},
+		{"exec parallel text", "[judge.exec]\ncommand = [\"j\"]\nparallel = \"4\"\n", []string{"parallel"}},
 		{"llm without provider", "[judge.llm]\nmodel = \"m\"\n", []string{"judge.llm.provider", "required"}},
 	}
 	for _, tc := range cases {

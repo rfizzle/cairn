@@ -141,6 +141,7 @@ A program that reads one grading request on stdin and writes one response on std
 | `judge.exec.model` | string | none | no | `name@version`, as the command's responses name the judge | The pinned judge. When it is set, a response that names any other judge is rejected and nothing is stored; `cairn grade` refuses a value without `@`. Example: `"example-judge@2026-12"`. |
 | `judge.exec.env` | list of string | [] | no | environment variable names: letters, digits and `_`, not starting with a digit; each once | The environment variables passed through to the command, by name. The command gets these and `PATH` (and `SYSTEMROOT` on Windows), nothing else. Write names only: the values are read when it runs and never written anywhere. Example: `["HOME"]`. |
 | `judge.exec.timeout` | string | "120s" | no | a positive Go duration | How long one call may take. A call that takes longer is stopped and rejected. Example: `"120s"`. |
+| `judge.exec.parallel` | integer | 1 | no | a whole number from 1 to 8 | How many calls to the command may run at once: `cairn grade` for one document, `cairn calibrate` for one type. The first call runs alone, and the first call of each other shared prompt prefix (a section, a calibration case) finishes before the rest with that prefix start, so a provider can cache the prefix; then up to this many go out. What is printed and stored keeps the contract's order whatever order the calls finish in. Documents are still graded one after another. Example: `4`. |
 
 ### `[judge.llm]`
 
@@ -189,6 +190,7 @@ The message each key gives when its value is wrong. `validate` prints it as `fil
 | `judge.exec.command` | is required: the program and its arguments, as a list<br>the program may not be empty |
 | `judge.exec.env` | "x" is not an environment variable name: letters, digits and _, not starting with a digit; give names only, never values<br>"x" is listed twice |
 | `judge.exec.timeout` | "x" is not a positive duration such as "120s" |
+| `judge.exec.parallel` | must be a whole number from 1 to 8, not 0 |
 | `judge.llm.provider` | is required |
 | `judge.llm.model` | is required: the pinned model |
 
@@ -273,8 +275,9 @@ retired = { field = "archived", values = ["true"] }
 version = { field = "version" }
 
 [judge.exec]
-command = ["./judge.sh"]
-model   = "example-judge@2026-12"
-env     = ["HOME"]
-timeout = "120s"
+command  = ["./judge.sh"]
+model    = "example-judge@2026-12"
+env      = ["HOME"]
+timeout  = "120s"
+parallel = 1
 ```

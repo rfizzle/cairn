@@ -211,6 +211,17 @@ func TestValidateTextIsTheLoadersText(t *testing.T) {
 	}
 }
 
+// judge.exec.parallel outside 1 to 8 is an error with its file and line.
+func TestValidateJudgeParallel(t *testing.T) {
+	for _, n := range []string{"0", "9"} {
+		dir := scratch(t, map[string]string{".cairn/cairn.toml": okModel + "[judge.exec]\ncommand = [\"./judge.sh\"]\nparallel = " + n + "\n"})
+		code, out, _ := validateIn(t, dir)
+		if want := ".cairn/cairn.toml:10: judge.exec.parallel: must be a whole number from 1 to 8, not " + n; code != ExitUsage || !strings.Contains(out, want) {
+			t.Errorf("parallel = %s: exit %d, output lacks %q:\n%s", n, code, want, out)
+		}
+	}
+}
+
 func TestValidateSilentWithoutDocuments(t *testing.T) {
 	dir := scratch(t, map[string]string{".cairn/cairn.toml": okModel})
 	_, out, _ := validateIn(t, dir)
