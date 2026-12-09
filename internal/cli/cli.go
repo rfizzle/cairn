@@ -52,6 +52,7 @@ func commands() []command {
 		{name: "check", summary: "check documents against a bar and print the findings", run: runCheck},
 		{name: "ci", summary: "block a change that takes a document below a bar it has met", run: runCI},
 		{name: "grade", summary: "grade a document's criteria with the configured judge, or record a named verdict with --override", run: runGrade},
+		{name: "calibrate", summary: "grade a type's anchors and labelled examples with the configured judge and print the agreement", run: runCalibrate},
 		{name: "types", summary: "list documents with their type and the key that matched", run: runTypes},
 		{name: "brief", summary: "print the merged contract of a type, or of a document's type, for an author", run: runBrief},
 		{name: "impact", summary: "list the documents that cite a document, by section and line", run: runImpact},

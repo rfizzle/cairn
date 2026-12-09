@@ -1,0 +1,48 @@
+# The labelled set of the standard type: what a person expects the judge to
+# answer for a few documents and passages. calibrated_with is the value the
+# fake judge of the tests gives, so grade runs on a standard without
+# --uncalibrated.
+[calibration]
+type            = "standard"
+calibrated_with = "fake-judge@1 sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e"
+
+[[example]]
+criterion    = "single-purpose"
+path         = "Standards/Code Review.md"
+content_hash = "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790"
+expect       = "pass"
+by           = "Platform Team"
+date         = "2026-12-09"
+note         = "the scope states the one thing it governs"
+
+[[example]]
+criterion    = "reusable"
+path         = "Standards/Testing.md"
+content_hash = "sha256:d81828c6428b6969b6e37ff22484086362ff1990d684f0be8067b45340205c02"
+expect       = "pass"
+by           = "Platform Team"
+date         = "2026-12-09"
+
+[[example]]
+criterion = "reusable"
+text      = "Ask the usual reviewers, as the team has always done, and follow the old checklist."
+expect    = "fail"
+by        = "Platform Team"
+date      = "2026-12-09"
+note      = "names neither the reviewers nor the checklist"
+
+[[example]]
+criterion = "single-purpose"
+text      = "This page collects notes on review, testing, releases and on-call."
+expect    = "fail"
+by        = "Platform Team"
+date      = "2026-12-09"
+
+[[example]]
+criterion    = "value-derivation"
+path         = "Standards/Release Process.md"
+content_hash = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+expect       = "pass"
+by           = "Platform Team"
+date         = "2026-11-01"
+note         = "labelled before the release process was rewritten"

@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -229,8 +230,13 @@ func TestAStateWithNoGradesReadsAsBefore(t *testing.T) {
 // it.
 const judgeMarker = "#!/bin/sh\ntouch \"$(dirname \"$0\")/judge-ran\"\nexit 1\n"
 
+// judgeCommands are the commands allowed to run a judge; every other command
+// reads stored grades and asks none.
+var judgeCommands = []string{"grade", "calibrate"}
+
 // The reading commands read stored grades and never ask a judge, even with
-// one configured.
+// one configured: every command but grade and calibrate is run here, and a
+// new command fails the test until it is.
 func TestReadingCommandsNeverRunTheJudge(t *testing.T) {
 	c := newCIRepo(t)
 	if err := write(c.root, "scripts/judge.sh", judgeMarker); err != nil {
@@ -245,6 +251,7 @@ func TestReadingCommandsNeverRunTheJudge(t *testing.T) {
 	c.cairn("attest", codeReview, "--bar", "substance")
 	c.commit()
 	c.edit(codeReview, "It does not cover experiments that are never merged.", "It does not cover experiments.")
+	ran := map[string]bool{"ci": true}
 	for _, args := range [][]string{
 		{"check", codeReview, "--bar", "substance"},
 		{"check", "--library"},
@@ -252,15 +259,25 @@ func TestReadingCommandsNeverRunTheJudge(t *testing.T) {
 		{"report"},
 		{"impact", codeReview},
 		{"validate"},
+		{"types"},
+		{"brief", "standard"},
+		{"version"},
 		{"attest", codeReview, "--bar", "substance"},
+		{"adopt", "Values/**"},
 	} {
 		// Each must run in full, so a configuration it refused proves nothing.
 		if code, out, errOut := run(t, c.root, args...); code == ExitUsage {
 			t.Errorf("%v: exit %d\n%s%s", args, code, out, errOut)
 		}
+		ran[args[0]] = true
 	}
 	if code, out, errOut := c.ci(nil); code == ExitUsage {
 		t.Errorf("ci: exit %d\n%s%s", code, out, errOut)
+	}
+	for _, cmd := range commands() {
+		if !ran[cmd.name] && !slices.Contains(judgeCommands, cmd.name) {
+			t.Errorf("%s is not run here: run it, or add it to judgeCommands if it may ask a judge", cmd.name)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(c.root, "scripts", "judge-ran")); !os.IsNotExist(err) {
 		t.Errorf("a reading command ran the judge (stat: %v)", err)
@@ -268,16 +285,21 @@ func TestReadingCommandsNeverRunTheJudge(t *testing.T) {
 }
 
 // No file of the reading commands imports a judge or a network package: they
-// cannot ask a model or open a socket. Only grade may, through a judge
-// transport.
+// cannot ask a model or open a socket. Only grade.go and calibrate.go may,
+// through a judge transport, and both do.
 func TestReadingCommandsImportNoJudgeAndNoNetwork(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
+	judgeFiles := map[string]bool{}
+	for _, cmd := range judgeCommands {
+		judgeFiles[cmd+".go"] = true
+	}
+	transport := map[string]bool{}
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "grade.go" {
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
@@ -286,9 +308,17 @@ func TestReadingCommandsImportNoJudgeAndNoNetwork(t *testing.T) {
 		}
 		for _, imp := range f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
-			if forbiddenForReading(p) {
+			if p == "github.com/rfizzle/cairn/internal/judge/execjudge" {
+				transport[name] = true
+			}
+			if forbiddenForReading(p) && !judgeFiles[name] {
 				t.Errorf("%s imports %s", name, p)
 			}
+		}
+	}
+	for name := range judgeFiles {
+		if !transport[name] {
+			t.Errorf("%s runs no judge transport: take it out of judgeCommands", name)
 		}
 	}
 	// Nor does any package under internal/ but a judge.

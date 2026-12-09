@@ -84,6 +84,24 @@ func TestJudgeHelperProcess(t *testing.T) {
 			os.Exit(6)
 		}
 		a.Quote = extra[1]
+	case "text": // records "path<TAB>id<TAB>run<TAB>prompt hash" in the file named, then answers by the first rule "passage=v1,v2" whose passage is in the text sent, quoting it, the verdicts cycling by run; unknown when none matches
+		if f, err := os.OpenFile(extra[0], os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			fmt.Fprintf(f, "%s\t%s\t%d\t%s\n", req.Doc.Path, id, req.Run, req.PromptHash)
+			f.Close()
+		}
+		a = judge.Answer{Reason: "No rule matched.", Verdict: judge.Unknown}
+		sent := sentText(req.Prompt)
+		for _, rule := range extra[1:] {
+			i := strings.LastIndex(rule, "=")
+			passage, vs := rule[:i], strings.Split(rule[i+1:], ",")
+			if strings.Contains(sent, passage) {
+				a = judge.Answer{Quote: passage, Reason: "The rule for this passage says so.", Verdict: judge.Verdict(vs[(req.Run-1)%len(vs)])}
+				if a.Verdict == judge.Unknown {
+					a.Quote = ""
+				}
+				break
+			}
+		}
 	case "escape": // text that would drive a terminal
 		a = judge.Answer{Quote: "\x1b]0;owned\x07 Review is optional.", Reason: "\x1b[31mred\x1b[0m and \u202Ereversed", Verdict: judge.Fail}
 	case "impostor": // a judge other than the pin
@@ -120,6 +138,22 @@ func TestJudgeHelperProcess(t *testing.T) {
 	b, _ := json.Marshal(a)
 	writeResponse(req, name, string(b))
 	os.Exit(0)
+}
+
+// sentText is the text a prompt carries between its two marker lines: the
+// document, the section or the passage the judge was given.
+func sentText(prompt string) string {
+	lines := strings.Split(prompt, "\n")
+	start := -1
+	for i, l := range lines {
+		switch {
+		case start < 0 && strings.HasPrefix(l, "<<<DOCUMENT ") && strings.HasSuffix(l, ">>>"):
+			start = i + 1
+		case start >= 0 && strings.HasPrefix(l, "<<<END OF DOCUMENT ") && strings.HasSuffix(l, ">>>"):
+			return strings.Join(lines[start:i], "\n")
+		}
+	}
+	return ""
 }
 
 func writeResponse(req judge.Request, name, answer string) {

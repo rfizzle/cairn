@@ -1,0 +1,31 @@
+Type       standard   (labelled set .cairn/calibration/standard.toml)
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+Runs       1 for each anchor and example
+
+anchor check: both anchors of each criterion, graded as text
+  The anchors are in the prompt, so passing shows the judge and its wrapper follow the rubric; it does not measure accuracy on documents.
+  pass     single-purpose           pass anchor: pass   fail anchor: fail
+  FAIL     reusable                 pass anchor: pass   fail anchor: pass
+           why:    the fail anchor was graded pass: a judge that passes a fail anchor is broken; check the wrapper and its model before grading
+  pass     value-derivation         pass anchor: pass   fail anchor: fail
+  pass     prescriptive-precision   pass anchor: pass   fail anchor: fail
+
+labelled set: how often the judge agreed with the labels
+  A rate needs 5 examples in a class; a useful set holds 30 to 100 for each type. An unknown answer is in its class but is not an agreement.
+  criterion                labelled pass, fail   true positive                     true negative                     unknown   flips
+  single-purpose           1, 1                  1 of 1, too few to state a rate   0 of 1, too few to state a rate   0         -
+  reusable                 1, 1                  1 of 1, too few to state a rate   1 of 1, too few to state a rate   0         -
+  value-derivation         0, 0                  none                              none                              0         -
+  prescriptive-precision   0, 0                  none                              none                              0         -
+  disagreements:
+    .cairn/calibration/standard.toml:34   single-purpose   labelled fail, graded pass
+
+stale labels: skipped, never graded against text nobody labelled
+  .cairn/calibration/standard.toml:41   value-derivation   Standards/Release Process.md: the content changed since it was labelled; label it again
+
+overrides with no example: paste the block cairn grade --override printed into the labelled set
+  none
+
+calibrated 4 criteria: 8 anchors, 4 examples, 1 stale; 12 calls, 0 rejected
+anchor check: FAIL: the fail anchor of reusable was graded pass
+calibrated_with: withheld until the anchor check passes with no call rejected
