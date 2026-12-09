@@ -1,0 +1,31 @@
+Document   Proposals/Introduce a Review Rota.md
+Type       proposal   (matched: directory "Proposals")
+Tier       applied
+Tracked    yes
+Bar met    none   (no target)
+Score      none: type proposal has no target bar
+
+At structure   PASS   (with the bars below it)
+  nothing stands at this bar
+
+At substance   FAIL   (with the bars below it)
+  FAIL      single-purpose   [universal]
+            not graded
+            fix: run cairn grade "Proposals/Introduce a Review Rota.md"
+  FAIL      motivation-evident   [type:proposal]
+            not graded
+            fix: run cairn grade "Proposals/Introduce a Review Rota.md"
+
+Advisory
+  note      title-link-syntax   "Motivation", line 18   [pack:handbook]
+            Link by document id, not by title. Found "[[".
+            fix: cairn fix <path> --rule title-link-syntax
+
+Tolerances   none
+Not graded   2 criteria
+  single-purpose   [substance]   Does the document answer one question, and say which in its first paragraph?
+  motivation-evident   [substance]   Does the motivation show a concrete problem that the proposal would solve?
+Cites
+  Standards/Code Review.md   (derives: Motivation)
+Cited by     none
+History      none

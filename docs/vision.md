@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.2 | Draft | 2026-12-09 |
+| 0.3 | Draft | 2026-12-09 |
 
 ## Thesis
 
@@ -57,6 +57,7 @@ Cairn checks quality and tracks drift. It does not manage a workflow: it does no
 ## What Cairn must not do
 
 - It must not need a server or host a dashboard. A report is produced on demand, for one document or for the whole library, and nothing is stored to make it.
+- It must not store a score or keep a trend history. A report may print a score, with the fixes that would raise it, but never as an input to a bar or to CI.
 - It must not know a document's status or a team's promotion process.
 - It must not block a document that has not yet met a bar.
 - It must not call an AI model unless a person or their agent asks.

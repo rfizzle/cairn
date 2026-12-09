@@ -1,0 +1,239 @@
+{
+  "report_version": 1,
+  "date": "2026-12-09",
+  "identity": {
+    "path": "Standards/Code Review.md",
+    "type": "standard",
+    "tier": "canonical",
+    "matched": "directory \"Standards\"",
+    "orthogonal": false,
+    "tracked": true,
+    "retired": false
+  },
+  "bar": {
+    "met": "none",
+    "attestations": [],
+    "target": "substance",
+    "position": "none"
+  },
+  "bars": [
+    {
+      "bar": "structure",
+      "pass": true,
+      "findings": [],
+      "tolerated": []
+    },
+    {
+      "bar": "substance",
+      "pass": false,
+      "findings": [
+        {
+          "rule": "single-purpose",
+          "layer": "universal",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Standards/Code Review.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Standards/Code Review.md\"",
+          "fingerprint": "sha256:71c4815ff219e834cd21f4b9898c50dba91524bb0fca4bd5143cdec0fb0d14b5",
+          "source": "judge"
+        },
+        {
+          "rule": "reusable",
+          "layer": "tier:canonical",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Standards/Code Review.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Standards/Code Review.md\"",
+          "fingerprint": "sha256:a6f5909ada6b39dfd35e3ae7a028475ebd8303da20aae1e2493d92b5eabd850b",
+          "source": "judge"
+        },
+        {
+          "rule": "value-derivation",
+          "layer": "type:standard",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Standards/Code Review.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Standards/Code Review.md\"",
+          "fingerprint": "sha256:e1c6a7934d563b473ee0dadb62044dd7c5b4cea2d41fef104b3c88faacdb2f1d",
+          "source": "judge"
+        },
+        {
+          "rule": "prescriptive-precision",
+          "layer": "type:standard",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Standards/Code Review.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Standards/Code Review.md\"",
+          "fingerprint": "sha256:18522981ff8d1f2cd8efd053fd93b18c649ad726ade36aafecbde6bc478732a8",
+          "source": "judge"
+        }
+      ],
+      "tolerated": []
+    }
+  ],
+  "advisory": [
+    {
+      "rule": "paragraph-length",
+      "layer": "universal",
+      "level": "note",
+      "doc": "Standards/Code Review.md",
+      "region": {
+        "section": "Review Turnaround",
+        "line": 58
+      },
+      "message": "Split a paragraph of more than 100 words. The paragraph has 112 words, over 100.",
+      "fix": "split the paragraph",
+      "fingerprint": "sha256:459a8193c0393e0768fe627b42ce036b270d9cae5a17816a87be215f18996de0",
+      "source": "deterministic"
+    }
+  ],
+  "tolerances": [],
+  "not_graded": [
+    {
+      "id": "single-purpose",
+      "layer": "universal",
+      "bar": "substance",
+      "question": "Does the document answer one question, and say which in its first paragraph?",
+      "status": "not graded"
+    },
+    {
+      "id": "reusable",
+      "layer": "tier:canonical",
+      "bar": "substance",
+      "question": "Could a team that did not write this document apply it as written?",
+      "status": "not graded"
+    },
+    {
+      "id": "value-derivation",
+      "layer": "type:standard",
+      "bar": "substance",
+      "question": "Does every rule trace to a value, and does every value named link to a Values page?",
+      "status": "not graded"
+    },
+    {
+      "id": "prescriptive-precision",
+      "layer": "type:standard",
+      "bar": "substance",
+      "question": "Would two teams reading the requirements make the same choices without talking to each other?",
+      "status": "not graded"
+    }
+  ],
+  "cites": [
+    {
+      "path": "Glossary/Glossary.md",
+      "kind": "derives",
+      "sections": [
+        "Scope",
+        "How a review runs",
+        "What a reviewer checks",
+        "Requirements"
+      ]
+    },
+    {
+      "path": "Standards/Release Process.md",
+      "kind": "derives",
+      "sections": [
+        "Scope",
+        "Exceptions"
+      ]
+    },
+    {
+      "path": "Standards/Testing.md",
+      "kind": "derives",
+      "sections": [
+        "Scope",
+        "What a reviewer checks",
+        "Exceptions"
+      ]
+    },
+    {
+      "path": "Values/Own What You Ship.md",
+      "kind": "derives",
+      "sections": [
+        "Values",
+        "What a reviewer checks"
+      ]
+    },
+    {
+      "path": "Values/Small Reversible Changes.md",
+      "kind": "derives",
+      "sections": [
+        "Values",
+        "What a reviewer checks",
+        "Requirements"
+      ]
+    }
+  ],
+  "cited_by": [
+    {
+      "path": "Decisions/Pin Dependencies By Digest.md",
+      "kind": "derives",
+      "sections": [
+        "Decision"
+      ]
+    },
+    {
+      "path": "Proposals/Adopt Trunk-Based Development.md",
+      "kind": "derives",
+      "sections": [
+        "Motivation"
+      ]
+    },
+    {
+      "path": "Proposals/Introduce a Review Rota.md",
+      "kind": "derives",
+      "sections": [
+        "Motivation"
+      ]
+    },
+    {
+      "path": "Runbooks/Restore a Database Backup.md",
+      "kind": "derives",
+      "sections": [
+        "After the restore"
+      ]
+    },
+    {
+      "path": "Standards/Release Process.md",
+      "kind": "derives",
+      "sections": [
+        "Requirements"
+      ]
+    },
+    {
+      "path": "Standards/Testing.md",
+      "kind": "related",
+      "sections": [
+        "Related"
+      ]
+    }
+  ],
+  "history": [],
+  "score": {
+    "target": "substance",
+    "items_met": 16,
+    "items": 17,
+    "weight_met": 46,
+    "weight": 47,
+    "blocking_met": false,
+    "blocking_failing": 0,
+    "blocking_not_graded": 4,
+    "not_graded": 4,
+    "tolerated": 0,
+    "fixes": [
+      {
+        "rule": "paragraph-length",
+        "layer": "universal",
+        "bar": "none",
+        "blocking": false,
+        "weight": 1,
+        "findings": 1,
+        "fix": "split the paragraph"
+      }
+    ]
+  }
+}

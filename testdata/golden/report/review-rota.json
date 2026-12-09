@@ -1,0 +1,101 @@
+{
+  "report_version": 1,
+  "date": "2026-12-09",
+  "identity": {
+    "path": "Proposals/Introduce a Review Rota.md",
+    "type": "proposal",
+    "tier": "applied",
+    "matched": "directory \"Proposals\"",
+    "orthogonal": false,
+    "tracked": true,
+    "retired": false
+  },
+  "bar": {
+    "met": "none",
+    "attestations": [],
+    "target": "",
+    "position": ""
+  },
+  "bars": [
+    {
+      "bar": "structure",
+      "pass": true,
+      "findings": [],
+      "tolerated": []
+    },
+    {
+      "bar": "substance",
+      "pass": false,
+      "findings": [
+        {
+          "rule": "single-purpose",
+          "layer": "universal",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Proposals/Introduce a Review Rota.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Proposals/Introduce a Review Rota.md\"",
+          "fingerprint": "sha256:64423fb28e2a64f2d88151715394eedfcca7342d244b87bdbce643e04f2a4724",
+          "source": "judge"
+        },
+        {
+          "rule": "motivation-evident",
+          "layer": "type:proposal",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Proposals/Introduce a Review Rota.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Proposals/Introduce a Review Rota.md\"",
+          "fingerprint": "sha256:f4b5357ea96f0390f36f1a239b17d20ce5968a2b26aebcfc9db0e9f93e3406aa",
+          "source": "judge"
+        }
+      ],
+      "tolerated": []
+    }
+  ],
+  "advisory": [
+    {
+      "rule": "title-link-syntax",
+      "layer": "pack:handbook",
+      "level": "note",
+      "doc": "Proposals/Introduce a Review Rota.md",
+      "region": {
+        "section": "Motivation",
+        "line": 18
+      },
+      "message": "Link by document id, not by title. Found \"[[\".",
+      "fix": "cairn fix \u003cpath\u003e --rule title-link-syntax",
+      "fingerprint": "sha256:eaa8b7075c3c66caf7ce9be4e1ab96466221ac20c7ab31404cdbebbb59053676",
+      "source": "deterministic"
+    }
+  ],
+  "tolerances": [],
+  "not_graded": [
+    {
+      "id": "single-purpose",
+      "layer": "universal",
+      "bar": "substance",
+      "question": "Does the document answer one question, and say which in its first paragraph?",
+      "status": "not graded"
+    },
+    {
+      "id": "motivation-evident",
+      "layer": "type:proposal",
+      "bar": "substance",
+      "question": "Does the motivation show a concrete problem that the proposal would solve?",
+      "status": "not graded"
+    }
+  ],
+  "cites": [
+    {
+      "path": "Standards/Code Review.md",
+      "kind": "derives",
+      "sections": [
+        "Motivation"
+      ]
+    }
+  ],
+  "cited_by": [],
+  "history": [],
+  "score": null
+}

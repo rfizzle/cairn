@@ -1,0 +1,237 @@
+{
+  "report_version": 1,
+  "date": "2026-12-09",
+  "identity": {
+    "path": "Standards/Testing.md",
+    "type": "standard",
+    "tier": "canonical",
+    "matched": "directory \"Standards\"",
+    "orthogonal": false,
+    "tracked": true,
+    "retired": false
+  },
+  "bar": {
+    "met": "structure",
+    "attestations": [
+      {
+        "bar": "structure",
+        "date": "2026-12-09",
+        "by": "Platform Team",
+        "current_content": true
+      }
+    ],
+    "target": "substance",
+    "position": "below"
+  },
+  "bars": [
+    {
+      "bar": "structure",
+      "pass": true,
+      "findings": [],
+      "tolerated": [
+        {
+          "rule": "placeholder",
+          "layer": "universal",
+          "bar": "structure",
+          "level": "error",
+          "doc": "Standards/Testing.md",
+          "region": {
+            "section": "Scope",
+            "line": 14
+          },
+          "message": "Replace the placeholder with the content, or remove it. Found \"TODO\".",
+          "fix": "remove or rewrite the matched text",
+          "fingerprint": "sha256:614ed2802e64a5a310d7cf4cd6c226746862a542195ee6d1456f6545ebe0ed43",
+          "source": "deterministic"
+        },
+        {
+          "rule": "placeholder",
+          "layer": "universal",
+          "bar": "structure",
+          "level": "error",
+          "doc": "Standards/Testing.md",
+          "region": {
+            "section": "Scope",
+            "line": 16
+          },
+          "message": "Replace the placeholder with the content, or remove it. Found \"TODO\".",
+          "fix": "remove or rewrite the matched text",
+          "fingerprint": "sha256:614ed2802e64a5a310d7cf4cd6c226746862a542195ee6d1456f6545ebe0ed43",
+          "source": "deterministic"
+        }
+      ]
+    },
+    {
+      "bar": "substance",
+      "pass": false,
+      "findings": [
+        {
+          "rule": "single-purpose",
+          "layer": "universal",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Standards/Testing.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Standards/Testing.md\"",
+          "fingerprint": "sha256:2824996df6cf775e0744cebbfd9f86e81a11f175afd299f52ee1e77f4bb06b64",
+          "source": "judge"
+        },
+        {
+          "rule": "reusable",
+          "layer": "tier:canonical",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Standards/Testing.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Standards/Testing.md\"",
+          "fingerprint": "sha256:52b302689c1c53c4c4b811f829f27c3aec20948c60630da37246dffe13f8561f",
+          "source": "judge"
+        },
+        {
+          "rule": "value-derivation",
+          "layer": "type:standard",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Standards/Testing.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Standards/Testing.md\"",
+          "fingerprint": "sha256:a92dd0cb853d1246b5468570bb1ebf5a955650bf35cbd7ba4dff8eb98d2a8502",
+          "source": "judge"
+        },
+        {
+          "rule": "prescriptive-precision",
+          "layer": "type:standard",
+          "bar": "substance",
+          "level": "error",
+          "doc": "Standards/Testing.md",
+          "message": "not graded",
+          "fix": "run cairn grade \"Standards/Testing.md\"",
+          "fingerprint": "sha256:a3b4d385eec7cb186fbe52c205d1bc86cd12acc337beb4fd6e054090f1dff703",
+          "source": "judge"
+        }
+      ],
+      "tolerated": []
+    }
+  ],
+  "advisory": [],
+  "tolerances": [
+    {
+      "bar": "structure",
+      "rule": "placeholder",
+      "count": 2,
+      "reason": "owners named next quarter",
+      "by": "Platform Team",
+      "date": "2026-12-09"
+    }
+  ],
+  "not_graded": [
+    {
+      "id": "single-purpose",
+      "layer": "universal",
+      "bar": "substance",
+      "question": "Does the document answer one question, and say which in its first paragraph?",
+      "status": "not graded"
+    },
+    {
+      "id": "reusable",
+      "layer": "tier:canonical",
+      "bar": "substance",
+      "question": "Could a team that did not write this document apply it as written?",
+      "status": "not graded"
+    },
+    {
+      "id": "value-derivation",
+      "layer": "type:standard",
+      "bar": "substance",
+      "question": "Does every rule trace to a value, and does every value named link to a Values page?",
+      "status": "not graded"
+    },
+    {
+      "id": "prescriptive-precision",
+      "layer": "type:standard",
+      "bar": "substance",
+      "question": "Would two teams reading the requirements make the same choices without talking to each other?",
+      "status": "not graded"
+    }
+  ],
+  "cites": [
+    {
+      "path": "Standards/Code Review.md",
+      "kind": "related",
+      "sections": [
+        "Related"
+      ]
+    },
+    {
+      "path": "Standards/Release Process.md",
+      "kind": "related",
+      "sections": [
+        "Related"
+      ]
+    },
+    {
+      "path": "Values/Own What You Ship.md",
+      "kind": "derives",
+      "sections": [
+        "Values"
+      ]
+    },
+    {
+      "path": "Values/Small Reversible Changes.md",
+      "kind": "derives",
+      "sections": [
+        "Values"
+      ]
+    }
+  ],
+  "cited_by": [
+    {
+      "path": "Standards/Code Review.md",
+      "kind": "derives",
+      "sections": [
+        "Scope",
+        "What a reviewer checks",
+        "Exceptions"
+      ]
+    },
+    {
+      "path": "Standards/Release Process.md",
+      "kind": "related",
+      "sections": [
+        "Related"
+      ]
+    }
+  ],
+  "history": [
+    {
+      "date": "2026-12-09",
+      "event": "attest",
+      "bar": "structure",
+      "by": "Platform Team",
+      "reason": "owners named next quarter"
+    }
+  ],
+  "score": {
+    "target": "substance",
+    "items_met": 16,
+    "items": 17,
+    "weight_met": 44,
+    "weight": 47,
+    "blocking_met": false,
+    "blocking_failing": 1,
+    "blocking_not_graded": 4,
+    "not_graded": 4,
+    "tolerated": 0,
+    "fixes": [
+      {
+        "rule": "placeholder",
+        "layer": "universal",
+        "bar": "structure",
+        "blocking": true,
+        "weight": 3,
+        "findings": 2,
+        "fix": "remove or rewrite the matched text"
+      }
+    ]
+  }
+}

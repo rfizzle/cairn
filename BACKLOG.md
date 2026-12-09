@@ -300,7 +300,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 26: `assess` refactor and `cairn report <path>`
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 25
 - Parallel with: 21, 22
 - Touches: `internal/cli/assess.go` (new), `internal/cli/check.go` (becomes a caller), `internal/report` (new), `internal/cli/report.go`, `testdata/golden/report/*`, `docs/vision.md`, `docs/architecture.md` (10, 12), `README.md` (planned)
