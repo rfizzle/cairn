@@ -18,6 +18,9 @@ request=$(cat)
 criterion=$(printf '%s' "$request" | jq -r '.criterion.id')
 content_hash=$(printf '%s' "$request" | jq -r '.doc.content_hash')
 
+# If your model tool caches a prompt prefix, send .shared_prefix as that
+# prefix and the rest of the prompt after it, jq '.prompt[(.shared_prefix|length):]'.
+# Report "cached_prompt_tokens" in "usage" when the tool tells you.
 # Replace this line: send the prompt to one pinned model and print its text.
 answer=$(printf '%s' "$request" | jq -r '.prompt' | your-model-tool --model example-judge-2026-12)
 

@@ -66,6 +66,9 @@ func TestValidateRejects(t *testing.T) {
 		{"no criterion", func(r *Response) { r.Criterion = "" }, "", CheckEcho},
 		{"another content hash", func(r *Response) { r.ContentHash = "sha256:3333" }, "", CheckEcho},
 		{"negative tokens", func(r *Response) { r.Usage = &Usage{PromptTokens: -1} }, "", CheckUsage},
+		{"negative cached tokens", func(r *Response) { r.Usage = &Usage{PromptTokens: 10, CachedPromptTokens: -1} }, "", CheckUsage},
+		{"cached tokens above the prompt's", func(r *Response) { r.Usage = &Usage{PromptTokens: 10, CachedPromptTokens: 11} }, "", CheckUsage},
+		{"cached tokens without a prompt count", func(r *Response) { r.Usage = &Usage{CachedPromptTokens: 1} }, "", CheckUsage},
 		{"cost not a decimal", func(r *Response) { r.Usage = &Usage{CostUSD: "$0.01"} }, "", CheckUsage},
 		{"answer is prose", func(r *Response) { r.Answer = "The document passes." }, "", CheckAnswer},
 		{"answer is empty", func(r *Response) { r.Answer = "" }, "", CheckAnswer},
@@ -304,6 +307,32 @@ func TestValidateAcceptsAFencedAnswerAndThePin(t *testing.T) {
 	}
 }
 
+// A response whose usage carries cached_prompt_tokens decodes and validates,
+// and the count comes back on the result.
+func TestCachedPromptTokensAreAccepted(t *testing.T) {
+	raw := `{"schema":"cairn.grade.response/1","criterion":"c","content_hash":"sha256:1",` +
+		`"judge":{"name":"example-judge","version":"2026-12"},"answer":"{}",` +
+		`"usage":{"prompt_tokens":1180,"cached_prompt_tokens":900}}`
+	resp, err := DecodeResponse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Usage == nil || resp.Usage.CachedPromptTokens != 900 {
+		t.Fatalf("usage %+v", resp.Usage)
+	}
+	req := rotaRequest(t)
+	ok := answer(req, Answer{})
+	ok.Answer = `{"quote": "` + rotaQuote + `", "reason": "r", "verdict": "pass"}`
+	ok.Usage = &Usage{PromptTokens: 1180, CachedPromptTokens: 1180}
+	r, err := Validate(req, ok, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Usage.CachedPromptTokens != 1180 {
+		t.Errorf("result usage %+v", r.Usage)
+	}
+}
+
 func TestDecodeResponse(t *testing.T) {
 	good := `{"schema":"cairn.grade.response/1","criterion":"c","content_hash":"sha256:1",` +
 		`"judge":{"name":"example-judge","version":"2026-12"},"answer":"{}",` +
@@ -347,6 +376,8 @@ func TestDecodeResponse(t *testing.T) {
 		"tokens a fraction": strings.Replace(good, `1180`, `1.5`, 1),
 		"cost a number":     strings.Replace(good, `"0.0091"`, `0.0091`, 1),
 		"usage another key": strings.Replace(good, `"cost_usd"`, `"cost_eur"`, 1),
+		"cached negative":   strings.Replace(good, `"completion_tokens":64`, `"completion_tokens":64,"cached_prompt_tokens":-1`, 1),
+		"cached a fraction": strings.Replace(good, `"completion_tokens":64`, `"completion_tokens":64,"cached_prompt_tokens":1.5`, 1),
 	}
 	for name, raw := range bad {
 		t.Run(name, func(t *testing.T) {

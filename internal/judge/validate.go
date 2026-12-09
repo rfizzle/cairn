@@ -136,6 +136,12 @@ func Validate(req Request, resp Response, pin string) (Result, error) {
 		if usage.PromptTokens < 0 || usage.CompletionTokens < 0 {
 			return Result{}, reject(CheckUsage, "a negative token count")
 		}
+		if usage.CachedPromptTokens < 0 {
+			return Result{}, reject(CheckUsage, "a negative token count")
+		}
+		if usage.CachedPromptTokens > usage.PromptTokens {
+			return Result{}, reject(CheckUsage, "cached_prompt_tokens %d is more than prompt_tokens %d", usage.CachedPromptTokens, usage.PromptTokens)
+		}
 		if usage.CostUSD != "" && !decimal(usage.CostUSD) {
 			return Result{}, reject(CheckUsage, "cost_usd %s is not a decimal", clip(usage.CostUSD))
 		}
@@ -225,7 +231,8 @@ func decodeStrings(fields map[string]json.RawMessage, keys []string, dst ...*str
 // DecodeResponse reads a response as a transport receives it: one JSON object
 // with exactly the keys schema, criterion, content_hash, judge and answer,
 // and optionally usage; judge with exactly name and version; usage null or
-// with any of prompt_tokens, completion_tokens and cost_usd. No key may repeat and
+// with any of prompt_tokens, completion_tokens, cached_prompt_tokens and
+// cost_usd. No key may repeat and
 // nothing may follow the object. Anything else is a Rejection naming
 // CheckResponse. The values are checked by Validate.
 func DecodeResponse(raw []byte) (Response, error) {
@@ -285,7 +292,7 @@ func responseOf(fields map[string]json.RawMessage) (Response, error) {
 }
 
 func decodeUsage(raw json.RawMessage) (Usage, error) {
-	fields, err := object(raw, nil, []string{"prompt_tokens", "completion_tokens", "cost_usd"})
+	fields, err := object(raw, nil, []string{"prompt_tokens", "completion_tokens", "cached_prompt_tokens", "cost_usd"})
 	if err != nil {
 		return Usage{}, err
 	}
@@ -293,7 +300,7 @@ func decodeUsage(raw json.RawMessage) (Usage, error) {
 	counts := []struct {
 		key string
 		dst *int
-	}{{"prompt_tokens", &u.PromptTokens}, {"completion_tokens", &u.CompletionTokens}}
+	}{{"prompt_tokens", &u.PromptTokens}, {"completion_tokens", &u.CompletionTokens}, {"cached_prompt_tokens", &u.CachedPromptTokens}}
 	for _, c := range counts {
 		v, ok := fields[c.key]
 		if !ok {

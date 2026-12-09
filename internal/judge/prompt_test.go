@@ -82,6 +82,58 @@ func TestPromptGolden(t *testing.T) {
 	}
 }
 
+// A request names the prompt's shared prefix: the prompt starts with it, it
+// ends before the criterion part, and two criteria of one document (or of one
+// section) get the same bytes. Neither hash moves.
+func TestSharedPrefix(t *testing.T) {
+	other := motivation
+	other.ID = "other-criterion"
+	other.Question = "Is it another question?"
+	other.Evidence = "Quote another sentence."
+	other.PassAnchor = "Another pass."
+	other.FailAnchor = "Another fail."
+	whole := func(c Criterion) Request {
+		r, err := NewRequest(rotaDoc, rota(t), c, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	section := func(c Criterion) Request {
+		r, err := NewSectionRequest(rotaDoc, "Motivation", "Reviews wait for days.\n", c, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	for name, mk := range map[string]func(Criterion) Request{"document": whole, "section": section} {
+		t.Run(name, func(t *testing.T) {
+			a, b := mk(motivation), mk(other)
+			if a.SharedPrefix == "" || a.SharedPrefix != b.SharedPrefix {
+				t.Errorf("prefixes differ:\n%q\n%q", a.SharedPrefix, b.SharedPrefix)
+			}
+			for _, r := range []Request{a, b} {
+				if !strings.HasPrefix(r.Prompt, r.SharedPrefix) {
+					t.Errorf("the prompt does not start with the prefix")
+				}
+				rest := r.Prompt[len(r.SharedPrefix):]
+				if !strings.HasPrefix(rest, "Criterion: "+r.Criterion.ID+"\n") {
+					t.Errorf("the rest of the prompt starts %q", rest[:30])
+				}
+				if strings.Contains(r.SharedPrefix, "Criterion: ") || strings.Contains(r.SharedPrefix, r.Criterion.ID) {
+					t.Errorf("the prefix holds the criterion part")
+				}
+			}
+		})
+	}
+	if a, b := whole(motivation), section(motivation); a.SharedPrefix == b.SharedPrefix {
+		t.Error("a section request shares its prefix with a whole-document request")
+	}
+	if whole(motivation).PromptHash != PromptHash() || section(motivation).PromptHash != SectionPromptHash() {
+		t.Error("a prompt hash changed")
+	}
+}
+
 // The comments of the document never reach the prompt, and the rest of the
 // text does.
 func TestPromptLeavesOutComments(t *testing.T) {

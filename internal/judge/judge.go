@@ -75,6 +75,11 @@ type Request struct {
 	PromptHash string       `json:"prompt_hash"`
 	Run        int          `json:"run"`
 	Prompt     string       `json:"prompt"`
+	// SharedPrefix is the prompt from its first byte up to the byte before the
+	// line that starts the criterion part: the same for every criterion of one
+	// document (or of one section), so a wrapper can tell its provider which
+	// part repeats. Prompt always starts with it.
+	SharedPrefix string `json:"shared_prefix"`
 	// Text is the document text placed in the prompt, comments removed. It
 	// is never sent apart from the prompt and never written: a quote is found
 	// in it or not at all, so a Request without it finds no quote.
@@ -92,19 +97,20 @@ func NewRequest(doc Doc, text string, c Criterion, run int) (Request, error) {
 	if err := checkRequest(doc, c, run); err != nil {
 		return Request{}, err
 	}
-	prompt, sent, err := Render(text, c)
+	prompt, prefix, sent, err := renderParts(promptTemplate, "", text, c)
 	if err != nil {
 		return Request{}, err
 	}
 	return Request{
-		Schema:     RequestSchema,
-		Doc:        doc,
-		Criterion:  CriterionRef{ID: c.ID, ItemHash: c.ItemHash},
-		PromptHash: PromptHash(),
-		Run:        run,
-		Prompt:     prompt,
-		Text:       sent,
-		Quotable:   markdown.Quotable(text),
+		Schema:       RequestSchema,
+		Doc:          doc,
+		Criterion:    CriterionRef{ID: c.ID, ItemHash: c.ItemHash},
+		PromptHash:   PromptHash(),
+		Run:          run,
+		Prompt:       prompt,
+		SharedPrefix: prefix,
+		Text:         sent,
+		Quotable:     markdown.Quotable(text),
 	}, nil
 }
 
@@ -117,19 +123,20 @@ func NewSectionRequest(doc Doc, heading, body string, c Criterion, run int) (Req
 		return Request{}, err
 	}
 	text := SectionText(heading, body)
-	prompt, sent, err := RenderSection(heading, text, c)
+	prompt, prefix, sent, err := renderParts(sectionPromptTemplate, heading, text, c)
 	if err != nil {
 		return Request{}, err
 	}
 	return Request{
-		Schema:     RequestSchema,
-		Doc:        doc,
-		Criterion:  CriterionRef{ID: c.ID, ItemHash: c.ItemHash},
-		PromptHash: SectionPromptHash(),
-		Run:        run,
-		Prompt:     prompt,
-		Text:       sent,
-		Quotable:   markdown.Quotable(text),
+		Schema:       RequestSchema,
+		Doc:          doc,
+		Criterion:    CriterionRef{ID: c.ID, ItemHash: c.ItemHash},
+		PromptHash:   SectionPromptHash(),
+		Run:          run,
+		Prompt:       prompt,
+		SharedPrefix: prefix,
+		Text:         sent,
+		Quotable:     markdown.Quotable(text),
 	}, nil
 }
 
@@ -163,9 +170,12 @@ func (i Identity) String() string {
 
 // Usage is what a call cost, when the transport reports it.
 type Usage struct {
-	PromptTokens     int    `json:"prompt_tokens,omitempty"`
-	CompletionTokens int    `json:"completion_tokens,omitempty"`
-	CostUSD          string `json:"cost_usd,omitempty"` // a decimal string
+	PromptTokens     int `json:"prompt_tokens,omitempty"`
+	CompletionTokens int `json:"completion_tokens,omitempty"`
+	// CachedPromptTokens is the part of PromptTokens a provider served from
+	// its prompt cache, when the transport reports it.
+	CachedPromptTokens int    `json:"cached_prompt_tokens,omitempty"`
+	CostUSD            string `json:"cost_usd,omitempty"` // a decimal string
 }
 
 // Response is what a judge returns for one Request. Criterion and

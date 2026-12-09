@@ -126,9 +126,30 @@ func render(tmpl, text string, c Criterion) (prompt, sent string, err error) {
 }
 
 func renderWith(tmpl, heading, text string, c Criterion) (prompt, sent string, err error) {
+	prompt, _, sent, err = renderParts(tmpl, heading, text, c)
+	return prompt, sent, err
+}
+
+// criterionLine is the line that starts the criterion part of a template.
+// Everything before it is the same for every criterion of one document.
+const criterionLine = "\nCriterion: "
+
+// renderParts is renderWith that also returns the shared prefix: the prompt
+// from its first byte up to the byte before the criterion line, rendered
+// from the template's own text before that line with the same marker number,
+// so prompt always starts with it.
+func renderParts(tmpl, heading, text string, c Criterion) (prompt, prefix, sent string, err error) {
+	cut := strings.Index(tmpl, criterionLine)
+	if cut < 0 {
+		return "", "", "", errors.New("judge: the template has no criterion line")
+	}
 	t, err := template.New("prompt").Option("missingkey=error").Parse(tmpl)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
+	}
+	head, err := template.New("prefix").Option("missingkey=error").Parse(tmpl[:cut+1])
+	if err != nil {
+		return "", "", "", err
 	}
 	sent = strings.TrimPrefix(text, "\xef\xbb\xbf")
 	sent = strings.ReplaceAll(sent, "\r\n", "\n")
@@ -136,13 +157,20 @@ func renderWith(tmpl, heading, text string, c Criterion) (prompt, sent string, e
 	values := []string{sent, heading, c.ID, c.Question, c.Evidence, c.PassAnchor, c.FailAnchor}
 	n, err := markerNumber(t, values)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	var b strings.Builder
-	if err := t.Execute(&b, promptData{N: n, Text: sent, Heading: heading, C: c}); err != nil {
-		return "", "", err
+	data := promptData{N: n, Text: sent, Heading: heading, C: c}
+	var b, p strings.Builder
+	if err := t.Execute(&b, data); err != nil {
+		return "", "", "", err
 	}
-	return b.String(), sent, nil
+	if err := head.Execute(&p, data); err != nil {
+		return "", "", "", err
+	}
+	if !strings.HasPrefix(b.String(), p.String()) {
+		return "", "", "", errors.New("judge: the shared prefix is not the start of the prompt")
+	}
+	return b.String(), p.String(), sent, nil
 }
 
 // markerNumber is the least number from 1 whose open and close markers occur
