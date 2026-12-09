@@ -1,0 +1,66 @@
+# The handbook pack of the fixture corpus: front matter, id links and revision
+# tables of the example handbook.
+[pack]
+name        = "handbook"
+description = "Front matter, id links and revision tables of the example handbook."
+
+# Extra link syntax the scanner must recognise. Standard [text](target) is always on.
+[links]
+wikilinks = true                         # [[Target|alias]]
+
+# Resolvers map a link target to a document. Tried in order; first match wins.
+[[resolver]]
+match  = '^doc:(\d+)$'                   # capture group 1 is the key
+lookup = "metadata:id"                   # index: path | h1 | metadata:<field>
+
+[[resolver]]
+match     = '^([^/:]+)$'                 # a bare title, which is what a wikilink target is
+lookup    = "h1"
+fold_case = false
+
+# Metadata sources supply fields for `field` rules and for [lifecycle] in cairn.toml.
+# Tried in order; the first source that yields a field wins for that field.
+[[metadata.source]]
+kind = "front_matter"                    # key: value block before the H1; the default source
+
+[[metadata.source]]
+kind   = "header_comments"               # leading <!-- Key: value --> lines
+fields = { id = "Id", owner = "Owner" }
+
+[[metadata.source]]
+kind    = "table"
+heading = ["Revision history"]           # H2 aliases; the section is excluded from norm_hash
+layout  = "auto"                         # key_value | header_row | auto
+fields  = { version = "Version", last_updated = ["Updated", "Date"] }
+
+[[metadata.source]]
+kind   = "regex"
+scope  = "first_lines:40"
+fields = { version = '(?m)^\*\*Version:\*\*\s*(.+?)\s*$' }
+
+# Header rules: what the handbook requires at the top of the file.
+[[header]]
+id       = "owner-header"
+key      = "Owner"
+required = true
+bar      = "structure"
+message  = "Every document names its owner."
+
+# Ordinary rules of the built-in types, same schema as a contract.
+[[rule]]
+id      = "title-link-syntax"
+type    = "pattern"
+scope   = "body"
+forbid  = '\[\['
+bar     = "none"
+message = "Link by document id, not by title."
+fix     = "cairn fix <path> --rule title-link-syntax"
+
+# The escape hatch.
+[[rule]]
+id      = "banned-terms"
+type    = "exec"
+command = ["scripts/check-terms.sh", "--cairn"]
+timeout = "20s"
+bar     = "structure"
+message = "The document uses a term the handbook's term list bans."

@@ -58,7 +58,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 4: fixture corpus documents and the `handbook` pack text
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 0
 - Parallel with: 1, 2, 3
 - Touches: `testdata/handbook/**` (planned)
