@@ -111,3 +111,7 @@ func sectionHeadings(it contract.Item) []string {
 // normHeading folds a heading as a reader compares them: case and
 // surrounding space do not count.
 func normHeading(h string) string { return strings.ToLower(strings.TrimSpace(h)) }
+
+// SameHeading reports whether two H2 headings are the same heading as the
+// corpus compares them: case and surrounding space do not count.
+func SameHeading(a, b string) bool { return normHeading(a) == normHeading(b) }

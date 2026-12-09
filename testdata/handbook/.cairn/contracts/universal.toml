@@ -27,13 +27,6 @@ max     = { words = 100 }
 bar     = "none"
 message = "Split a paragraph of more than 100 words."
 
-[[rule]]
-id      = "drift-suspect"
-type    = "pin"
-state   = "suspect"
-bar     = "substance"
-message = "An upstream document changed since this one was confirmed."
-
 [[criterion]]
 id          = "single-purpose"
 question    = "Does the document answer one question, and say which in its first paragraph?"

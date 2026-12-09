@@ -118,7 +118,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 10: `rule` runner and the seven types, suite
 
 - Size: L
-- Status: todo
+- Status: done
 - Depends on: 5, 6, 7, 8
 - Parallel with: 11
 - Touches: `internal/rule`, `internal/rule/ruletest` (planned)

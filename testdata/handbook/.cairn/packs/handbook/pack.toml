@@ -40,13 +40,21 @@ fields = { version = '(?m)^\*\*Version:\*\*\s*(.+?)\s*$' }
 
 # Header rules: what the handbook requires at the top of the file.
 [[header]]
-id       = "owner-header"
-key      = "Owner"
+id      = "id-header-format"
+key     = "Id"
+pattern = '^\d+$'
+bar     = "structure"
+message = "An Id header must be a number."
+
+# Ordinary rules of the built-in types, same schema as a contract.
+[[rule]]
+id       = "owner-required"
+type     = "field"
+field    = "owner"
 required = true
 bar      = "structure"
 message  = "Every document names its owner."
 
-# Ordinary rules of the built-in types, same schema as a contract.
 [[rule]]
 id      = "title-link-syntax"
 type    = "pattern"

@@ -267,8 +267,8 @@ func TestFixture(t *testing.T) {
 	if _, ok := std.Find(KindCriterion, "reusable"); !ok {
 		t.Fatal("the canonical tier criterion is missing from standard")
 	}
-	if _, ok := std.Find(KindRule, "drift-suspect"); !ok {
-		t.Fatal("the universal pin rule is missing from standard")
+	if _, ok := std.Find(KindRule, "placeholder"); !ok {
+		t.Fatal("the universal placeholder rule is missing from standard")
 	}
 
 	prop := set.For("proposal")

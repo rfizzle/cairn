@@ -44,7 +44,7 @@ bar           = "structure"
 id      = "requirement-level-case"
 type    = "pattern"
 scope   = "sections:requirements"
-find    = '\b(must|should|may)( not)?\b'
+find    = '\b(MUST|SHOULD|MAY)( NOT)?\b'
 bar     = "structure"
 message = "Write requirement levels in capitals: MUST, SHOULD, MAY."
 

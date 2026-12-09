@@ -47,7 +47,7 @@ func TestLoadHandbook(t *testing.T) {
 			t.Errorf("item %v has no line", it.Fields["id"])
 		}
 	}
-	want := "header:owner-header rule:title-link-syntax rule:banned-terms"
+	want := "header:id-header-format rule:owner-required rule:title-link-syntax rule:banned-terms"
 	if got := strings.Join(items, " "); got != want {
 		t.Errorf("items = %s, want %s", got, want)
 	}
@@ -216,7 +216,7 @@ func TestLayerFeedsContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := set.For(m.Types[0].Name)
-	for _, id := range []string{"owner-header", "title-link-syntax", "banned-terms"} {
+	for _, id := range []string{"id-header-format", "owner-required", "title-link-syntax", "banned-terms"} {
 		found := false
 		for _, it := range c.Items {
 			if it.ID == id && strings.HasPrefix(it.Origin.Layer, contract.LayerPack) {

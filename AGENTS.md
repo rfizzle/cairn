@@ -89,7 +89,7 @@ internal/
   contract/       contract files merged by layer, item hashes
   corpus/         discovery, Document loading, type resolution, index
   finding/        Finding, fingerprint, text, JSON and SARIF output
-  rule/           (planned) the runner and the rule types
+  rule/           the runner and the rule types
   state/          .cairn/docs/<path>.json, atomic sorted writes
   drift/          (planned) pins, edge states, norm_hash, impact
   bar/            (planned) bar verdicts, attest, tolerances, the ratchet
