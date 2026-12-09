@@ -117,12 +117,13 @@ Every change to the file, oldest first, one line each. It is what lets CI tell a
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
 | `history[].date` | string | none | always written | YYYY-MM-DD | The day of the event. Example: `"2026-12-09"`. |
-| `history[].event` | string | none | always written | attest, lower, tolerate, grade, override, confirm, deviate, adopt or move | What happened. Example: `"attest"`. |
+| `history[].event` | string | none | always written | attest, lower, tolerate, grade, override, redo, confirm, deviate, adopt or move | What happened. `redo` is written by `grade --redo` for each criterion whose stored runs it replaced, just before that criterion's `grade` event. Example: `"attest"`. |
 | `history[].bar` | string | left out | left out when empty | a bar name | The bar the event is about. Example: `"structure"`. |
-| `history[].criterion` | string | left out | left out when empty | a criterion id | The criterion of an `override` event, recorded or removed, and of a `grade` event: `grade` writes one event for each criterion it stores a verdict for. Example: `"single-purpose"`. |
+| `history[].criterion` | string | left out | left out when empty | a criterion id | The criterion of an `override` event, recorded or removed, of a `grade` event: `grade` writes one event for each criterion it stores a verdict for, and of a `redo` event. Example: `"single-purpose"`. |
 | `history[].by` | string | none | always written | a name | Who did it. Example: `"Platform Team"`. |
-| `history[].reason` | string | left out | left out when empty | any text | Why. For a `move`, the old path. For a `grade` made with `--uncalibrated`, `uncalibrated:` and the calibration the type's file names against the one the run used. Example: `"legacy"`. |
-| `history[].judge` | string | left out | left out when empty | `name@version`, without `/` or whitespace | The judge of a grade event. Example: `"example-judge@2026-12"`. |
+| `history[].reason` | string | left out | left out when empty | any text | Why. For a `move`, the old path. For a `grade` made with `--uncalibrated`, `uncalibrated:` and the calibration the type's file names against the one the run used. For a `redo`, the `--reason` given, if any. Example: `"legacy"`. |
+| `history[].judge` | string | left out | left out when empty | `name@version`, without `/` or whitespace | The judge of a `grade` or `redo` event. Example: `"example-judge@2026-12"`. |
+| `history[].replaced` | string | left out | always written on a `redo` event | verdicts (pass, fail or unknown) joined by `, ` | The verdicts of the runs a `redo` event discarded, in run order. `ci` lists them and blocks when they are not the runs the change removed. Example: `"unknown, fail"`. |
 | `history[].prompt_tokens` | integer | left out | left out when zero | a whole number | Prompt size of a grade event. Example: `1200`. |
 | `history[].completion_tokens` | integer | left out | left out when zero | a whole number | Answer size of a grade event. Example: `80`. |
 | `history[].cached_prompt_tokens` | integer | left out | left out when zero | a whole number, at most `prompt_tokens` | The part of the prompt of a grade event that the provider served from its prompt cache, when the judge reports it. Example: `900`. |
@@ -168,6 +169,7 @@ The message a state file gives when it cannot be read. A command prints it as `f
 | `history[].by` | expected a string |
 | `history[].reason` | expected a string |
 | `history[].judge` | expected a string |
+| `history[].replaced` | expected a string |
 | `history[].prompt_tokens` | expected an integer |
 | `history[].completion_tokens` | expected an integer |
 | `history[].cached_prompt_tokens` | expected an integer |

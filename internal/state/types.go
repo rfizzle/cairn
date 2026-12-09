@@ -78,16 +78,18 @@ type Override struct {
 }
 
 // The history events of grading: one grade event for each criterion a judge
-// graded, and one override event for each override recorded or removed.
+// graded, one override event for each override recorded or removed, and one
+// redo event for each criterion whose stored runs grade --redo replaced.
 const (
 	EventGrade    = "grade"
 	EventOverride = "override"
+	EventRedo     = "redo"
 )
 
 // Event is one history entry.
 type Event struct {
 	Date             string `json:"date"`
-	Event            string `json:"event"` // attest, lower, tolerate, grade, override, confirm, deviate, adopt or move
+	Event            string `json:"event"` // attest, lower, tolerate, grade, override, redo, confirm, deviate, adopt or move
 	Bar              string `json:"bar,omitempty"`
 	Criterion        string `json:"criterion,omitempty"`
 	By               string `json:"by"`
@@ -98,6 +100,9 @@ type Event struct {
 	// CachedPromptTokens is the part of PromptTokens served from a prompt cache.
 	CachedPromptTokens int    `json:"cached_prompt_tokens,omitempty"`
 	CostUSD            string `json:"cost_usd,omitempty"` // a decimal string
+	// Replaced is, on a redo event, the verdicts of the runs it discarded, in
+	// run order, joined by ", ".
+	Replaced string `json:"replaced,omitempty"`
 }
 
 // UnmarshalJSON reads "met" and takes every other key as a bar name.
