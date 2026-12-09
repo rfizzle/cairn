@@ -14,12 +14,14 @@ import (
 
 	"github.com/rfizzle/cairn/internal/keys"
 	"github.com/rfizzle/cairn/internal/model"
+	"github.com/rfizzle/cairn/internal/rule"
 )
 
 // pages is every generated page.
 func pages() []keys.Page {
 	return []keys.Page{
 		model.Reference,
+		rule.ContractReference,
 	}
 }
 

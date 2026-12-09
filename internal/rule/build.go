@@ -25,6 +25,18 @@ type builder struct {
 var commonKeys = []string{"id", "bar", "message", "fix", "level", "description"}
 
 func (b builder) build(it contract.Item) (Rule, error) {
+	r, p := b.construct(it)
+	p.checkUnknown()
+	if len(p.errs) > 0 {
+		return nil, errors.Join(p.errs...)
+	}
+	return r, nil
+}
+
+// construct reads the parameters of it with the builder of its kind and type.
+// The returned params hold the keys that builder asked for and every problem
+// found, unknown keys not yet among them.
+func (b builder) construct(it contract.Item) (Rule, *params) {
 	p := newParams(it)
 	var r Rule
 	switch it.Kind {
@@ -61,11 +73,7 @@ func (b builder) build(it contract.Item) (Rule, error) {
 	default:
 		p.fail("", "a %s item is not a rule", it.Kind)
 	}
-	p.checkUnknown()
-	if len(p.errs) > 0 {
-		return nil, errors.Join(p.errs...)
-	}
-	return r, nil
+	return r, p
 }
 
 // params reads the parameters of one item and collects what is wrong with

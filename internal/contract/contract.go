@@ -9,7 +9,7 @@
 // hash over its semantic fields, so a rewording of a message invalidates
 // nothing. The package interprets no rule: it reads the shape of the files and
 // leaves the meaning of a rule's keys to the rule package. It imports only
-// hash and model.
+// hash, keys, model and tomlpos.
 //
 // See docs/architecture.md#per-type-contract-cairncontractstypetoml
 package contract
