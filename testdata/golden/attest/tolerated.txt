@@ -1,0 +1,6 @@
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        structure
+
+structure: PASS, attested by Platform Team on 2026-12-09; tolerated: placeholder 2

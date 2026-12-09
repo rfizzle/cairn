@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/rfizzle/cairn/internal/gitx"
 )
 
 // Exit codes. A failing check is 1; a mistake in how Cairn was called or
@@ -26,6 +28,14 @@ type Env struct {
 	Stderr io.Writer
 	Now    func() time.Time
 	Getenv func(string) string
+	// Dir is the working directory: relative paths on the command line are
+	// read from it, and the repository root is the one holding it.
+	Dir string
+	// Git answers the git questions; nil means no repository.
+	Git gitx.Git
+	// User returns the name a writing command records when --by is not
+	// given, "" when there is none. Nil means there is none.
+	User func() string
 }
 
 // command is one subcommand: its name, a one-line summary and its handler.
@@ -37,6 +47,8 @@ type command struct {
 
 func commands() []command {
 	return []command{
+		{name: "adopt", summary: "attest the lowest bar for matching documents, tolerating their findings", run: runAdopt},
+		{name: "attest", summary: "check a document at a bar and record it, or lower a bar met", run: runAttest},
 		{name: "version", summary: "print the version, revision and hash version", run: runVersion},
 	}
 }

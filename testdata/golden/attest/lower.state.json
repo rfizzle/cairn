@@ -1,0 +1,11 @@
+{
+  "bars": {
+    "met": ""
+  },
+  "content_hash": "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790",
+  "hash_version": 1,
+  "history": [
+    {"bar":"structure","by":"Platform Team","date":"2026-12-09","event":"attest"},
+    {"bar":"none","by":"Platform Team","date":"2026-12-09","event":"lower","reason":"rewriting the standard"}
+  ]
+}

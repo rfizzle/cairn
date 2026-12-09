@@ -1,0 +1,14 @@
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        structure
+
+universal
+  FAIL   placeholder   Replace the placeholder with the content, or remove it. Found "TODO".
+         at: Standards/Testing.md, "Scope", line 14
+         fix: remove or rewrite the matched text
+  FAIL   placeholder   Replace the placeholder with the content, or remove it. Found "TODO".
+         at: Standards/Testing.md, "Scope", line 16
+         fix: remove or rewrite the matched text
+
+structure: FAIL (2 findings): not attested

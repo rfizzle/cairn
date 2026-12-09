@@ -1,0 +1,11 @@
+Document   Standards/Code Review.md
+Type       standard
+Tier       canonical
+Bar        structure
+
+universal
+  note   paragraph-length   Split a paragraph of more than 100 words. The paragraph has 112 words, over 100.   [advisory]
+         at: Standards/Code Review.md, "Review Turnaround", line 58
+         fix: split the paragraph
+
+structure: PASS, attested by Platform Team on 2026-12-09; tolerated: none

@@ -1,0 +1,5 @@
+adopted  Standards/Code Review.md   structure; tolerated: none
+adopted  Standards/Release Process.md   structure; tolerated: none
+adopted  Standards/Testing.md   structure; tolerated: placeholder 2
+
+adopt: 3 adopted, 0 skipped, 0 refused

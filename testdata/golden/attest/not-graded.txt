@@ -1,0 +1,27 @@
+Document   Standards/Code Review.md
+Type       standard
+Tier       canonical
+Bar        substance
+
+universal
+  FAIL   single-purpose   not graded
+         at: Standards/Code Review.md
+         fix: run cairn grade "Standards/Code Review.md"
+  note   paragraph-length   Split a paragraph of more than 100 words. The paragraph has 112 words, over 100.   [advisory]
+         at: Standards/Code Review.md, "Review Turnaround", line 58
+         fix: split the paragraph
+
+tier:canonical
+  FAIL   reusable   not graded
+         at: Standards/Code Review.md
+         fix: run cairn grade "Standards/Code Review.md"
+
+type:standard
+  FAIL   value-derivation   not graded
+         at: Standards/Code Review.md
+         fix: run cairn grade "Standards/Code Review.md"
+  FAIL   prescriptive-precision   not graded
+         at: Standards/Code Review.md
+         fix: run cairn grade "Standards/Code Review.md"
+
+substance: FAIL (4 findings): not attested

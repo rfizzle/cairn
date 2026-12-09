@@ -138,7 +138,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 12: `bar` verdict, attest, tolerances, lower, adopt
 
 - Size: L
-- Status: todo
+- Status: done
 - Depends on: 9, 10
 - Parallel with: 11
 - Touches: `internal/bar`, `internal/cli/attest.go`, `adopt.go`, `testdata/golden/attest/*` (planned)
