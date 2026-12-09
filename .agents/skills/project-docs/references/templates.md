@@ -119,6 +119,27 @@ Status: <pre-release, or the version>.
 The design is in `docs/`; start at `docs/README.md`. <Licence.>
 ```
 
+An internal library or service keeps this short form. A public tool that a
+stranger must choose may add the three optional sections below, in this
+order, between the description and Install, within the length limits in
+`agents-md.md`:
+
+```markdown
+## See it work
+
+    <a short terminal session; label every block "planned output" at design stage>
+
+## Why
+
+<The problem, in a few lines and plain words.>
+
+## How it compares
+
+| | <name> | <nearest alternative> |
+|---|---|---|
+| <what the reader cares about> | <...> | <...> |
+```
+
 A library's first paragraph is its pkg.go.dev front page: it says what the
 module holds and what it deliberately does not.
 

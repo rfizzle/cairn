@@ -21,7 +21,7 @@ per fact; everything else links.**
 
 | Home | Reader | Question it answers | Size |
 |---|---|---|---|
-| `README.md` | a person deciding whether to use it | What is this, how do I install and run it? | one screen |
+| `README.md` | a person deciding whether to use it | What is this, how do I install and run it? | a short front page; links out |
 | `AGENTS.md` | every agent, every session | Where is the code, how is it checked, what bites? | under 200 lines |
 | client rules file (`CLAUDE.md`, ...) | one client | nothing: a pointer to `AGENTS.md` | 1–2 lines, or absent |
 | `doc.go`, doc comments | a caller of the package | What does this promise? | the API doc |

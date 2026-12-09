@@ -59,4 +59,13 @@ licence. Long material goes below the fold or in `docs/`. No agent rules, no
 architecture, no command table beyond what a user runs. A library's README is
 also its front page on pkg.go.dev, so the first paragraph must stand alone.
 
+A README for a public tool that a stranger must choose may add one section
+that explains the idea: the problem in a few lines, a short terminal session
+showing real or planned output, and a comparison with the nearest
+alternatives. The explanation stays under about half the file, uses plain
+words, and does not repeat what `docs/` holds: detail, formats and rationale
+still live there. If the README passes about 150 lines, or a reader cannot
+reach the install line without scrolling past the idea, cut it. A design-stage
+README says so in its first lines and labels every output block as planned.
+
 Skeletons for all three are in `templates.md`.
