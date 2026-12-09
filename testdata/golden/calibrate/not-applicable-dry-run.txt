@@ -1,0 +1,31 @@
+Type       standard
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+Runs       1 for each anchor and example
+
+dry run: nothing is sent and nothing is written
+
+would send:
+  single-purpose           pass anchor   text   1 run
+  single-purpose           fail anchor   text   1 run
+  reusable                 pass anchor   text   1 run
+  reusable                 fail anchor   text   1 run
+  value-derivation         pass anchor   text   1 run
+  value-derivation         fail anchor   text   1 run
+  prescriptive-precision   pass anchor   text   1 run
+  prescriptive-precision   fail anchor   text   1 run
+  citation-form            pass anchor   text   1 run
+  citation-form            fail anchor   text   1 run
+  single-purpose           .cairn/calibration/standard.toml:9   document Standards/Code Review.md   1 run
+  reusable                 .cairn/calibration/standard.toml:18   document Standards/Testing.md   1 run
+  reusable                 .cairn/calibration/standard.toml:26   text   1 run
+  single-purpose           .cairn/calibration/standard.toml:34   text   1 run
+  citation-form            .cairn/calibration/standard.toml:65   text   1 run
+
+stale labels: skipped, never graded against text nobody labelled
+  .cairn/calibration/standard.toml:41   value-derivation   Standards/Release Process.md: the content changed since it was labelled; label it again
+
+not applicable (not sent): the criterion does not apply, so the judge is never asked; left out of every count and rate
+  .cairn/calibration/standard.toml:50   citation-form   Standards/Code Review.md: not applicable: nothing in the body matches (?i)\b(PCI[ -]DSS|NIST)\b
+  .cairn/calibration/standard.toml:58   citation-form   text: not applicable: nothing in the passage matches (?i)\b(PCI[ -]DSS|NIST)\b
+
+would calibrate 5 criteria: 10 anchors, 5 examples, 1 stale, 2 not applicable; 15 calls

@@ -75,6 +75,44 @@ func TestApplies(t *testing.T) {
 	}
 }
 
+// AppliesToText matches a passage as Applies matches a document: the same
+// verdicts for the same text, with the passage in the words of the reason.
+func TestAppliesToTextMatchesAsAppliesDoes(t *testing.T) {
+	const find = `applies_when = { find = '\bPCI DSS\b' }`
+	cases := []struct {
+		name, extra, text string
+		want              bool
+	}{
+		{"no applies_when", "", "Review every change.\n", true},
+		{"no subject", find, "Review every change.\n", false},
+		{"subject", find, "Cite PCI DSS 4.0: 8.6.3 for keys.\n", true},
+		{"subject in a comment", find, "Review.\n<!-- cite PCI DSS here -->\n", false},
+		{"subject in a comment across lines", find, "Review.\n<!--\nPCI DSS\n-->\n", false},
+		{"subject in a code fence", find, "Review.\n\n```\nPCI DSS 4.0: 8.6.3\n```\n", true},
+		{"line scope, subject in a comment", `applies_when = { find = '\bPCI DSS\b', scope = "line" }`, "Review.\n<!--\nPCI DSS\n-->\n", false},
+		{"line scope, subject", `applies_when = { find = '\bPCI DSS\b', scope = "line" }`, "PCI DSS applies.\n", true},
+		{"a section test applies to its body", `applies_when = { section = "exceptions" }`, "Review every change.\n", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctr := ruletest.MustOpen(t, corpusFiles(map[string]string{"standard.toml": appliesContract(c.extra)}, map[string]string{"Standards/Review.md": "---\nversion: 1.0\n---\n# Review\n\n" + c.text}))
+			d := ctr.Index.Doc("Standards/Review.md")
+			it, _ := d.Contract.Find(contract.KindCriterion, "c")
+			ok, why := rule.AppliesToText(it, c.text)
+			docOK, _ := rule.Applies(d, it)
+			if c.extra != "" && strings.Contains(c.extra, "section =") {
+				docOK = ok // a section test is decided on the document, not on a passage
+			}
+			if ok != c.want || ok != docOK {
+				t.Errorf("AppliesToText = %v (Applies %v), want %v", ok, docOK, c.want)
+			}
+			if !ok && !strings.HasPrefix(why, rule.NotApplicable+"nothing in the passage matches ") {
+				t.Errorf("reason %q", why)
+			}
+		})
+	}
+}
+
 // validate reports every applies_when test that cannot be run as it says,
 // with the file and line of the criterion, once however many types share it.
 func TestAppliesWhenErrors(t *testing.T) {

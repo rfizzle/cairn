@@ -1,0 +1,36 @@
+Type       standard   (labelled set .cairn/calibration/standard.toml)
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+Runs       1 for each anchor and example
+
+anchor check: both anchors of each criterion, graded as text
+  The anchors are in the prompt, so passing shows the judge and its wrapper follow the rubric; it does not measure accuracy on documents.
+  pass     single-purpose           pass anchor: pass   fail anchor: fail
+  pass     reusable                 pass anchor: pass   fail anchor: fail
+  pass     value-derivation         pass anchor: pass   fail anchor: fail
+  pass     prescriptive-precision   pass anchor: pass   fail anchor: fail
+  pass     citation-form            pass anchor: pass   fail anchor: fail
+
+labelled set: how often the judge agreed with the labels
+  A rate needs 5 examples in a class; a useful set holds 30 to 100 for each type. An unknown answer is in its class but is not an agreement.
+  criterion                labelled pass, fail   true positive                     true negative                     unknown   flips
+  single-purpose           1, 1                  1 of 1, too few to state a rate   0 of 1, too few to state a rate   0         -
+  reusable                 1, 1                  1 of 1, too few to state a rate   1 of 1, too few to state a rate   0         -
+  value-derivation         0, 0                  none                              none                              0         -
+  prescriptive-precision   0, 0                  none                              none                              0         -
+  citation-form            1, 0                  1 of 1, too few to state a rate   none                              0         -
+  disagreements:
+    .cairn/calibration/standard.toml:34   single-purpose   labelled fail, graded pass
+
+stale labels: skipped, never graded against text nobody labelled
+  .cairn/calibration/standard.toml:41   value-derivation   Standards/Release Process.md: the content changed since it was labelled; label it again
+
+not applicable (not sent): the criterion does not apply, so the judge is never asked; left out of every count and rate
+  .cairn/calibration/standard.toml:50   citation-form   Standards/Code Review.md: not applicable: nothing in the body matches (?i)\b(PCI[ -]DSS|NIST)\b
+  .cairn/calibration/standard.toml:58   citation-form   text: not applicable: nothing in the passage matches (?i)\b(PCI[ -]DSS|NIST)\b
+
+overrides with no example: paste the block cairn grade --override printed into the labelled set
+  none
+
+calibrated 5 criteria: 10 anchors, 5 examples, 1 stale, 2 not applicable; 15 calls, 0 rejected
+anchor check: PASS
+calibrated_with = "fake-judge@1 sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e"

@@ -35,6 +35,8 @@ func File(typ string) string { return Dir + "/" + typ + ".toml" }
 const (
 	ExpectPass = "pass"
 	ExpectFail = "fail"
+	// ExpectNA is refused: the judge never answers it.
+	ExpectNA = "n/a"
 )
 
 // MinForRate is the fewest examples in a class (labelled pass, or labelled
@@ -256,6 +258,8 @@ func (ex Example) check() []keyMsg {
 	case ExpectPass, ExpectFail:
 	case "":
 		bad("expect", "is required: pass or fail")
+	case ExpectNA:
+		bad("expect", "%q is not accepted: the words are pass and fail. Calibration measures the judge, which never answers n/a, and a criterion's applies_when pattern is tested by validate", ex.Expect)
 	default:
 		bad("expect", "%q is not pass or fail", ex.Expect)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/rfizzle/cairn/internal/judge"
 	"github.com/rfizzle/cairn/internal/judge/execjudge"
 	"github.com/rfizzle/cairn/internal/model"
+	"github.com/rfizzle/cairn/internal/rule"
 	"github.com/rfizzle/cairn/internal/state"
 )
 
@@ -63,6 +64,12 @@ func (c calCase) shown() string {
 
 // staleExample is an example skipped: its document is gone or changed.
 type staleExample struct {
+	label, criterion, why string
+}
+
+// naExample is an example a criterion does not apply to: listed, never sent,
+// and in no count or rate.
+type naExample struct {
 	label, criterion, why string
 }
 
@@ -145,12 +152,12 @@ func runCalibrate(args []string, env Env) int {
 		}
 	}
 
-	cases, stale, err := calibrationCases(ws, set, ws.contracts.For(typ), items, *runs)
+	cases, stale, na, err := calibrationCases(ws, set, ws.contracts.For(typ), items, *runs)
 	if err != nil {
 		return usage("%v", err)
 	}
 	if *dryRun {
-		r := calibrationReport{typ: typ, labelled: labelled, pin: e.Model, runs: *runs, items: items, cases: cases, stale: stale}
+		r := calibrationReport{typ: typ, labelled: labelled, pin: e.Model, runs: *runs, items: items, cases: cases, stale: stale, na: na}
 		if _, err := io.WriteString(env.Stdout, r.dryRunString()); err != nil {
 			return ExitUsage
 		}
@@ -197,7 +204,7 @@ func runCalibrate(args []string, env Env) int {
 	}
 
 	r := calibrationReport{typ: typ, set: set, labelled: labelled, pin: cfg.Model, stamp: calibrationStamp(ws, typ, cfg.Model), runs: *runs,
-		items: items, cases: cases, stale: stale, unlabelled: unlabelled, rejected: rejected, criteriaTotal: total}
+		items: items, cases: cases, stale: stale, na: na, unlabelled: unlabelled, rejected: rejected, criteriaTotal: total}
 	failed := r.anchorFailures()
 	if _, err := io.WriteString(env.Stdout, r.String()); err != nil {
 		return ExitUsage
@@ -221,9 +228,15 @@ func runCalibrate(args []string, env Env) int {
 // text example is sent as the body of that section, under the first heading
 // the section matches, through the section request; a document example is
 // graded on that section of the document, and is stale when it lacks it.
-func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, items []contract.Item, runs int) ([]calCase, []staleExample, error) {
+//
+// A criterion with applies_when is asked as check reads it: an example it does
+// not apply to (rule.Applies for a document, rule.AppliesToText for a passage)
+// is returned as not applicable and never asked. The anchors always apply:
+// validate requires a find pattern to match both.
+func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, items []contract.Item, runs int) ([]calCase, []staleExample, []naExample, error) {
 	var cases []calCase
 	var stale []staleExample
+	var na []naExample
 	// add asks the text, or the section of heading whose body is text when
 	// heading is set.
 	add := func(c calCase, doc judge.Doc, heading, text string) error {
@@ -271,7 +284,7 @@ func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, 
 			text, _ := it.Fields[a.key].(string)
 			doc := judge.Doc{Path: it.File, ContentHash: hash.Content([]byte(text))}
 			if err := add(calCase{item: it, label: a.label, anchor: true, expect: a.expect}, doc, heading(it), text); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 		}
 	}
@@ -283,9 +296,13 @@ func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, 
 		label := fmt.Sprintf("%s:%d", set.File, ex.Line)
 		c := calCase{item: it, label: label, expect: ex.Expect, doc: ex.Path}
 		if ex.Path == "" {
+			if ok, why := rule.AppliesToText(it, ex.Text); !ok {
+				na = append(na, naExample{label, ex.Criterion, "text: " + why})
+				continue
+			}
 			doc := judge.Doc{Path: set.File, ContentHash: hash.Content([]byte(ex.Text))}
 			if err := add(c, doc, heading(it), ex.Text); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			continue
 		}
@@ -298,6 +315,10 @@ func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, 
 			stale = append(stale, staleExample{label, ex.Criterion, ex.Path + ": the content changed since it was labelled; label it again"})
 			continue
 		}
+		if ok, why := rule.Applies(d, it); !ok {
+			na = append(na, naExample{label, ex.Criterion, ex.Path + ": " + why})
+			continue
+		}
 		doc := judge.Doc{Path: d.Path, ContentHash: d.ContentHash}
 		var err error
 		if id, _ := it.Fields["section"].(string); id == "" {
@@ -308,10 +329,10 @@ func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, 
 			err = add(c, doc, sec.Heading, sec.Body)
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
-	return cases, stale, nil
+	return cases, stale, na, nil
 }
 
 // calibrationStamp is the calibrated_with value of type typ under the judge
@@ -394,6 +415,7 @@ type calibrationReport struct {
 	items      []contract.Item
 	cases      []calCase
 	stale      []staleExample
+	na         []naExample
 	unlabelled []unlabelledOverride
 	rejected   int
 	// criteriaTotal is the number of criteria of the type; items holds fewer
@@ -434,9 +456,30 @@ func (r calibrationReport) dryRunString() string {
 			fmt.Fprintf(&b, "  %s   %s   %s\n", s.label, s.criterion, s.why)
 		}
 	}
-	fmt.Fprintf(&b, "\nwould calibrate %s: %s, %s, %d stale; %s\n",
-		counted(len(r.items), "criterion", "criteria"), plural(2*len(r.items), "anchor"), plural(examples, "example"), len(r.stale), plural(calls, "call"))
+	r.writeNotApplicable(&b)
+	fmt.Fprintf(&b, "\nwould calibrate %s: %s, %s, %d stale%s; %s\n",
+		counted(len(r.items), "criterion", "criteria"), plural(2*len(r.items), "anchor"), plural(examples, "example"), len(r.stale), r.naCount(), plural(calls, "call"))
 	return b.String()
+}
+
+// writeNotApplicable lists the examples a criterion does not apply to, with
+// file, line and reason. It prints nothing when there are none.
+func (r calibrationReport) writeNotApplicable(b *strings.Builder) {
+	if len(r.na) == 0 {
+		return
+	}
+	b.WriteString("\nnot applicable (not sent): the criterion does not apply, so the judge is never asked; left out of every count and rate\n")
+	for _, n := range r.na {
+		fmt.Fprintf(b, "  %s   %s   %s\n", n.label, n.criterion, n.why)
+	}
+}
+
+// naCount is the ", N not applicable" a summary line adds; "" for none.
+func (r calibrationReport) naCount() string {
+	if len(r.na) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d not applicable", len(r.na))
 }
 
 // anchorFailures are the criteria whose fail anchor was graded pass in any
@@ -486,6 +529,7 @@ func (r calibrationReport) String() string {
 			fmt.Fprintf(&b, "  %s   %s   %s\n", s.label, s.criterion, s.why)
 		}
 	}
+	r.writeNotApplicable(&b)
 	b.WriteString("\noverrides with no example: paste the block cairn grade --override printed into the labelled set\n")
 	if len(r.unlabelled) == 0 {
 		b.WriteString("  none\n")
@@ -501,8 +545,8 @@ func (r calibrationReport) String() string {
 			examples++
 		}
 	}
-	fmt.Fprintf(&b, "\ncalibrated %s: %s, %s, %d stale; %s, %d rejected\n",
-		counted(len(r.items), "criterion", "criteria"), plural(2*len(r.items), "anchor"), plural(examples, "example"), len(r.stale), plural(calls, "call"), r.rejected)
+	fmt.Fprintf(&b, "\ncalibrated %s: %s, %s, %d stale%s; %s, %d rejected\n",
+		counted(len(r.items), "criterion", "criteria"), plural(2*len(r.items), "anchor"), plural(examples, "example"), len(r.stale), r.naCount(), plural(calls, "call"), r.rejected)
 	failed := r.anchorFailures()
 	switch {
 	case len(failed) > 0:

@@ -46,15 +46,10 @@ func Applies(d *corpus.Document, it contract.Item) (applies bool, why string) {
 		}
 		return false, fmt.Sprintf("%sno section %q", NotApplicable, id)
 	}
-	pattern, ok := t[appliesFind].(string)
+	re, pattern, scope, ok := findTest(it)
 	if !ok {
 		return true, ""
 	}
-	re, err := regexp.Compile(pattern)
-	if err != nil {
-		return true, ""
-	}
-	scope := appliesScopeOf(it, t)
 	r := &patternRule{scope: scope}
 	switch {
 	case scope == scopeBody:
@@ -85,6 +80,55 @@ func Applies(d *corpus.Document, it contract.Item) (applies bool, why string) {
 		}
 	}
 	return false, fmt.Sprintf("%snothing in the %s matches %s", NotApplicable, scope, pattern)
+}
+
+// AppliesToText says whether criterion it applies to a bare passage, as
+// calibrate asks it of a text example, and when it does not, why. The passage
+// stands for the whole of what is sent, so a find test matches it with its
+// HTML comments removed, in every scope but line, where each line is matched;
+// the passage of a criterion that names a section is that section's body. A
+// section test applies, since a passage is sent as the section's body. A
+// criterion without applies_when, or whose test cannot be read, applies.
+//
+// It reads the test as Applies does and matches as Applies does.
+//
+// See docs/architecture.md#not-applicable.
+func AppliesToText(it contract.Item, text string) (applies bool, why string) {
+	re, pattern, scope, ok := findTest(it)
+	if !ok {
+		return true, ""
+	}
+	switch {
+	case scope == scopeBody, strings.HasPrefix(scope, scopeSections):
+		if re.MatchString(markdown.StripComments(text)) {
+			return true, ""
+		}
+	case scope == scopeLine:
+		for _, l := range strings.Split(markdown.StripComments(text), "\n") {
+			if re.MatchString(l) {
+				return true, ""
+			}
+		}
+	default:
+		return true, ""
+	}
+	return false, fmt.Sprintf("%snothing in the passage matches %s", NotApplicable, pattern)
+}
+
+// findTest reads the find test of a criterion: the compiled pattern, its
+// source and its scope. ok is false for a criterion without a find test and
+// for one whose test cannot be read.
+func findTest(it contract.Item) (re *regexp.Regexp, pattern, scope string, ok bool) {
+	t, _ := it.Fields[appliesWhen].(map[string]any)
+	pattern, ok = t[appliesFind].(string)
+	if !ok {
+		return nil, "", "", false
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, "", "", false
+	}
+	return re, pattern, appliesScopeOf(it, t), true
 }
 
 // appliesScopeOf is the scope of a find test: the one given, else the
