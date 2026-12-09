@@ -349,7 +349,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 31: fetch hint for a `--base` such as `release/1.0`
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 27, 28, 29, 30
 - Touches: `internal/gitx` (`Remotes` on the interface, `Exec`, `Fake`, shared suite), `internal/cli/ci.go`, `testdata/golden/ci/*`

@@ -51,6 +51,9 @@ type Fixture struct {
 
 	// CommitPath is a path with a last commit, WantCommit.
 	CommitPath, WantCommit string
+
+	// WantRemotes is the sorted list of configured remote names.
+	WantRemotes []string
 }
 
 // Run runs the contract against g. It must not be skipped or subset.
@@ -68,6 +71,7 @@ func Run(t *testing.T, g gitx.Git, fx Fixture) {
 		{"Show", show},
 		{"ListTree", listTree},
 		{"LastCommit", lastCommit},
+		{"Remotes", remotes},
 		{"Deterministic", deterministic},
 		{"Cancelled", cancelled},
 	}
@@ -201,6 +205,21 @@ func lastCommit(t testing.TB, g gitx.Git, fx Fixture) {
 	}
 }
 
+func remotes(t testing.TB, g gitx.Git, fx Fixture) {
+	t.Helper()
+	got, err := g.Remotes(ctx(), fx.Root)
+	if err != nil {
+		t.Errorf("Remotes: %v", err)
+		return
+	}
+	if !equalStrings(got, fx.WantRemotes) {
+		t.Errorf("Remotes = %q, want %q", got, fx.WantRemotes)
+	}
+	if !sort.StringsAreSorted(got) {
+		t.Errorf("Remotes = %q, want sorted", got)
+	}
+}
+
 // deterministic asks twice and wants the same answer.
 func deterministic(t testing.TB, g gitx.Git, fx Fixture) {
 	t.Helper()
@@ -211,6 +230,7 @@ func deterministic(t testing.TB, g gitx.Git, fx Fixture) {
 		add(g.Ignored(ctx(), fx.Root, fx.Candidates))
 		add(g.Changed(ctx(), fx.Root, fx.Base))
 		add(g.ListTree(ctx(), fx.Root, fx.Base, fx.Dir))
+		add(g.Remotes(ctx(), fx.Root))
 		return out
 	}
 	first, second := ask(), ask()
@@ -235,6 +255,7 @@ func cancelled(t testing.TB, g gitx.Git, fx Fixture) {
 	_, calls["Show"] = g.Show(c, fx.Root, fx.Base, fx.CommitPath)
 	_, calls["ListTree"] = g.ListTree(c, fx.Root, fx.Base, fx.Dir)
 	_, calls["LastCommit"] = g.LastCommit(c, fx.Root, fx.CommitPath)
+	_, calls["Remotes"] = g.Remotes(c, fx.Root)
 	for name, err := range calls {
 		if !errors.Is(err, context.Canceled) {
 			t.Errorf("%s with a cancelled context: error = %v, want context.Canceled", name, err)

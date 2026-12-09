@@ -67,11 +67,11 @@ func runCI(args []string, env Env) int {
 	}
 	mb, err := g.MergeBase(ctx, root, *base, "HEAD")
 	if err != nil {
-		return baseError(env, *base, err)
+		return baseError(ctx, env, g, root, *base, err)
 	}
 	changes, err := g.Changed(ctx, root, mb)
 	if err != nil {
-		return baseError(env, *base, err)
+		return baseError(ctx, env, g, root, *base, err)
 	}
 	ws, err := openWorkspaceAt(ctx, env, root, g, mb)
 	if err != nil {
@@ -94,16 +94,21 @@ func runCI(args []string, env Env) int {
 }
 
 // baseError reports a base ref git cannot use. A shallow clone, or a base
-// that was never fetched, gets the command that fetches it.
+// that was never fetched, gets the command that fetches it. The first path
+// segment of base is a remote only when git lists one by that name, so
+// release/1.0 is a branch of origin and origin/main is a branch of origin.
 //
 // See docs/architecture.md#ci-job.
-func baseError(env Env, base string, err error) int {
+func baseError(ctx context.Context, env Env, g gitx.Git, root, base string, err error) int {
 	if !errors.Is(err, gitx.ErrUnknownRef) {
 		return configError(env, "ci", err)
 	}
 	fetch := "git fetch --no-tags origin " + base
 	if remote, branch, ok := strings.Cut(base, "/"); ok && remote != "" && branch != "" {
-		fetch = fmt.Sprintf("git fetch --no-tags %s +refs/heads/%s:refs/remotes/%s/%s", remote, branch, remote, branch)
+		// A failed lookup leaves the origin hint, the safe default.
+		if names, rerr := g.Remotes(ctx, root); rerr == nil && slices.Contains(names, remote) {
+			fetch = fmt.Sprintf("git fetch --no-tags %s +refs/heads/%s:refs/remotes/%s/%s", remote, branch, remote, branch)
+		}
 	}
 	fmt.Fprintf(env.Stderr, "cairn ci: base ref %s is not available; fetch it first: %s\n", base, fetch)
 	return ExitUsage

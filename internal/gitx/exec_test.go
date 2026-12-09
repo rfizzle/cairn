@@ -99,6 +99,9 @@ func newWorld(t *testing.T) world {
 	write(t, repo, ".gitignore", "build/\n")
 	git("add", ".")
 	git("commit", "-q", "-m", "base")
+	// Adding a remote only writes configuration; nothing is fetched.
+	git("remote", "add", "upstream", "https://example.invalid/repo.git")
+	git("remote", "add", "origin", "https://example.invalid/repo.git")
 	base := git("rev-parse", "HEAD")
 
 	git("checkout", "-q", "-b", "feature")
@@ -150,11 +153,12 @@ func newWorld(t *testing.T) world {
 			".cairn/contracts/standard.toml": "[[item]]\nid = \"x\"\n",
 			"docs/b.md":                      bodyB,
 		},
-		Dir:        ".cairn",
-		WantDir:    []string{".cairn/cairn.toml", ".cairn/contracts/standard.toml"},
-		Missing:    ".cairn/none.toml",
-		CommitPath: "docs/a.md",
-		WantCommit: head,
+		Dir:         ".cairn",
+		WantDir:     []string{".cairn/cairn.toml", ".cairn/contracts/standard.toml"},
+		Missing:     ".cairn/none.toml",
+		CommitPath:  "docs/a.md",
+		WantCommit:  head,
+		WantRemotes: []string{"origin", "upstream"},
 	}
 	return w
 }

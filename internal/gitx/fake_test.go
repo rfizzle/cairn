@@ -27,7 +27,8 @@ func newFake() (gitx.Fake, gitxtest.Fixture) {
 			".cairn/contracts/standard.toml": "[[item]]\nid = \"x\"\n",
 			"docs/b.md":                      bodyB,
 		}},
-		Commits: map[string]string{"docs/a.md": "c2"},
+		Commits:     map[string]string{"docs/a.md": "c2"},
+		RemoteNames: []string{"upstream", "origin"},
 	}
 	fx := gitxtest.Fixture{
 		Root:    "/repo",
@@ -49,12 +50,13 @@ func newFake() (gitx.Fake, gitxtest.Fixture) {
 			{Kind: 'D', Path: "docs/gone.md"},
 			{Kind: 'A', Path: "docs/new.md"},
 		},
-		Files:      g.Trees["c1"],
-		Dir:        ".cairn",
-		WantDir:    []string{".cairn/cairn.toml", ".cairn/contracts/standard.toml"},
-		Missing:    ".cairn/none.toml",
-		CommitPath: "docs/a.md",
-		WantCommit: "c2",
+		Files:       g.Trees["c1"],
+		Dir:         ".cairn",
+		WantDir:     []string{".cairn/cairn.toml", ".cairn/contracts/standard.toml"},
+		Missing:     ".cairn/none.toml",
+		CommitPath:  "docs/a.md",
+		WantCommit:  "c2",
+		WantRemotes: []string{"origin", "upstream"},
 	}
 	return g, fx
 }

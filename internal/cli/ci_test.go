@@ -462,6 +462,7 @@ func TestCIShallowCloneExitsWithTheFetchHint(t *testing.T) {
 	env.Dir = c.root
 	g := c.git(nil)
 	g.MergeBases = nil // a shallow clone has no common ancestor
+	g.RemoteNames = []string{"origin"}
 	env.Git = g
 	code := Run([]string{"ci", "--base", "origin/main"}, env)
 	if code != ExitUsage {
@@ -470,6 +471,35 @@ func TestCIShallowCloneExitsWithTheFetchHint(t *testing.T) {
 	want := "cairn ci: base ref origin/main is not available; fetch it first: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main\n"
 	if errOut.String() != want {
 		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	}
+}
+
+// The first path segment is a remote only when git lists one by that name:
+// release/1.0 is a branch of origin, not a remote called release.
+func TestCIFetchHintNamesOnlyARealRemote(t *testing.T) {
+	c := newCIRepo(t)
+	c.commit()
+	for _, tc := range []struct {
+		name, base, golden string
+		remotes            []string
+	}{
+		{"branch with a slash", "release/1.0", "ci/fetch-hint-slash-branch.txt", []string{"origin"}},
+		{"bare branch", "main", "ci/fetch-hint-bare-branch.txt", []string{"origin"}},
+		{"no remotes", "origin/main", "ci/fetch-hint-no-remotes.txt", nil},
+		{"second remote", "upstream/main", "ci/fetch-hint-second-remote.txt", []string{"origin", "upstream"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, out, errOut := testEnv()
+			env.Dir = c.root
+			g := c.git(nil)
+			g.MergeBases = nil
+			g.RemoteNames = tc.remotes
+			env.Git = g
+			if code := Run([]string{"ci", "--base", tc.base}, env); code != ExitUsage {
+				t.Fatalf("exit %d, want %d\n%s%s", code, ExitUsage, out, errOut)
+			}
+			golden(t, tc.golden, errOut.Bytes())
+		})
 	}
 }
 

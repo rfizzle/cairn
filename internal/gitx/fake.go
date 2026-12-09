@@ -39,6 +39,8 @@ type Fake struct {
 	Trees map[string]map[string]string
 	// Commits maps a path to its last commit.
 	Commits map[string]string
+	// RemoteNames are the configured remotes, as Remotes returns them.
+	RemoteNames []string
 }
 
 var _ Git = Fake{}
@@ -143,6 +145,15 @@ func (f Fake) ListTree(ctx context.Context, root, ref, dir string) ([]string, er
 			out = append(out, p)
 		}
 	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func (f Fake) Remotes(ctx context.Context, root string) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	out := append([]string(nil), f.RemoteNames...)
 	sort.Strings(out)
 	return out, nil
 }

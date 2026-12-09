@@ -1,0 +1,1 @@
+cairn ci: base ref release/1.0 is not available; fetch it first: git fetch --no-tags origin release/1.0

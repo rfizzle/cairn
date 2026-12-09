@@ -266,6 +266,23 @@ func (e Exec) ListTree(ctx context.Context, root, ref, dir string) ([]string, er
 	return splitNUL(out), nil
 }
 
+// Remotes runs "git remote", which lists names from the local configuration
+// and uses no network.
+func (e Exec) Remotes(ctx context.Context, root string) ([]string, error) {
+	out, err := e.output(ctx, root, nil, "remote")
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if name := strings.TrimSpace(line); name != "" {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
 func (e Exec) LastCommit(ctx context.Context, root, path string) (string, error) {
 	out, errText, code, err := e.run(ctx, root, nil, "log", "-1", "--format=%H", "--", path)
 	if err != nil {

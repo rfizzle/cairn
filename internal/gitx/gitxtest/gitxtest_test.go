@@ -26,6 +26,7 @@ func fixture() (gitx.Fake, Fixture) {
 		Changes:      map[string][]gitx.Change{"m": {{Kind: 'M', Path: "a.md"}}},
 		Trees:        map[string]map[string]string{"m": {"d/f": "body"}},
 		Commits:      map[string]string{"a.md": "h"},
+		RemoteNames:  []string{"origin"},
 	}
 	return g, Fixture{
 		Root: "/repo", Inside: "/repo/d", Outside: "/other",
@@ -35,6 +36,7 @@ func fixture() (gitx.Fake, Fixture) {
 		Base: "m", WantChanged: []gitx.Change{{Kind: 'M', Path: "a.md"}},
 		Files: map[string]string{"d/f": "body"}, Dir: "d", WantDir: []string{"d/f"}, Missing: "d/none",
 		CommitPath: "a.md", WantCommit: "h",
+		WantRemotes: []string{"origin"},
 	}
 }
 

@@ -1,0 +1,1 @@
+cairn ci: base ref main is not available; fetch it first: git fetch --no-tags origin main

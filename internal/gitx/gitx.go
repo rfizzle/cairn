@@ -68,4 +68,7 @@ type Git interface {
 	// LastCommit returns the hash of the last commit that touched path, or ""
 	// when there is none.
 	LastCommit(ctx context.Context, root, path string) (string, error)
+	// Remotes lists the names of the configured remotes, sorted. It reads the
+	// local configuration only and never contacts a remote.
+	Remotes(ctx context.Context, root string) ([]string, error)
 }
