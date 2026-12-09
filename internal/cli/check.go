@@ -83,7 +83,7 @@ func runCheck(args []string, env Env) int {
 	}
 
 	code := ExitOK
-	var reports []report
+	var reports []checkResult
 	seen := map[string]bool{}
 	for _, p := range named {
 		d := ws.corpus.Index.Doc(p)
@@ -123,8 +123,8 @@ func configError(env Env, name string, err error) int {
 	return ExitUsage
 }
 
-// report is the check of one document.
-type report struct {
+// checkResult is the check of one document.
+type checkResult struct {
 	findings []finding.Finding
 	summary  finding.Summary
 	failed   bool // the bar asked for failed
@@ -133,7 +133,7 @@ type report struct {
 
 // render writes the reports. Text gives each document its own report; JSON
 // and SARIF are one document of all findings, so a tool reads one value.
-func render(env Env, format string, reports []report, bars []string) error {
+func render(env Env, format string, reports []checkResult, bars []string) error {
 	if format == finding.FormatText {
 		for i, r := range reports {
 			if i > 0 {
@@ -181,52 +181,30 @@ func barsUpTo(m model.Model, name string) ([]string, error) {
 }
 
 // check runs one document at the last of bars.
-func (w *workspace) check(ctx context.Context, d *corpus.Document, bars []string, explain bool) (report, error) {
+func (w *workspace) check(ctx context.Context, d *corpus.Document, bars []string, explain bool) (checkResult, error) {
+	a, err := w.assess(ctx, d)
+	if err != nil {
+		return checkResult{}, err
+	}
 	if d.Retired {
 		return retiredReport(d), nil
 	}
-	rank := map[string]int{}
-	for i, b := range w.barNames() {
-		rank[b] = i
-	}
+	st := a.state
 	limit := len(bars) - 1
 	byLayer := map[string][]finding.Finding{}
-	passed := map[string][]contract.Item{}
-	var ruleFindings []finding.Finding
-	// The rules run one at a time, with the bar filter rule.Set.Check
-	// applies, so each finding is known to come from its item and a rule
-	// with none passed.
-	for _, p := range w.rules.Rules(d.Type) {
-		if p.Item.Bar != "none" && rank[p.Item.Bar] > limit {
-			continue
-		}
-		got := p.Rule.Check(ctx, d, w.corpus.Index)
-		if len(got) == 0 {
-			passed[p.Item.Layer] = append(passed[p.Item.Layer], p.Item)
-		}
-		for _, f := range got {
-			byLayer[f.Layer] = append(byLayer[f.Layer], f)
-		}
-		ruleFindings = append(ruleFindings, got...)
+	for _, f := range a.findings(limit) {
+		byLayer[f.Layer] = append(byLayer[f.Layer], f)
 	}
+	passed := a.passed(limit)
 
-	st, err := loadState(w.root, d.Path)
-	if err != nil {
-		return report{}, err
-	}
 	// The verdict of each bar comes from bar.Verdict, so check and attest
-	// cannot disagree. No grade is read yet: every criterion at the bar is
-	// "not graded" and fails it. See docs/architecture.md#bar-verdict.
+	// cannot disagree. See docs/architecture.md#bar-verdict.
 	parts := make([]verdictPart, len(bars))
 	var failed bool
 	for i, b := range bars {
-		in := bar.Input{Doc: d.Path, Bars: w.barNames(), Bar: b, Findings: ruleFindings, Items: w.items(d)}
-		if st != nil {
-			in.Tolerated = st.Bars.Level[b].Tolerated
-		}
-		res, err := bar.Verdict(in)
+		res, err := a.verdict(b, limit)
 		if err != nil {
-			return report{}, err
+			return checkResult{}, err
 		}
 		parts[i] = partOf(res)
 		failed = !res.Pass
@@ -272,7 +250,7 @@ func (w *workspace) check(ctx context.Context, d *corpus.Document, bars []string
 	if explain {
 		s.Explain = w.provenance(d)
 	}
-	return report{findings: fs, summary: s, failed: failed, verdicts: parts}, nil
+	return checkResult{findings: fs, summary: s, failed: failed, verdicts: parts}, nil
 }
 
 // retiredVerdict is what check and attest say of a retired document: it is
@@ -282,8 +260,8 @@ const retiredVerdict = "retired, skipped"
 // retiredReport is the check of a retired document.
 //
 // See docs/architecture.md#6-one-lifecycle-fact-retired.
-func retiredReport(d *corpus.Document) report {
-	return report{summary: finding.Summary{
+func retiredReport(d *corpus.Document) checkResult {
+	return checkResult{summary: finding.Summary{
 		Document: d.Path,
 		Type:     d.Type,
 		Matched:  d.Match.String(),
