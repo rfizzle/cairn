@@ -375,3 +375,14 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 - Touches: `internal/drift`, `internal/cli/confirm.go`, `deviate.go`, `sweep.go`, `internal/cli/impact.go` (planned)
 - Acceptance: As increment 2 of the build-order note. `impact` gains the state column. `report` fills the suspect slot.
 - Gate: `make check`
+
+## Later
+
+Follow-ups reported by implementers during increment 2. Parked: none changes a result today. Do not start one without asking.
+
+- The fetch hint for a base such as `release/1.0` fetches the branch but creates no ref of that name, so the same `--base` still fails afterwards. Hint `--base origin/release/1.0`, or fetch into a ref.
+- `attest --lower-to` does not follow a moved state file; `ci` and `attest` each hold their own copy of the follow wiring.
+- `validate` warnings carry no line number; `tomlpos` could expose the line of a `bars` or `types` entry.
+- `tomlpos.At` joins quoted table-name parts without their quotes, so `["a.b"]` and `[a.b]` collide.
+- `brief` treats a directory named like a type as a path and refuses the name as ambiguous.
+- The "cannot be tolerated" note of `attest --tolerate` has no test, because no fixture rule reaches it.
