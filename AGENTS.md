@@ -83,7 +83,7 @@ cmd/cairn/        assembly: flags, clock, streams, exit code
 internal/
   hash/           sha256 helpers, canonical JSON, HashVersion, every domain prefix
   markdown/       line scanner: headers, H1, sections, links, tables
-  gitx/           (planned) the Git interface, exec implementation, fake, gitfs
+  gitx/           the Git interface, exec implementation, fake, gitfs
   model/          cairn.toml to Model: bars, tiers, types, lifecycle
   pack/           (planned) pack.toml: resolvers, metadata sources, headers, rules
   contract/       (planned) contract files merged by layer, item hashes

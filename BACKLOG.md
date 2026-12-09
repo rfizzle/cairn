@@ -48,7 +48,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 3: `gitx` interface, exec, fake, suite, `gitfs`
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 0
 - Parallel with: 1, 2, 4
 - Touches: `internal/gitx`, `internal/gitx/gitxtest` (planned)
