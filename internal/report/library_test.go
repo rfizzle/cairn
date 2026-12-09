@@ -34,6 +34,9 @@ func TestNewLibrarySumsDocumentsAndRanksTheDirection(t *testing.T) {
 	if s.WithTarget != 3 || s.AtTarget != 1 || s.MetWeight != 24 || s.Weight != 30 || s.BlockingMet != 1 {
 		t.Errorf("score %+v", s)
 	}
+	if lib.Retired != 1 {
+		t.Errorf("retired count %d, want 1: the count is the length of the list", lib.Retired)
+	}
 	if lib.Documents != 4 || len(lib.RetiredDocs) != 1 || lib.Suspect == nil || len(lib.Suspect) != 0 {
 		t.Errorf("documents %d, retired %v, suspect %v", lib.Documents, lib.RetiredDocs, lib.Suspect)
 	}

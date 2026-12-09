@@ -57,3 +57,7 @@ Examples:
 
 - Two complete handbooks to copy: an engineering handbook and a security architecture handbook.
 - A judge wrapper that shows the exec protocol, with a placeholder for the model call.
+
+### Fixed
+
+- `cairn report` (library): the retired count was always 0; it now counts the retired documents, as `cairn check --library` does.

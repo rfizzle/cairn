@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -85,6 +86,27 @@ func TestLibraryWeightIsTheSumOfTheDocumentReports(t *testing.T) {
 				t.Errorf("weight %d, suspect %v", total, lib.Suspect)
 			}
 		})
+	}
+}
+
+// `report` and `check --library` count the same documents, types and retired
+// documents for one tree.
+func TestLibraryReportCountsAsCheckLibraryDoes(t *testing.T) {
+	c := newCIRepo(t)
+	c.retire(testing_)
+	root := c.root
+	_, out, _ := run(t, root, "report", "--format", "json")
+	var lib report.Library
+	if err := json.Unmarshal([]byte(out), &lib); err != nil {
+		t.Fatal(err)
+	}
+	if lib.Retired != 1 {
+		t.Fatalf("retired = %d, want 1", lib.Retired)
+	}
+	_, text, _ := run(t, root, "check", "--library")
+	want := fmt.Sprintf("%d documents, %d types (%d retired, not counted)", lib.Documents, lib.Types, lib.Retired)
+	if !strings.Contains(text, want) {
+		t.Errorf("check --library does not say %q:\n%s", want, text)
 	}
 }
 

@@ -260,6 +260,7 @@ func NewLibrary(in LibraryInput) Library {
 	}
 	sort.Slice(lib.ByType, func(i, j int) bool { return lib.ByType[i].Type < lib.ByType[j].Type })
 	sort.Strings(lib.RetiredDocs)
+	lib.Retired = len(lib.RetiredDocs)
 
 	for _, x := range dirs {
 		lib.Direction = append(lib.Direction, *x)
