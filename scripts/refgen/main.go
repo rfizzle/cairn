@@ -16,6 +16,7 @@ import (
 	"github.com/rfizzle/cairn/internal/model"
 	"github.com/rfizzle/cairn/internal/pack"
 	"github.com/rfizzle/cairn/internal/rule"
+	"github.com/rfizzle/cairn/internal/state"
 )
 
 // pages is every generated page.
@@ -24,6 +25,7 @@ func pages() []keys.Page {
 		model.Reference,
 		rule.ContractReference,
 		pack.Reference,
+		state.Reference,
 	}
 }
 

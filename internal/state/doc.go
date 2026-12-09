@@ -9,8 +9,8 @@
 // touch different records change different lines and a crash leaves the old
 // file whole. Parse refuses an unknown key, naming its line.
 //
-// The package takes bytes and a root directory and imports only hash from this
-// module. Follow works on plain data (the renames git reported and the content
+// The package takes bytes and a root directory and imports only hash and keys
+// from this module. Follow works on plain data (the renames git reported and the content
 // hashes of the documents that have no state), so the caller asks git and
 // reads the documents.
 //
