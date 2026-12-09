@@ -56,16 +56,16 @@ Criterion: {{.C.ID}}
 Question: {{.C.Question}}
 Evidence: {{.C.Evidence}}
 
-An example of a passage that FAILS:
+A document FAILS when:
 {{.C.FailAnchor}}
 
-An example of a passage that PASSES:
+A document PASSES when:
 {{.C.PassAnchor}}
 
-The examples show the property, not the wording. A document that copies an example's words without the property does not pass.
+These two show the property, not the wording. A document that copies their words without the property does not pass.
 
 Rules:
-- Quote one passage word for word from the document, not from the examples.
+- Quote one passage word for word from the document, not from the criterion.
 - Quote one unbroken passage, written exactly as it stands. Do not join two passages with "..." or an ellipsis; when the evidence is in two places, quote the stronger one.
 - Keep the quote under 500 characters: one or two sentences is enough.
 - From a table, quote one cell, or one row as it is written with its "|" separators.

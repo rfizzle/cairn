@@ -4,7 +4,7 @@
 # --uncalibrated.
 [calibration]
 type            = "standard"
-calibrated_with = "fake-judge@1 sha256:e710b473b0667d6b379fa8195ca8f49f469c74f370abfa1ca1e2b51d1dc1dc94"
+calibrated_with = "fake-judge@1 sha256:bc2db2c358297e6531990cfcd8415946a1604a271f40bffadbef3f4a2639fd4b"
 
 [[example]]
 criterion    = "single-purpose"

@@ -63,6 +63,7 @@ How layers combine:
 
 Rules for the anchors:
 
+- An anchor is a condition, not a document. The grader reads the fail anchor after ` + "`A document FAILS when:`" + ` and the pass anchor after ` + "`A document PASSES when:`" + `. Write each as a description of what the document has, or as a short passage a document could hold; both read as the condition. An anchor is never graded on its own: to measure the judge, label documents and passages in the calibration file.
 - The two anchors are the two ends of one scale for the same property as the question. A document that fits neither is graded ` + "`unknown`" + `, so the gap between them is where judgment is needed. Keep it small.
 - Each anchor says something a reader can check in the text. Avoid "clear", "appropriate" and "adequate" unless a measure follows them.
 - One property for each criterion. When the question needs "and", write two criteria.
@@ -117,10 +118,10 @@ var CriterionKeys = []keys.Key{
 		Description: "Tells the grader which passage to quote as evidence.", Example: "\"Quote one requirement and the value it names.\""},
 	{Path: "criterion.pass_anchor", Type: "string", Default: "none", Required: "yes", Allowed: "non-empty text",
 		Error:       "is required and may not be empty",
-		Description: "What a document that passes visibly has.", Example: "\"Each requirement links the value it follows.\""},
+		Description: "The condition under which a document passes: what a document that passes visibly has. The grader reads it after `A document PASSES when:`. A description or a short passage a passing document could hold.", Example: "\"Each requirement links the value it follows.\""},
 	{Path: "criterion.fail_anchor", Type: "string", Default: "none", Required: "yes", Allowed: "non-empty text",
 		Error:       "is required and may not be empty",
-		Description: "The typical failure, in the same terms as the pass anchor.", Example: "\"Requirements are listed with no value named.\""},
+		Description: "The condition under which a document fails: the typical failure, in the same terms as the pass anchor. The grader reads it after `A document FAILS when:`.", Example: "\"Requirements are listed with no value named.\""},
 	{Path: "criterion.section", Type: "string", Default: "none", Required: "no", Allowed: "the id of a `[[section]]` item of any contract",
 		Error:       "\"x\" is not a section id (lower case letters, digits, hyphens and underscores): name a [[section]] item\n\"x\" names no [[section]] id of any contract",
 		Description: "Grade this criterion against one section, not the whole document. The grader is shown that section's heading and body only, and the quote must come from them. A document without the section is not graded for this criterion, which fails its bar; add `applies_when = { section = \"<id>\" }` when the section is optional. Changing it changes the item hash.", Example: "\"requirements\""},

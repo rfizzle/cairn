@@ -2,10 +2,10 @@ Document   Standards/Code Review.md
 Type       standard   (matched: directory "Standards")
 Tier       canonical
 Bar        substance   (includes structure)
-Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
+Judge      fake-judge@1 (exec), prompt sha256:bc2db2c35829…
 
 universal
-  redo     single-purpose   replaces 2 runs (fail, unknown); whole document, a prompt of 8561 characters, run 3
+  redo     single-purpose   replaces 2 runs (fail, unknown); whole document, a prompt of 8526 characters, run 3
 
 would make 1 call, 0 reused; a dry run runs nothing and writes nothing
-would send 8561 characters in 1 call; 0 of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call
+would send 8526 characters in 1 call; 0 of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call

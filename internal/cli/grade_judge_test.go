@@ -585,7 +585,7 @@ func TestGradeDryRunTotals(t *testing.T) {
 	if code != ExitOK || errOut != "" {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
-	if !strings.Contains(out, "would send 34320 characters in 4 calls; 21087 of them are the shared prefix") || strings.Contains(out, "hint:") {
+	if !strings.Contains(out, "would send 34180 characters in 4 calls; 21087 of them are the shared prefix") || strings.Contains(out, "hint:") {
 		t.Errorf("short document:\n%s", out)
 	}
 

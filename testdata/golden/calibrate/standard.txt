@@ -1,5 +1,5 @@
 Type       standard   (labelled set .cairn/calibration/standard.toml)
-Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
+Judge      fake-judge@1 (exec), prompt sha256:bc2db2c35829…
 Runs       1 for each example
 
 labelled set: how often the judge agreed with the labels
@@ -20,4 +20,4 @@ overrides with no example: paste the block cairn grade --override printed into t
 
 calibrated 4 criteria: 4 examples on 2, 2 with none, 1 stale; 4 calls, 0 rejected
 2 of 4 criteria have no example; the value says nothing about them
-calibrated_with = "fake-judge@1 sha256:e710b473b0667d6b379fa8195ca8f49f469c74f370abfa1ca1e2b51d1dc1dc94"
+calibrated_with = "fake-judge@1 sha256:bc2db2c358297e6531990cfcd8415946a1604a271f40bffadbef3f4a2639fd4b"

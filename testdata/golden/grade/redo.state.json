@@ -5,7 +5,7 @@
   "content_hash": "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790",
   "grades": {
     "single-purpose": {
-      "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790/sha256:96e58b4d21d3e455690eefc105ed8f74804e0576749a65399ae1f9601356b060/sha256:e710b473b0667d6b379fa8195ca8f49f469c74f370abfa1ca1e2b51d1dc1dc94/fake-judge@1/2": {"date":"2026-12-09","evidence":"Review exists to keep changes small and reversible.","note":"The passage settles it.","transport":"exec","verdict":"pass"}
+      "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790/sha256:96e58b4d21d3e455690eefc105ed8f74804e0576749a65399ae1f9601356b060/sha256:bc2db2c358297e6531990cfcd8415946a1604a271f40bffadbef3f4a2639fd4b/fake-judge@1/2": {"date":"2026-12-09","evidence":"Review exists to keep changes small and reversible.","note":"The passage settles it.","transport":"exec","verdict":"pass"}
     }
   },
   "hash_version": 1,

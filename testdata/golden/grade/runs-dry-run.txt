@@ -2,17 +2,17 @@ Document   Standards/Code Review.md
 Type       standard   (matched: directory "Standards")
 Tier       canonical
 Bar        substance   (includes structure)
-Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
+Judge      fake-judge@1 (exec), prompt sha256:bc2db2c35829…
 
 universal
-  ask      single-purpose   whole document, a prompt of 8561 characters, run 3
+  ask      single-purpose   whole document, a prompt of 8526 characters, run 3
 
 tier: canonical
-  ask      reusable   whole document, a prompt of 8532 characters, runs 1, 2, 3
+  ask      reusable   whole document, a prompt of 8497 characters, runs 1, 2, 3
 
 type: standard
-  ask      value-derivation   whole document, a prompt of 8582 characters, runs 1, 2, 3
-  ask      prescriptive-precision   whole document, a prompt of 8645 characters, runs 1, 2, 3
+  ask      value-derivation   whole document, a prompt of 8547 characters, runs 1, 2, 3
+  ask      prescriptive-precision   whole document, a prompt of 8610 characters, runs 1, 2, 3
 
 would make 10 calls, 0 reused; a dry run runs nothing and writes nothing
-would send 85838 characters in 10 calls; 63261 of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call
+would send 85488 characters in 10 calls; 63261 of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call
