@@ -97,6 +97,36 @@ func TestLibraryCountsCriteriaThatDoNotApplyApartFromThoseNotGraded(t *testing.T
 	}
 }
 
+// What is not known leads the headline, in text, Markdown and JSON alike.
+func TestLibraryHeadlineLeadsWithWhatIsNotGraded(t *testing.T) {
+	a := scored("A.md", "standard", "met", 10, 10)
+	b := scored("B.md", "standard", "below", 6, 10)
+	b.Score.NotGraded = 3
+	c := scored("C.md", "standard", "below", 6, 10)
+	c.Score.NotGraded = 2
+	lib := NewLibrary(LibraryInput{Types: []TypeInfo{{"standard", "canonical", "structure"}}, Docs: []Document{a, b, c}})
+	if lib.Score.NotGraded != 5 || lib.Score.DocumentsNotGraded != 2 {
+		t.Fatalf("score %+v", lib.Score)
+	}
+	want := "5 criteria not graded in 2 documents; 73% of the graded weight met (22 of 30)"
+	for _, f := range []string{FormatText, FormatMarkdown} {
+		var out bytes.Buffer
+		if err := RenderLibrary(&out, f, lib); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%s lacks %q:\n%s", f, want, out.String())
+		}
+	}
+	var js bytes.Buffer
+	if err := RenderLibrary(&js, FormatJSON, lib); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(js.String(), `"documents_not_graded": 2`) || !strings.Contains(js.String(), `"criteria_not_graded": 5`) {
+		t.Errorf("json:\n%s", js.String())
+	}
+}
+
 func TestWeightWordSaysGradedWhileCriteriaAreNotGraded(t *testing.T) {
 	if weightWord(0) != "weight" || weightWord(2) != "graded weight" {
 		t.Errorf("weightWord: %q, %q", weightWord(0), weightWord(2))

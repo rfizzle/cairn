@@ -172,8 +172,13 @@ func (d Document) scoreHead() string {
 	if s.TotalWeight == 0 {
 		return fmt.Sprintf("none: no item of the contract is at or below %s", target)
 	}
-	return fmt.Sprintf("%d%% of the %s met (%d of %d); %d of %d items met, up to %s",
-		s.Percent(), weightWord(s.NotGraded), s.MetWeight, s.TotalWeight, s.Met, s.Total, s.Target)
+	// What is not known comes first, so the share is never read alone.
+	lead := ""
+	if s.NotGraded > 0 {
+		lead = plural(s.NotGraded, "criterion", "criteria") + " not graded; "
+	}
+	return fmt.Sprintf("%s%d%% of the %s met (%d of %d); %d of %d items met, up to %s",
+		lead, s.Percent(), weightWord(s.NotGraded), s.MetWeight, s.TotalWeight, s.Met, s.Total, s.Target)
 }
 
 // weightWord is what a percentage is a share of. While any criterion is not

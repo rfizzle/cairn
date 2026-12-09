@@ -4,7 +4,7 @@ Tier       canonical
 Tracked    yes
 Bar met    structure   (target substance, standing below)
            structure on 2026-12-09 by Platform Team (current content)
-Score      93% of the graded weight met (44 of 47); 16 of 17 items met, up to substance
+Score      4 criteria not graded; 93% of the graded weight met (44 of 47); 16 of 17 items met, up to substance
            every blocking item met: no (1 failing, 4 not graded)
            4 criteria not graded, left out of the share
            weights: blocking item 3, advisory item 1

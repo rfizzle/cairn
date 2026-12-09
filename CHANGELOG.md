@@ -60,6 +60,8 @@ Examples:
 
 ### Fixed
 
+- `cairn report`: while a criterion up to the target is not graded, the headline leads with the count of criteria not graded (and, for the library, of documents), then the share of the graded weight. The library JSON score gains `documents_not_graded`; no field is renamed or removed and `report_version` stays 1.
+
 - `cairn check <directory>` checks every document under the directory, with the usual report for each and a summary line, instead of failing with "not a document"; a directory with no document is an error. `cairn report <directory>` says it is a directory and points at `cairn check`.
 
 - `cairn report` (library): the retired count was always 0; it now counts the retired documents, as `cairn check --library` does.

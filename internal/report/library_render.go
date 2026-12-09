@@ -48,10 +48,12 @@ func (l Library) scoreHead() string {
 	case s.Weight == 0:
 		return "none: no item of any contract is at or below its target"
 	}
-	head := fmt.Sprintf("%d%% of the %s met (%d of %d)", s.Percent(), weightWord(s.NotGraded), s.MetWeight, s.Weight)
+	// What is not known comes first, so the share is never read alone.
+	head := ""
 	if s.NotGraded > 0 {
-		head += "; " + plural(s.NotGraded, "criterion", "criteria") + " not graded"
+		head = fmt.Sprintf("%s not graded in %s; ", plural(s.NotGraded, "criterion", "criteria"), plural(s.DocumentsNotGraded, "document", "documents"))
 	}
+	head += fmt.Sprintf("%d%% of the %s met (%d of %d)", s.Percent(), weightWord(s.NotGraded), s.MetWeight, s.Weight)
 	if s.NotApplicable > 0 {
 		head += "; " + plural(s.NotApplicable, "criterion", "criteria") + " not applicable"
 	}

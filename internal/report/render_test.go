@@ -44,6 +44,21 @@ func TestRenderTextNamesTheScoreAndItsDirection(t *testing.T) {
 	}
 }
 
+// A document with criteria not graded leads with their count, then the share.
+func TestRenderHeadlineLeadsWithWhatIsNotGraded(t *testing.T) {
+	d := sample()
+	d.Score.NotGraded = 2
+	for _, format := range []string{FormatText, FormatMarkdown} {
+		var b bytes.Buffer
+		if err := Render(&b, format, d); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), "2 criteria not graded; 50% of the graded weight met") {
+			t.Errorf("%s:\n%s", format, b.String())
+		}
+	}
+}
+
 func TestRenderSaysATypeWithNoTargetHasNoScore(t *testing.T) {
 	d := sample()
 	d.Score = nil

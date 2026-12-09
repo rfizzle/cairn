@@ -4,7 +4,7 @@ engineering-handbook   2026-12-09   11 documents, 6 types, 0 retired
 
 ## Score
 
-99% of the graded weight met (209 of 211); 12 criteria not graded
+12 criteria not graded in 3 documents; 99% of the graded weight met (209 of 211)
 
 - every blocking item met: yes for 2 of 5 documents
 - documents at target: 0 of 5

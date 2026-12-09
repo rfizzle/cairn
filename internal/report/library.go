@@ -48,6 +48,8 @@ type LibraryScore struct {
 	BlockingMet int `json:"documents_blocking_met"`
 	// NotGraded counts the criteria left out of the share.
 	NotGraded int `json:"criteria_not_graded"`
+	// DocumentsNotGraded counts the documents holding at least one of them.
+	DocumentsNotGraded int `json:"documents_not_graded"`
 	// NotApplicable counts the criteria that do not apply to their document.
 	// They are left out of the share and are not counted as not graded. The
 	// field is left out of the JSON while it is 0.
@@ -224,6 +226,9 @@ func NewLibrary(in LibraryInput) Library {
 		lib.Score.MetWeight += s.MetWeight
 		lib.Score.Weight += s.TotalWeight
 		lib.Score.NotGraded += s.NotGraded
+		if s.NotGraded > 0 {
+			lib.Score.DocumentsNotGraded++
+		}
 		lib.Score.NotApplicable += s.NotApplicable
 		row.MetWeight += s.MetWeight
 		row.Weight += s.TotalWeight

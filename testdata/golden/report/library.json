@@ -11,7 +11,8 @@
     "weight_met": 209,
     "weight": 211,
     "documents_blocking_met": 2,
-    "criteria_not_graded": 12
+    "criteria_not_graded": 12,
+    "documents_not_graded": 3
   },
   "by_type": [
     {
