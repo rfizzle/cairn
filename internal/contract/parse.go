@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/rfizzle/cairn/internal/tomlpos"
 )
 
 type rawFile struct {
@@ -82,7 +84,7 @@ func parseFile(file, layerName string, src []byte, wantType string, bars map[str
 		}
 		return nil, rep.errs
 	}
-	loc := newLocator(src)
+	loc := tomlpos.New(src)
 	for _, k := range md.Undecoded() {
 		switch k[0] {
 		case "metadata", "section", "rule", "criterion":
@@ -92,15 +94,15 @@ func parseFile(file, layerName string, src []byte, wantType string, bars map[str
 		switch len(k) {
 		case 0:
 		case 1:
-			line = loc.at(k[0], -1, "")
+			line = loc.At(k[0], -1, "")
 		default:
-			line = loc.at(k[0], -1, k[1])
+			line = loc.At(k[0], -1, k[1])
 		}
 		rep.add(line, toml.Key(k).String(), "unknown key")
 	}
 
 	l := &layer{origin: Origin{Layer: layerName, File: file}}
-	typeLine := loc.at("contract", -1, "type")
+	typeLine := loc.At("contract", -1, "type")
 	switch {
 	case wantType == "" && raw.Contract.Type != "":
 		rep.add(typeLine, "contract.type", "only a type's own file names a type")
@@ -112,7 +114,7 @@ func parseFile(file, layerName string, src []byte, wantType string, bars map[str
 
 	seenDisable := map[string]bool{}
 	for _, id := range raw.Contract.Disable {
-		line := loc.at("contract", -1, "disable")
+		line := loc.At("contract", -1, "disable")
 		if !idRE.MatchString(id) {
 			rep.add(line, "contract.disable", "%q is not an item id", id)
 			continue
@@ -127,7 +129,7 @@ func parseFile(file, layerName string, src []byte, wantType string, bars map[str
 
 	seen := map[string]bool{}
 	add := func(kind string, fields map[string]any, line int, table string, idx int) {
-		it, ok := buildItem(rep, kind, fields, line, func(key string) int { return loc.at(table, idx, key) }, bars)
+		it, ok := buildItem(rep, kind, fields, line, func(key string) int { return loc.At(table, idx, key) }, bars)
 		if !ok {
 			return
 		}
@@ -152,7 +154,7 @@ func parseFile(file, layerName string, src []byte, wantType string, bars map[str
 	sort.Strings(names)
 	// The decoder gives a map, so the field order is the file's own.
 	sort.SliceStable(names, func(i, j int) bool {
-		return loc.at("metadata", -1, names[i]) < loc.at("metadata", -1, names[j])
+		return loc.At("metadata", -1, names[i]) < loc.At("metadata", -1, names[j])
 	})
 	for _, name := range names {
 		fields := map[string]any{"id": name}
@@ -160,19 +162,19 @@ func parseFile(file, layerName string, src []byte, wantType string, bars map[str
 			fields[k] = v
 		}
 		if _, dup := raw.Metadata[name]["id"]; dup {
-			rep.add(loc.at("metadata", -1, name), "metadata."+name, "a metadata field has no id key; the field name is the id")
+			rep.add(loc.At("metadata", -1, name), "metadata."+name, "a metadata field has no id key; the field name is the id")
 			continue
 		}
-		add(KindMetadata, fields, loc.at("metadata", -1, name), "metadata", -1)
+		add(KindMetadata, fields, loc.At("metadata", -1, name), "metadata", -1)
 	}
 	for i, f := range raw.Section {
-		add(KindSection, f, loc.at("section", i, ""), "section", i)
+		add(KindSection, f, loc.At("section", i, ""), "section", i)
 	}
 	for i, f := range raw.Rule {
-		add(KindRule, f, loc.at("rule", i, ""), "rule", i)
+		add(KindRule, f, loc.At("rule", i, ""), "rule", i)
 	}
 	for i, f := range raw.Criterion {
-		add(KindCriterion, f, loc.at("criterion", i, ""), "criterion", i)
+		add(KindCriterion, f, loc.At("criterion", i, ""), "criterion", i)
 	}
 	if len(rep.errs) > 0 {
 		return nil, rep.errs

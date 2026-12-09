@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/rfizzle/cairn/internal/tomlpos"
 )
 
 // The raw shapes mirror the file; the validator turns them into a Model.
@@ -93,16 +95,16 @@ const fallbackType = "document"
 
 type validator struct {
 	md   *toml.MetaData
-	loc  *locator
+	loc  *tomlpos.Locator
 	errs []error
 }
 
 func newValidator(src []byte, md *toml.MetaData) *validator {
-	return &validator{md: md, loc: newLocator(src)}
+	return &validator{md: md, loc: tomlpos.New(src)}
 }
 
 func (v *validator) errf(key []string, format string, args ...any) {
-	line, _ := v.loc.find(key)
+	line, _ := v.loc.Find(key)
 	v.errs = append(v.errs, &Error{
 		File: File,
 		Line: line,

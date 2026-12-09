@@ -183,13 +183,13 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 16: share the TOML line locator
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 17, 18, 19, 20, 21
 - Touches: `internal/tomlpos` (new leaf package, imports nothing), `internal/model/locate.go`, `internal/contract/locate.go`, `internal/pack/locate.go` and their callers (planned)
 - Acceptance: One locator that handles the three needs: dotted keys, `[table]` and `[[table]]` with index, and the line of the enclosing key for an inline table. The three copies are deleted. Every existing error-line test in `model`, `contract` and `pack` passes unchanged. The `model`, `contract` and `pack` packages still import nothing else from the module except `tomlpos`.
 - Gate: `make check`
-- Note: the three differ today (`internal/model/locate.go` keys by dotted path; `internal/contract/locate.go` keys by table and index; `internal/pack/locate.go` accepts dotted table names). Take the union; keep every existing test as the proof.
+- Note: the three copies differed (the model one keyed by dotted path, the contract one by table and index, the pack one accepted dotted table names). `internal/tomlpos` takes the union: `Find` for a path, `At` for table, index and key. Every existing test is the proof.
 
 ## Item 17: `cairn validate`
 

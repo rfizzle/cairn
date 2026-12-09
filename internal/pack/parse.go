@@ -12,6 +12,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/rfizzle/cairn/internal/contract"
+	"github.com/rfizzle/cairn/internal/tomlpos"
 )
 
 type rawFile struct {
@@ -62,7 +63,7 @@ func parse(file, name string, src []byte) (Pack, []error) {
 		}
 		return Pack{}, rep.errs
 	}
-	loc := newLocator(src)
+	loc := tomlpos.New(src)
 	for _, k := range md.Undecoded() {
 		switch {
 		case k[0] == "resolver" || k[0] == "header" || k[0] == "rule":
@@ -74,9 +75,9 @@ func parse(file, name string, src []byte) (Pack, []error) {
 		switch len(k) {
 		case 0:
 		case 1:
-			line = loc.at(k[0], -1, "")
+			line = loc.At(k[0], -1, "")
 		default:
-			line = loc.at(k[0], -1, k[1])
+			line = loc.At(k[0], -1, k[1])
 		}
 		rep.add(line, toml.Key(k).String(), "unknown key")
 	}
@@ -85,9 +86,9 @@ func parse(file, name string, src []byte) (Pack, []error) {
 	p.Links.Wikilinks = raw.Links.Wikilinks
 	switch {
 	case p.Name == "":
-		rep.add(loc.at("pack", -1, "name"), "pack.name", "is required")
+		rep.add(loc.At("pack", -1, "name"), "pack.name", "is required")
 	case p.Name != name:
-		rep.add(loc.at("pack", -1, "name"), "pack.name", "%q does not match the pack's folder; expected %q", p.Name, name)
+		rep.add(loc.At("pack", -1, "name"), "pack.name", "%q does not match the pack's folder; expected %q", p.Name, name)
 	}
 
 	for i, r := range raw.Resolver {
@@ -101,15 +102,15 @@ func parse(file, name string, src []byte) (Pack, []error) {
 		}
 	}
 	for i, h := range raw.Header {
-		line := loc.at("header", i, "")
+		line := loc.At("header", i, "")
 		if s, _ := h["key"].(string); strings.TrimSpace(s) == "" {
-			rep.add(loc.at("header", i, "key"), "header.key", "is required: the name of the header comment")
+			rep.add(loc.At("header", i, "key"), "header.key", "is required: the name of the header comment")
 			continue
 		}
 		p.Items = append(p.Items, Item{Kind: contract.KindHeader, Fields: h, Line: line})
 	}
 	for i, r := range raw.Rule {
-		line := loc.at("rule", i, "")
+		line := loc.At("rule", i, "")
 		if t, _ := r["type"].(string); t == "exec" {
 			checkExec(rep, loc, i, r)
 		}
@@ -122,10 +123,10 @@ func parse(file, name string, src []byte) (Pack, []error) {
 	return p, nil
 }
 
-func buildResolver(rep *reporter, loc *locator, i int, r map[string]any) (Resolver, bool) {
+func buildResolver(rep *reporter, loc *tomlpos.Locator, i int, r map[string]any) (Resolver, bool) {
 	start := len(rep.errs)
 	fail := func(key, format string, args ...any) {
-		rep.add(loc.at("resolver", i, key), "resolver."+key, format, args...)
+		rep.add(loc.At("resolver", i, key), "resolver."+key, format, args...)
 	}
 	for _, k := range sortedKeys(r) {
 		switch k {
@@ -164,10 +165,10 @@ func buildResolver(rep *reporter, loc *locator, i int, r map[string]any) (Resolv
 	return res, len(rep.errs) == start
 }
 
-func buildSource(rep *reporter, loc *locator, i int, s map[string]any) (MetadataSource, bool) {
+func buildSource(rep *reporter, loc *tomlpos.Locator, i int, s map[string]any) (MetadataSource, bool) {
 	start := len(rep.errs)
 	fail := func(key, format string, args ...any) {
-		rep.add(loc.at("metadata.source", i, key), "metadata.source."+key, format, args...)
+		rep.add(loc.At("metadata.source", i, key), "metadata.source."+key, format, args...)
 	}
 	kind, _ := s["kind"].(string)
 	allowed, known := sourceKeys[kind]
@@ -297,9 +298,9 @@ func readFields(s map[string]any, fail func(key, format string, args ...any)) fi
 }
 
 // checkExec validates the shape of an exec rule. The command is not run here.
-func checkExec(rep *reporter, loc *locator, i int, r map[string]any) {
+func checkExec(rep *reporter, loc *tomlpos.Locator, i int, r map[string]any) {
 	fail := func(key, format string, args ...any) {
-		rep.add(loc.at("rule", i, key), "rule."+key, format, args...)
+		rep.add(loc.At("rule", i, key), "rule."+key, format, args...)
 	}
 	cmd, ok := r["command"].([]any)
 	if !ok || len(cmd) == 0 {

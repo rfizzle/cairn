@@ -86,6 +86,7 @@ internal/
   hash/           sha256 helpers, canonical JSON, HashVersion, every domain prefix
   markdown/       line scanner: headers, H1, sections, links, tables
   gitx/           the Git interface, exec implementation, fake, gitfs
+  tomlpos/        the TOML line locator shared by model, pack and contract
   model/          cairn.toml to Model: bars, tiers, types, lifecycle
   pack/           pack.toml: resolvers, metadata sources, headers, rules
   contract/       contract files merged by layer, item hashes
@@ -103,9 +104,9 @@ scripts/          docscheck and skillscheck (vendored)
 ```
 
 Dependencies point down: everything depends on `hash`, `markdown`, `gitx`,
-`finding` and `judge`, which import nothing else from `internal/`. `cli` is
-the only package that imports `bar`, `drift`, `rule`, `state` and `judge`
-together.
+`finding`, `tomlpos` and `judge`, which import nothing else from `internal/`.
+`cli` is the only package that imports `bar`, `drift`, `rule`, `state` and
+`judge` together.
 
 ## Invariants
 
