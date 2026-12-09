@@ -512,13 +512,13 @@ A trial graded real documents with a real model and compared the results with an
 - Acceptance: Needs a design first, with numbers: one call per criterion sent a 53 KB document 34 times. Options to weigh: put the document first and unchanged in every prompt so a provider's prompt cache applies, and say so in the wrapper guidance; a per-run option to grade the criteria of one section in one call; a warning in `--dry-run` with the total characters to be sent. The quote rule and one verdict per criterion in state stay as they are.
 - Gate: `make check`
 
-## Item 41: the quote check accepts an elided quote
+## Item 41: the quote check tolerates inline markup, then elision
 
 - Size: M
 - Status: todo
 - Depends on: none
 - Touches: `internal/judge/validate.go`, `internal/bar/ratchet.go`, the prompt (planned)
-- Acceptance: Needs a short design first. In the trial two real passes were demoted because the model joined fragments with `...` or quoted across table cells. Options: tell the model in the prompt that one unbroken passage is required and that table rows are quoted cell by cell; or accept a quote split on `...` when every fragment is found, in order, within one section, each at least the minimum length. Whatever is chosen, `bar` and `judge` apply the same rule and a test holds them together.
+- Acceptance: First and certain: a quote that differs from the source only by inline Markdown markup is found. In the trial 14 of 366 answers were real passes read as `unknown` because the source had a bold lead sentence (`**Lead.** Rest`) and the model quoted the words without the asterisks. The text the quote is searched in, in `judge` and in `bar`, drops emphasis markers, code ticks and link syntax (keeping the link text), and the stored quote is in that form; a test holds the two packages to one rule. Second, and needing a short design: in the same trial two real passes were demoted because the model joined fragments with `...` or quoted across table cells. Options: tell the model in the prompt that one unbroken passage is required and that table rows are quoted cell by cell; or accept a quote split on `...` when every fragment is found, in order, within one section, each at least the minimum length. Whatever is chosen, `bar` and `judge` apply the same rule and a test holds them together.
 - Gate: `make check`
 
 ## Later
