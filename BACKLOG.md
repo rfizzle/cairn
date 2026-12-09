@@ -174,3 +174,193 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 - Touches: `.agents/skills/release/SKILL.md`, `CHANGELOG.md`, `.github/workflows/release.yml` (planned)
 - Acceptance: Section 11; the workflow is dry-run with `act` or left untested and marked so in the commit.
 - Gate: `make check`
+
+# Increment 2
+
+The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-design.md`; read the part an item names before starting it. The rules above apply. Order: configuration validation and reference pages (16 to 19), library shape (20, 21), examples (22 to 24), `impact` and `report` (25 to 27), follow-ups (28 to 31), then grading (32) and drift (33). Items 25 and 26 may run beside 16 to 22.
+
+
+## Item 16: share the TOML line locator
+
+- Size: M
+- Status: todo
+- Depends on: none
+- Parallel with: 17, 18, 19, 20, 21
+- Touches: `internal/tomlpos` (new leaf package, imports nothing), `internal/model/locate.go`, `internal/contract/locate.go`, `internal/pack/locate.go` and their callers (planned)
+- Acceptance: One locator that handles the three needs: dotted keys, `[table]` and `[[table]]` with index, and the line of the enclosing key for an inline table. The three copies are deleted. Every existing error-line test in `model`, `contract` and `pack` passes unchanged. The `model`, `contract` and `pack` packages still import nothing else from the module except `tomlpos`.
+- Gate: `make check`
+- Note: the three differ today (`internal/model/locate.go` keys by dotted path; `internal/contract/locate.go` keys by table and index; `internal/pack/locate.go` accepts dotted table names). Take the union; keep every existing test as the proof.
+
+## Item 17: `cairn validate`
+
+- Size: M
+- Status: todo
+- Depends on: none
+- Parallel with: 16, 18, 19
+- Touches: `internal/model/model.go` (partial model on error), `internal/cli/config.go` (stages out of `loadConfig`), `internal/cli/open.go`, `internal/cli/validate.go`, `internal/cli/cli.go` (command table), `testdata/golden/validate/*`, `docs/architecture.md` (10), `docs/decisions.md` (D12), `README.md` (planned)
+- Acceptance: Stages model, packs (all of them), contracts, rules, as in the design, part D'. Text lines are `file:line: key: message`. JSON has `valid`, `problems[]`, `skipped[]`. Exit 0 valid, 2 not. The five warnings are reported and never change the exit code. `loadConfig` behaves as before (all existing goldens unchanged). The fixture validates with no problem.
+- Gate: `make check`
+
+## Item 18: key tables and `docs/reference/cairn-toml.md` (planned)
+
+- Size: M
+- Status: todo
+- Depends on: 17
+- Parallel with: 19
+- Touches: `internal/model` (exported `Keys` table), `scripts/refgen/` (new, standard library only), `Makefile` (`docs` target, wired into `make check`), `docs/reference/cairn-toml.md`, `docs/README.md` (planned)
+- Acceptance: The page lists every key with type, default, allowed values, required, error text, and meaning, plus a minimal and a larger example that `validate` accepts (tested). A reflection test fails when a decoder tag is missing from the table or the table has a key the decoder lacks. A golden test fails when the committed page differs from the generated one. A model given only this page and `docs/architecture.md` section 1 can write a model file (manual spot check recorded in the commit message).
+- Gate: `make check`
+- Note: completes half of item 14. Item 14's status line is updated to say what remains.
+
+## Item 19: contract, pack and state reference pages
+
+- Size: M
+- Status: todo
+- Depends on: 18
+- Parallel with: 20
+- Touches: `internal/contract`, `internal/pack`, `internal/rule` (exported `Keys` tables; the rule parameters from `internal/rule/build.go`), `internal/state` (key table for the written format), `scripts/refgen/`, `docs/reference/contract.md`, `pack.md`, `state.md` (planned)
+- Acceptance: Pages contain what the design, part D'2 lists, including the parameters of each of the seven rule types and the criterion fields with the anchor guidance. The reflection test covers each decoder. Golden test as item 18. Item 14 is marked done.
+- Gate: `make check`
+
+## Item 20: retired documents are skipped as check subjects
+
+- Size: S
+- Status: todo
+- Depends on: none
+- Parallel with: 16, 17, 18, 19
+- Touches: `internal/corpus/document.go` (`Retired bool`, read from `Metadata` through `model.Lifecycle`), `internal/corpus/corpus.go`, `internal/cli/check.go`, `attest.go`, `ci.go`, `testdata/handbook` (one retired example document, or a test-built one), `testdata/golden/check/retired.txt`, `docs/architecture.md` (6) (planned)
+- Acceptance: A retired document is loaded and indexed, so links to it resolve. `check` and `attest` name it and say "retired, skipped" and do not run rules on it. `ci` does not ratchet it. The retired boolean uses `[lifecycle]` as `docs/architecture.md` section 6 says.
+- Gate: `make check`
+
+## Item 21: library shape: `target`, `[[require]]`, `check --library`
+
+- Size: M
+- Status: todo
+- Depends on: 18, 20
+- Parallel with: 22
+- Touches: `internal/model` (keys, validation, key table rows), `internal/library` (new), `internal/bar` (`Standing`), `internal/cli/check.go` (`--library`), `testdata/handbook/.cairn/cairn.toml`, `testdata/golden/check/library-*`, `docs/architecture.md` (1, 5, 10), `docs/vision.md` (Vocabulary), `README.md`, `docs/reference/cairn-toml.md` (regenerated) (planned)
+- Acceptance: The keys and messages of part B. `check --library` exits 1 on a missing or excess required document, 0 otherwise. A retired document is not counted. No ratchet change. The reference page regenerates and the golden test passes.
+- Gate: `make check`
+
+## Item 22: examples mechanism and the security architecture example
+
+- Size: M
+- Status: todo
+- Depends on: 17, 21
+- Parallel with: 23
+- Touches: `examples/README.md`, `examples/security-architecture/**`, `internal/cli/examples_test.go`, `AGENTS.md` (Invariants, Architecture), `README.md`, `docs/README.md`, `docs/reference/cairn-toml.md` (links), `scripts/docscheck` scope if needed (through `../skills`) (planned)
+- Acceptance: The test of part F passes for the example: `validate`, `check`, `check --library`, no fallback type, anchors present, at most four criteria per contract, no URL, email or host. The example meets the minimum content table. The README says how to adopt. The owner has reviewed the contracts (recorded in the pull request). `make docs-check` is green.
+- Gate: `make check`
+- Note: the owner's review is part of acceptance. The test cannot judge whether a criterion is good.
+
+## Item 23: example: compliance
+
+- Size: S
+- Status: todo
+- Depends on: 22
+- Parallel with: 24
+- Touches: `examples/compliance/**`, `examples/README.md`
+- Acceptance: As the minimum content table. Passes the existing test with no change to it. README says "unreviewed by a specialist". The policy tier placement is decided with the owner (open question 4 of the design).
+- Gate: `make check`
+- Note: start only when a reviewer who knows the field is named.
+
+## Item 24: example: legal
+
+- Size: S
+- Status: todo
+- Depends on: 22
+- Parallel with: 23
+- Touches: `examples/legal/**`, `examples/README.md`
+- Acceptance: As item 23.
+- Gate: `make check`
+- Note: parked. Do not start until someone who knows the field can review the contracts.
+
+## Item 25: `cairn impact`
+
+- Size: M
+- Status: todo
+- Depends on: none (needs only increment 1)
+- Parallel with: 17, 18, 19, 21, 22
+- Touches: `internal/corpus/edge.go` or `cites.go` (`CitedBy`, `Impact`), `internal/corpus/doc.go`, `internal/cli/impact.go`, `internal/cli/cli.go`, `testdata/golden/impact/*`, `docs/architecture.md` (4, 10), `README.md` (planned)
+- Acceptance: Part A. Text, Markdown and JSON goldens. `--depth 2` follows `derives` only; cycles end. Exit 0 with no citers; exit 2 for a non-document. No state is read (a test with an unreadable `.cairn/docs/` passes). (planned)
+- Gate: `make check`
+
+## Item 26: `assess` refactor and `cairn report <path>`
+
+- Size: M
+- Status: todo
+- Depends on: 25
+- Parallel with: 21, 22
+- Touches: `internal/cli/assess.go` (new), `internal/cli/check.go` (becomes a caller), `internal/report` (new), `internal/cli/report.go`, `testdata/golden/report/*`, `docs/vision.md`, `docs/architecture.md` (10, 12), `README.md` (planned)
+- Acceptance: Every existing `check` and `attest` golden is byte for byte unchanged. The document report has the eight sections of part C. A test compares the findings of `report` and `check` per bar for the same document. Text, Markdown and JSON goldens. Exit 0 for any report.
+- Gate: `make check`
+
+## Item 27: `cairn report` for the library
+
+- Size: M
+- Status: todo
+- Depends on: 21, 26
+- Parallel with: 28, 29, 30, 31
+- Touches: `internal/report`, `internal/cli/report.go`, `testdata/golden/report/library*`, `docs/concept.md` (6, last paragraph), `docs/README.md` (planned)
+- Acceptance: The seven sections of part C. Standing against target uses `bar.Standing`. Required documents come from `library.Check`. Suspect documents is an empty field in JSON. No score, no percentage grade. Goldens for the fixture with and without state.
+- Gate: `make check`
+
+## Item 28: `brief <document>`
+
+- Size: S
+- Status: todo
+- Depends on: none
+- Parallel with: 27, 29, 30, 31
+- Touches: `internal/cli/brief.go`, `testdata/golden/brief/*`, `docs/architecture.md` (10)
+- Acceptance: `brief` accepts a type name or a document path. For a path it resolves the type with the same code `check` uses, prints a header line naming the document, its type and the match, then the type's brief. A name that is both a type and a path is refused as ambiguous. `docs/architecture.md` already says `brief <type|doc>`; it needs no edit apart from the usage line.
+- Gate: `make check`
+
+## Item 29: `attest` applies a followed move
+
+- Size: S
+- Status: todo
+- Depends on: none
+- Parallel with: 27, 28, 30, 31
+- Touches: `internal/cli/attest.go`, `internal/state` (a `Rename` write that uses `Save` only), `testdata/golden/attest/moved.*`, `docs/architecture.md` (3, "Identity")
+- Acceptance: When a document has no state file and an orphan matches by git rename, then by content hash (`internal/state/follow.go`), `attest` writes the state at the new path, removes the old file, and adds a `history` event named `move` with the old path in `reason`. State is written by `state.Save` only (`AGENTS.md`, Invariants). A move with no match is left as it is and warned.
+- Gate: `make check`
+
+## Item 30: `--tolerate` that has no effect says so
+
+- Size: S
+- Status: todo
+- Depends on: none
+- Parallel with: 27, 28, 29, 31
+- Touches: `internal/bar/attest.go` (`Outcome` gains `Notes`), `internal/cli/attest.go` (`writeAttest`), `testdata/golden/attest/tolerate-noop.txt` (planned)
+- Acceptance: `--tolerate rule=n` for a rule with no findings, for a count at or above the real count, or for a rule that is not tolerable prints `note: --tolerate rule=n has no effect: <reason>`. Exit code and state unchanged.
+- Gate: `make check`
+
+## Item 31: fetch hint for a `--base` such as `release/1.0`
+
+- Size: S
+- Status: todo
+- Depends on: none
+- Parallel with: 27, 28, 29, 30
+- Touches: `internal/gitx` (`Remotes` on the interface, `Exec`, `Fake`, shared suite), `internal/cli/ci.go`, `testdata/golden/ci/*`
+- Acceptance: The first path segment is treated as a remote only when `git remote` lists it. Otherwise the hint fetches from `origin`. The hint for `origin/main` is unchanged. The suite passes for both `Exec` and `Fake`.
+- Gate: `make check`
+
+## Item 32: grading increment (to be split when started)
+
+- Size: L
+- Status: todo
+- Depends on: 27
+- Parallel with: none
+- Touches: `internal/judge`, `internal/judge/judgetest`, `internal/cli/grade.go`, `internal/bar`, `internal/state` (planned)
+- Acceptance: As increment 3 of `docs/research/2026-12-09-build-order.md`, with the examples' criteria as the first calibration set. A design note and a split into items come first.
+- Gate: `make check`
+
+## Item 33: drift increment (to be split when started)
+
+- Size: L
+- Status: todo
+- Depends on: 32
+- Parallel with: none
+- Touches: `internal/drift`, `internal/cli/confirm.go`, `deviate.go`, `sweep.go`, `internal/cli/impact.go` (planned)
+- Acceptance: As increment 2 of the build-order note. `impact` gains the state column. `report` fills the suspect slot.
+- Gate: `make check`
