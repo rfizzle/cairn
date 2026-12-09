@@ -38,7 +38,7 @@ One labelled case: a criterion, the verdict a person expects, and a document or 
 | `example.path` | string | none | this or `text` | a root-relative path with forward slashes | The document labelled. Example: `"Principles/Least-Privilege.md"`. |
 | `example.content_hash` | string | none | yes with `path`; not allowed with `text` | a content hash | The content of the document when it was labelled. A different current content makes the example stale. Example: `"sha256:89ab..."`. |
 | `example.text` | string | none | this or `path` | any text that is not blank | A passage labelled in place of a document: a failure the library does not hold, for example. Example: `"Following this principle has no downside."`. |
-| `example.expect` | string | none | yes | `pass` or `fail` | The verdict the person expects. Example: `"pass"`. |
+| `example.expect` | string | none | yes | `pass` or `fail` | The verdict the person expects. `n/a` is an error: calibration measures the judge, which never answers it, and a case the criterion does not apply to is listed and not sent. Example: `"pass"`. |
 | `example.by` | string | none | yes | a name | Who labelled it. Example: `"Platform Team"`. |
 | `example.date` | string | none | no | YYYY-MM-DD | The day it was labelled. Example: `"2026-12-09"`. |
 | `example.note` | string | none | no | any text | Why the label is what it is. Example: `"names maintenance effort and setup time"`. |
@@ -55,7 +55,7 @@ The message each key gives when its value is wrong. `validate` prints it as `fil
 | `example.path` | "x" is not a root-relative path with forward slashes<br>an example has path or text, not both<br>an example needs path and content_hash, or text |
 | `example.content_hash` | is required with path: the content that was labelled, as grade --override prints it<br>"x" is not sha256: and 64 lower case hexadecimal characters<br>goes with path; a text example is its own content |
 | `example.text` | may not be blank |
-| `example.expect` | is required: pass or fail<br>"x" is not pass or fail |
+| `example.expect` | is required: pass or fail<br>"x" is not pass or fail<br>"n/a" is not accepted: the words are pass and fail. Calibration measures the judge, which never answers n/a, and a criterion's applies_when pattern is tested by validate |
 | `example.by` | is required: who labelled the example |
 | `example.date` | "x" is not YYYY-MM-DD |
 

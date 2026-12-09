@@ -31,7 +31,7 @@ Commands:
 - `cairn grade`: a quote is found whether or not it keeps the inline markup of its passage (emphasis, code ticks, link syntax, a heading's `#`, curly quotation marks); every reading command searches the same form, and a quote stored before is still found.
 - `cairn report`: list a criterion that does not apply to a document under `Not applicable` with its reason, and leave it out of the score, the library headline and the fixes; `report_version` is unchanged.
 - `cairn grade`: a criterion that does not apply to the document (`applies_when`) is printed `n/a` with why, also by `--dry-run`, asks nothing under `--fresh`, `--runs`, `--criterion` or `--request`, is refused by `--accept`, is counted as `N not applicable` and is met for the exit code.
-- `cairn version`: print the version, the revision and the hash version.
+- `cairn calibrate`: list an example the criterion does not apply to under `not applicable (not sent)` with file, line and reason, send it nowhere and leave it out of every count and rate; `expect = "n/a"` is a `validate` error.- `cairn version`: print the version, the revision and the hash version.
 
 Configuration:
 

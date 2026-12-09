@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.20 | Draft | 2026-12-09 |
+| 0.21 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -766,6 +766,7 @@ A judge is measured before it is trusted, against a labelled set per type: `.cai
 | Anchor check | Both anchors of every criterion, graded as text, expecting `pass` and `fail`. A fail anchor graded `pass` in any run fails the check (exit 1): such a judge is broken. A pass anchor not graded `pass` is reported. The anchors are in the prompt, so passing shows only that the judge and wrapper follow the rubric, not accuracy on documents; the report says so. |
 | Labelled set | Per criterion: the labelled counts, the true positives and true negatives, the `unknown` answers (in their class, not agreements) and, with `--runs 2` or more, the flips: examples whose runs disagreed. A class of fewer than five prints the count and "too few to state a rate"; from five a percentage, rounded down, is printed beside it. No interval, no kappa: the data cannot carry them. Each disagreement is listed. |
 | Stale labels | A `path` example whose document is gone or whose content hash differs is listed and skipped, never graded against text nobody labelled. |
+| Not applicable | A criterion with `applies_when` (see [Not applicable](#not-applicable)) is asked of an example only when it applies: `rule.Applies` decides a `path` example on its document, and `rule.AppliesToText`, which matches as `Applies` does, decides a `text` example on its passage. An example it does not apply to is listed with file, line and reason, sent nowhere, and left out of every count, rate and call total; a dry run lists the same block. The anchors always apply, since `validate` requires a `find` pattern to match both, and are always sent. `expect = "n/a"` is a `validate` error: calibration measures the judge, which never answers `n/a`, and the pattern is tested by `validate`. `calibrated_with` is unchanged. |
 | Overrides | Every `pass` or `fail` override on the current content of a document of the type with no example of the same path, criterion and content hash is listed: an override feeds the set, through the `[[example]]` block `grade --override` prints. |
 | Last line | `calibrated_with = "<judge> <prompt hash>"` to paste into the file, withheld when the anchor check failed or a call was rejected, and withheld, with the reason, when `--criterion` limited the run to some of the type's criteria: the value is of the whole type, and a run that measured part of it does not state it. A type with a criterion that names a section adds the section prompt hash after the first, since such a criterion is graded under that prompt. |
 

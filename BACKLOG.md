@@ -523,7 +523,7 @@ A trial graded real documents with a real model and compared the results with an
 ## Item 34e: `calibrate` lists the cases a criterion does not apply to
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 34a
 - Parallel with: 34b, 34c, 34d
 - Touches: `internal/cli/calibrate.go` (`calibrationCases` applies `rule.Applies` to a `path` example's document and the criterion's test to a `text` example's passage; a case that does not apply is listed, not sent), `internal/calibration/calibration.go` (`expect` stays `pass` or `fail`; the error for `n/a` says why), `testdata/golden/calibrate/*`, `docs/architecture.md` (8: calibration table)
