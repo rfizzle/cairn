@@ -544,7 +544,7 @@ Later, not in this increment: a per-criterion `n/a` count in the library report,
 ## Item 39: report and check agree, and ungraded work is plain
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: none
 - Touches: `internal/report`, `internal/cli/report.go`, `internal/cli/check.go` (planned)
 - Acceptance: The message for an empty `may_reference` no longer reads "only no type". The library report counts retired documents as `check --library` does. `check <directory>` checks the documents under it, or says that a directory was given and how to list them. When any criterion up to the target is ungraded, the headline leads with the count of ungraded criteria and documents, and the share follows it.
