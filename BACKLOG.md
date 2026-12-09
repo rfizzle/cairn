@@ -550,15 +550,6 @@ Later, not in this increment: a per-criterion `n/a` count in the library report,
 - Acceptance: The message for an empty `may_reference` no longer reads "only no type". The library report counts retired documents as `check --library` does. `check <directory>` checks the documents under it, or says that a directory was given and how to list them. When any criterion up to the target is ungraded, the headline leads with the count of ungraded criteria and documents, and the share follows it.
 - Gate: `make check`
 
-## Item 40: grading costs less on long documents
-
-- Size: L
-- Status: todo
-- Depends on: none
-- Touches: `internal/judge`, `internal/cli/grade.go`, `docs/architecture.md` (8) (planned)
-- Acceptance: Needs a design first, with numbers: one call per criterion sent a 53 KB document 34 times. Options to weigh: put the document first and unchanged in every prompt so a provider's prompt cache applies, and say so in the wrapper guidance; a per-run option to grade the criteria of one section in one call; a warning in `--dry-run` with the total characters to be sent. The quote rule and one verdict per criterion in state stay as they are.
-- Gate: `make check`
-
 ## Item 41a: the quote check tolerates inline markup
 
 - Size: M
@@ -568,22 +559,78 @@ Later, not in this increment: a per-criterion `n/a` count in the library report,
 - Acceptance: A quote that differs from the source only by inline Markdown markup is found. In a trial 14 of 366 answers were real passes read as `unknown` because the source had a bold lead sentence (`**Lead.** Rest`) and the model quoted the words without the asterisks. The text a quote is searched in drops emphasis markers, code ticks and link syntax (keeping the link text), in `judge` and wherever a stored quote is checked again, and the stored quote is in that form; a test holds the readers to one rule. A stored quote written before the change is still found. The document's content hash and the prompt hash do not change.
 - Gate: `make check`
 
-## Item 41b: the quote check accepts an elided quote
+## Grading cost and quotes (2026-12-09)
 
-- Size: M
-- Status: todo
-- Depends on: 41a
-- Touches: `internal/judge/validate.go`, `internal/bar/ratchet.go`, the prompt (planned)
-- Acceptance: Needs a short design first. In a trial two real passes were demoted because the model joined fragments with `...` or quoted across table cells, and one answer was rejected for a quote of 638 characters against the limit of 600. Options: tell the model in the prompt that one unbroken passage is required and that table rows are quoted cell by cell; or accept a quote split on `...` when every fragment is found, in order, within one section, each at least the minimum length. Whatever is chosen, every reader applies the same rule and a test holds them together.
-- Gate: `make check`
+The design is `docs/research/2026-12-09-grading-cost-design.md`; read the section an item names before starting it. Items 40d and 41c are parked until the measurements their acceptance names exist.
 
-## Item 42: one step out of a stored unknown
+## Item 40a: the shared prefix is explicit in the request and cached tokens are recorded
 
 - Size: S
 - Status: todo
 - Depends on: none
-- Touches: `internal/cli/grade.go`, `internal/bar/ratchet.go`, `docs/architecture.md` (8) (planned)
-- Acceptance: Needs a short decision first. `--fresh` adds one run, so a criterion stored as `unknown` once and then answered `pass` reads `unknown` again (one of two is no majority); a trial needed two more runs for each. Options: `--fresh` on a criterion whose stored runs are all `unknown` asks until a majority can form; or a `--redo` that replaces the stored runs of the current content, with its own history event that `ci` lists. A run the tool demoted because of a rule that has since changed should not need a hand count of runs to clear.
+- Parallel with: 41b, 42
+- Touches: `internal/judge/prompt.go` (split `promptTail` into shared and own parts; `promptTemplate` bytes unchanged; render the shared part for the field), `internal/judge/judge.go` (`Request.SharedPrefix`, `Usage.CachedPromptTokens`), `internal/judge/validate.go` (decode and bound the new count), `internal/judge/prompt_test.go` (prefix equal across criteria of one document; `prompt == shared_prefix + rest`; hash and `testdata/golden/judge/prompt.txt` unchanged), `testdata/golden/judge/request.json`, `internal/cli/grade.go` (sum and print cached tokens), `internal/state/types.go`, `internal/state/keys.go` (`history[].cached_prompt_tokens`), `docs/reference/state.md` (regenerated), `examples/judge-wrapper.sh` (the three comment lines), `docs/architecture.md` (8: request table, Cache paragraph), `CHANGELOG.md`
+- Acceptance: Two criteria of one fixture document get byte-identical `shared_prefix` values, and for a section criterion the prefix ends before `Criterion:` too; `PromptHash` and `SectionPromptHash` are unchanged (the hash vectors and `testdata/handbook/.cairn/calibration/standard.toml` need no change); a response whose usage carries `cached_prompt_tokens` is accepted, a negative value or one above `prompt_tokens` is rejected naming `usage`, and the count appears on the `grade` event and in the summary line; a wrapper that ignores the key behaves as before (the existing goldens change only where the summary line prints a cached count, which the fake does not report).
+- Gate: `make check`
+
+## Item 40b: `--dry-run` totals and `--budget`
+
+- Size: S
+- Status: todo
+- Depends on: 40a
+- Parallel with: 40c
+- Touches: `internal/cli/grade.go` (`writeDryRun` total line; `--budget` check before each dispatch; `not asked (budget)` label and exit code), `testdata/golden/grade/dry-run*.txt`, `docs/architecture.md` (8: the `--dry-run` paragraph, the flag, and one sentence recommending `section` with its two costs), `CHANGELOG.md`
+- Acceptance: `--dry-run` ends with the total characters, the calls, the characters that are the document repeated, and the `section` hint; `--budget 0.01` with a helper that reports `cost_usd` per call stops before the call that would exceed it, prints the criteria not asked, writes the runs made and exits 1; a helper that reports no cost stops after its first response with the message; `--budget` with `--dry-run` is a usage error.
+- Gate: `make check`
+
+## Item 40c: `judge.exec.parallel`
+
+- Size: M
+- Status: todo
+- Depends on: 40a
+- Parallel with: 40b
+- Touches: `internal/model/model.go`, `validate.go`, `keys.go` (the key, 1 to 8), `docs/reference/cairn-toml.md` (regenerated), `internal/cli/grade.go` (`gradeDoc`: first request alone, then a pool of `parallel`; results collected, printed in contract order), `internal/cli/calibrate.go` (the same pool over cases), `internal/cli/grade_judge_test.go` (a fake that blocks until two calls are in flight proves the fan-out and that the first call ran alone), `docs/architecture.md` (8: the Call row), `CHANGELOG.md`
+- Acceptance: With `parallel = 1` every golden is unchanged; with `parallel = 4` and a fake that records concurrency, the first request of each document completes before any other starts and at most four run at once; a rejected call under the pool is reported as today and the other verdicts are stored; the exit code is as today; `parallel = 0` or `9` is a `validate` error with file and line.
+- Gate: `make check`
+
+## Item 40d: batch grading, opt-in and gated by calibration
+
+- Size: L
+- Status: todo. Do not start before the long type has been graded once with 40a and 40c and the cached-token line read; start only if that bill still needs it
+- Depends on: 40a, 40c, 41b
+- Parallel with: none
+- Touches: `internal/judge/prompt.go` (`batchTemplate`, `batchSectionTemplate`, their hashes), `internal/judge/judge.go` (`BatchRequest`, `BatchResponse`, the two schemas), `internal/judge/validate.go` (`ValidateBatch`: one array, one object per criterion asked, each object through the single-criterion rule), `internal/judge/judgetest/suite.go` (a batch clause), `internal/judge/judgetest/fake.go`, `internal/judge/execjudge/exec.go` (send either request), `internal/cli/grade.go` (`--batch`: group by scope, `maxBatch`, divide usage, one event per criterion), `internal/cli/calibrate.go` (`--batch`: anchors and text examples as batches of one, `path` examples grouped; the stamp from the batch hashes), `internal/calibration/calibration.go` (`stampRE`: one or more hashes), `examples/judge-wrapper.sh` (a branch on `.schema`), `testdata/golden/grade/batch-*.txt`, `testdata/golden/calibrate/batch-*.txt`, `testdata/hashes.json`, `docs/architecture.md` (8), `docs/decisions.md` (a D15 recording the trade), `CHANGELOG.md`
+- Acceptance: `grade --batch` on a fixture document with four criteria makes one call, stores four records under the batch prompt hash with four `grade` events whose usage sums to the call's, and prints each criterion as a per-call run does; an answer missing one criterion stores the other three and exits 2; an answer naming a criterion not asked stores nothing; `grade --batch` on a type whose `calibrated_with` holds the per-call hash is refused by the gate, and `grade` without `--batch` on a type stamped with `--batch` likewise; `calibrate --batch` prints the agreement table and a stamp of the batch hashes; `check` and `ci` read a batch verdict exactly as a per-call one.
+- Gate: `make check`
+
+## Item 41b: the prompt forbids an elided quote and states the limit, and an over-long quote is cut
+
+- Size: S
+- Status: todo
+- Depends on: 41a
+- Parallel with: 40a, 42
+- Touches: `internal/judge/prompt.go` (three rule sentences), `internal/judge/validate.go` (cut at a word boundary at or before `MaxQuote` before the found check; `Result.Cut`; `CheckQuote` removed), `internal/judge/validate_test.go`, `internal/judge/prompt_test.go`, `testdata/golden/judge/prompt.txt`, `testdata/golden/judge/request.json`, `testdata/handbook/.cairn/calibration/standard.toml` (new stamp, as `calibrate_test.go:91-100` instructs), `testdata/golden/grade/*.txt` and `testdata/golden/calibrate/*.txt` (the short hash on line 5, by `-update`), `internal/cli/grade.go` (the `quote cut` note), `docs/architecture.md` (8: the request table row for quote length, the sentence at `:715` kept, the prompt paragraph), `CHANGELOG.md` (one entry naming the prompt change and that every type must be recalibrated)
+- Acceptance: The rendered prompt holds the three sentences; a 638-character quote found in the text is stored as its first at most 600 characters ending at a word boundary, the verdict stands, and the note prints the two lengths; a quote whose first 600 characters are not in the text is demoted as any unfound quote; no response is rejected for length; a stored quote longer than 600 written by hand is still read by `bar` as today; both prompt hashes change and nothing else in the hash vectors does.
+- Gate: `make check`
+
+## Item 41c: the quote check accepts an elided quote (only if the trial after 41b still shows them)
+
+- Size: M
+- Status: todo, parked
+- Depends on: 41b
+- Parallel with: none
+- Touches: `internal/markdown/quotable.go` (`QuoteFound`: the rule of section 3.2, and the `MinQuote` constant moves here), `internal/judge/validate.go`, `internal/bar/ratchet.go` (`quoted` calls it; `bar.MinQuote` removed), `internal/cli/minquote_test.go` (becomes a test that both call `markdown.QuoteFound`), `internal/cli/grade.go` (`(elided)` mark), `docs/architecture.md` (8: replace the sentence at `:715` with the rule)
+- Acceptance: Two fragments of 12 or more characters found in order within 1200 quotable characters pass; a fragment under 12, four fragments, fragments out of order, or a span over 1200 read `unknown`; a stored quote containing a literal `…` that is found whole is found as today; `check`, `grade` and `ci` give one answer for the same state file (a test feeds the same record to `judge.Validate`'s rule and to `bar.Grades`).
+- Gate: `make check`
+
+## Item 42: `grade --redo` replaces the stored runs with an event `ci` lists and checks
+
+- Size: M
+- Status: todo
+- Depends on: none
+- Parallel with: 40a, 41b
+- Touches: `internal/cli/grade.go` (`--redo`; exclusive with `--fresh` and `--override`; needs the pin; runs numbered from `top + 1`; the drop and the `redo` event written in the same save as the new runs; `--dry-run` label; the "replacing N runs" line), `internal/state/types.go` (`EventRedo`, `Event.Replaced`), `internal/state/keys.go` (`history[].replaced`; `redo` among the event words), `docs/reference/state.md` (regenerated), `internal/bar/ratchet.go` (`RuleGradeRedone` listing; the rule of section 3.4: a run removed or changed under the prompt and judge of an added or kept record needs a `redo` event whose `replaced` count equals the records removed; a `redo` event with no `grade` event blocks), `internal/bar/ratchet_test.go`, `internal/cli/ci_test.go`, `testdata/golden/grade/redo-*.txt`, `testdata/golden/ci/*`, `docs/architecture.md` (5: three rows; 8: the `--redo` paragraph beside `--fresh`), `CHANGELOG.md`
+- Acceptance: A criterion with one stored `unknown` run graded `--redo` ends with one `pass` run numbered 2, the `unknown` gone, a `redo` event with `replaced = "unknown"` and a `grade` event; `ci` lists `runs replaced by <by> on <date>: unknown` and allows the change; the same state change with the `redo` event deleted blocks as a hand edit; a `fail` run deleted by hand beside a legitimate `--fresh` run blocks (the pre-existing gap closed); a judge pin change that drops the old judge's runs is still allowed with the `grade` event alone; a `redo` event whose `replaced` names two verdicts when one record was removed blocks; a rejected redo call leaves the old runs in place; `--redo --fresh` is a usage error.
 - Gate: `make check`
 
 ## Later
