@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 22 96 92" role="img" aria-label="Cairn">
+  <ellipse cx="60" cy="94" rx="44" ry="15" fill="#EEF1EE"/>
+  <ellipse cx="57" cy="63" rx="31" ry="13" fill="#EEF1EE" transform="rotate(-4 57 63)"/>
+  <ellipse cx="64" cy="37" rx="19" ry="10.5" fill="#35C2A5" transform="rotate(6 64 37)"/>
+</svg>

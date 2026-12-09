@@ -1,0 +1,710 @@
+# Cairn: Architecture
+
+| Version | Status | Last Updated |
+|---------|--------|--------------|
+| 0.1 | Draft | 2026-12-09 |
+
+Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is a Python package with no dependencies outside the standard library (Python 3.11 or later). It keeps no server, no index, and no database.
+
+## Thesis
+
+A tier fixes a document's authority and a type fixes its shape. One contract per type, inheriting from its tier, guides the author, grades the document against named bars, and tells the drift check which way a change travels.
+
+Two rules make this workable:
+
+- **Drift travels one hop per human decision.** When an upstream document changes, only its direct dependents become suspect. A dependent's author confirms, edits, or records a deviation. Only an edit can make the next hop suspect.
+- **Quality only ratchets up, per document.** A new document has met no bar, so nothing blocks it. Once a person attests that a document meets a bar, a later change may not take it below that bar without a recorded reason.
+
+Cairn knows nothing about statuses, approval, or publishing. Those belong to the consuming repository's own process. Cairn answers one question: does this document, as it is now, meet this bar?
+
+## Overview
+
+A consuming repository holds a `.cairn/` directory with the corpus model, one contract per type, an optional pack, and committed state (bars met, tolerances, pins, grades).
+
+```ascii title Cairn components and what crosses each boundary
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Consuming repository                                                        │
+│                                                                             │
+│  Documents (*.md)        .cairn/                                            │
+│  ┌──────────────┐        ┌──────────────────┐  ┌──────────────────────────┐ │
+│  │ path = key   │        │ cairn.toml       │  │ docs/<path>.json (state) │ │
+│  │ headers, H1, │        │ contracts/*.toml │  │   bars met, tolerances,  │ │
+│  │ body, links  │        │ authorities.toml │  │   pins, grades, overrides│ │
+│  └──────┬───────┘        │ packs/<name>/    │  └────────────┬─────────────┘ │
+│         │                └────────┬─────────┘               │               │
+└─────────┼─────────────────────────┼─────────────────────────┼───────────────┘
+   text   │ read only      model +  │ read only     state     │ read / write
+          ▼                rules    ▼                         ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Cairn core (stdlib Python)                                                  │
+│  loader ─▶ type resolver ─▶ rule runner ─▶ findings ─▶ bar verdict          │
+│  pins + drift states ─▶ findings     attestations + ratchet     grader I/O  │
+└───────┬────────────────────────────┬───────────────────────────┬────────────┘
+        │ findings (text/json/sarif) │ grading request            │ verdicts
+        ▼                            ▼ (doc text, criteria,       ▼
+┌────────────────┐        ┌──────────────────────┐      ┌──────────────────┐
+│ Author + agent │        │ Judge                │      │ CI job           │
+│ session / CLI  │◀───────│ fresh-context sub-   │      │ deterministic    │
+│ check, attest, │ verdict│ agent, or CLI adapter│      │ checks, ratchet, │
+│ grade, confirm,│  JSON  │ (never the agent     │      │ grade verify;    │
+│ fix, brief     │        │ that drafted)        │      │ never calls judge│
+└────────────────┘        └──────────────────────┘      └──────────────────┘
+```
+
+| Boundary | Crosses | Must not cross |
+|----------|---------|----------------|
+| Documents to core | Text, headings, links, header comments | Writes, except `fix` on explicit request |
+| Model and packs to core | Bars, tiers, types, contracts, rule definitions, resolver and parser code, the `retired` boolean | Repository-specific knowledge into core code |
+| Core to judge | Document text, the criteria for its type, upstream changed passages, authority statements | Other documents, the whole corpus, numeric scores, the drafting conversation |
+| Judge to core | Per-criterion verdict JSON with quoted evidence | Free text not validated against the schema and the document |
+| Core to CI | Deterministic findings, ratchet verdicts, grade verification | Any model call |
+| Core to state | Bars met, tolerances, pins, grades, deviations, overrides | A copy of document content, scores, trend history |
+
+## 1. File formats
+
+### Decision: TOML for authored config, JSON for machine state
+
+| Option | For | Against |
+|--------|-----|---------|
+| JSON | Stdlib | No comments, no multi-line strings; criteria and anchors are prose |
+| YAML | Common for rule files | Needs PyYAML |
+| **TOML** | Stdlib `tomllib`, comments, multi-line strings, arrays of tables | Read-only in stdlib; fine, Cairn never writes config |
+| Markdown contract | Agent can read it directly | Needs a second parser; the brief is rendered from TOML instead |
+
+State that Cairn writes is JSON, one file per document, committed to the repository.
+
+### Corpus model: `.cairn/cairn.toml`
+
+One file. It defines which files are documents, the bars, the tiers, and the types. It does not define statuses or steps. Every key has a default, so a repository with no `cairn.toml` still works: every tracked Markdown file is a document of the fallback type and gets the built-in universal contract.
+
+```toml
+[corpus]
+name = "engineering-handbook"
+include = ["**/*.md"]                   # default
+exclude = ["Drafts/**", "Templates/**", "**/README.md"]
+packs = []                              # a plain Markdown repository needs none
+navigation_sections = ["Related", "See Also", "References"]
+
+[bars]
+order = ["structure", "substance"]     # a higher bar includes every lower one
+[bars.structure]
+description = "Metadata, required sections, links resolve, tier direction, must-reference."
+[bars.substance]
+description = "Structure, plus every pass/fail criterion passes, plus no unresolved drift."
+
+[tiers]
+order = ["foundational", "canonical", "applied"]   # a link may target only the same or an earlier tier
+orthogonal = ["glossary", "meeting-notes"]
+
+[types.value]
+tier = "foundational"
+match = { directory = "Values" }
+may_reference = []                     # narrows the tier rule: no inline references at all
+
+[types.standard]
+tier = "canonical"
+match = { directory = "Standards" }
+must_reference = ["value"]             # at least one derives edge to a Value
+
+[types.proposal]
+tier = "applied"
+match = { path = "Proposals/**/Proposal.md" }
+must_reference = ["standard | decision-record"]   # one of
+
+[types.decision-record]
+tier = "applied"
+match = { path_regex = '^Decisions/ADR-\d{3} - .+\.md$' }
+
+[types.runbook]
+tier = "applied"
+match = { h1_regex = '^Runbook: ' }
+```
+
+| Key | Rule the core applies |
+|-----|-----------------------|
+| `corpus.include`, `corpus.exclude` | Glob patterns from the repository root; `**` crosses directories. A file is a document when it matches an include pattern and no exclude pattern. Files ignored by git and files under dot-directories are never documents. Nobody lists documents or directories one by one. |
+| `bars.order` | Ordered list. Every rule and criterion names the lowest bar it belongs to, or none (advisory). `--bar X` runs everything at X and below. |
+| `tiers.order` | A link from tier N may target tier N or earlier. Later is `hierarchy-upward`. |
+| `tiers.orthogonal` | Listed types are exempt as source and as target. Same for `orthogonal_documents` (paths). |
+| `must_reference` | Each entry is a type, or types joined by `\|`. A missing edge is `missing-derivation`. |
+| `may_reference` | Optional. If present, narrows the tier rule to the listed types. |
+| `navigation_sections` | Links under these H2 headings are `related` edges: resolved, not drift-tracked. |
+| `match` | Directory, filename glob, H1 prefix. See section 2. |
+
+### Per-type contract: `.cairn/contracts/<type>.toml`
+
+Inheritance is by file: `contracts/universal.toml`, `contracts/tiers/<tier>.toml`, `contracts/<type>.toml`. The core merges them by `id`. A later file replaces an earlier item with the same `id`; `disable = ["id"]` drops one. Every rule and criterion gets an **item hash** from its semantic fields (not from `message` or `fix`). The attestation and the grade cache are keyed by these hashes, so nobody bumps a version by hand and a wording change in a message invalidates nothing.
+
+```toml
+[contract]
+type = "standard"
+purpose = """
+Rules for one topic that every team follows. Each rule traces to a Value
+with a link. Each rule carries MUST, SHOULD, or MAY and concrete parameters.
+A reader can apply it without asking the author.
+"""
+disable = []
+
+[authoring]
+template = "Templates/standard.md"
+directory = "Standards"
+filename = "{Title}.md"
+h1 = "Standard: {Title}"
+questions = ["What does this govern?", "What problem does standardising it solve?"]
+
+[metadata]                              # fields supplied by the metadata parser (front matter by default)
+version = { required = true, pattern = '^\d+\.\d+$', bar = "structure" }
+last_updated = { required = true, format = "YYYY-MM-DD", bar = "structure" }
+
+[[section]]
+id = "scope"
+match = ["Purpose and Scope", "Scope"]
+required = true
+authoritative = false
+bar = "structure"
+
+[[section]]
+id = "values"
+match = ["Values", "Why"]
+required = true
+authoritative = true
+derivation = true                       # links here are derives edges even if they are a list
+bar = "structure"
+
+[[section]]
+id = "requirements"
+match = ["Requirements", "Rules"]
+required = true
+authoritative = true
+bar = "structure"
+
+[[rule]]
+id = "requirement-level-case"
+type = "pattern"
+scope = "sections:requirements"
+find = '\b(must|should|may)( not)?\b'
+bar = "structure"
+message = "Write requirement levels in capitals: MUST, SHOULD, MAY."
+
+[[criterion]]
+id = "value-derivation"
+question = "Does every rule trace to a value, and does every value named link to a Values page?"
+evidence = "Quote one rule and the value it traces to."
+pass_anchor = "Each rule names the value it follows; each value links a Values page; the chain can be followed in both directions."
+fail_anchor = "Values are listed without links, or rules are asserted with no value named."
+bar = "substance"
+
+[[criterion]]
+id = "prescriptive-precision"
+question = "Would two teams reading the requirements make the same choices without talking to each other?"
+evidence = "Quote the most ambiguous requirement, or the one that shows the standard."
+pass_anchor = "Requirement levels are explicit and parameters are concrete (intervals, sizes, scopes). Conditions for SHOULD deviations are stated."
+fail_anchor = "Requirements use 'consider', 'appropriately', 'ensure' without parameters."
+bar = "substance"
+```
+
+The drift rules are ordinary `pin` rules declared in `universal.toml` with `bar = "substance"`. The core does not hard-code which bar drift belongs to.
+
+The universal contract holds at most four criteria and a handful of rules. The tier contracts may be nearly empty. Do not fill a layer because it exists.
+
+## 2. Type resolution
+
+The command line never names the type, and a document never declares it. Cairn works the type out from where the document is and what it already says. It reads no Cairn-specific marker in a document, and there is none to write.
+
+Each type has one `match` table in the model. Types are tried in file order and the first match wins. Within one `match`, every key given must hold.
+
+| Key | Tested against | Example |
+|-----|----------------|---------|
+| `directory` | The document's directory, as a prefix | `"Standards"` |
+| `filename` | The file name, as a glob | `"Postmortem - *.md"` |
+| `path` | The whole path, as a glob | `"Proposals/**/Proposal.md"` |
+| `path_regex` | The whole path, as a regular expression | `'^Decisions/ADR-\d{3} - .+\.md$'` |
+| `h1` | The first H1, as a prefix | `"Runbook: "` |
+| `h1_regex` | The first H1, as a regular expression | `'^(Runbook\|Playbook): '` |
+| `content_regex` | The first 50 lines of the document, as a multi-line regular expression | `'^\| Decision \| Status \|'` for a repository whose decision records share a table header |
+
+A document that matches no type gets the fallback type `document`: universal checks only, no tier, no relationships check. `cairn types` lists every document with its resolved type and the key that matched, so a wrong or missing pattern is easy to see.
+
+Put narrow patterns before broad ones: `Proposals/**/Proposal.md` before a general `Proposals/**`.
+
+`--type <name>` overrides resolution for one run, for trying a contract on a document before moving it or changing the patterns. The override is never stored.
+
+### Worked example
+
+```
+$ cairn check "Standards/Code Review.md" --bar substance
+
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Attested   structure at 2026-11-27 (current content), substance never
+
+universal
+  pass   placeholder, empty-section, metadata (version, last_updated)
+  note   paragraph-length   "Review Turnaround", line 58, 112 words   [advisory]
+
+tier: canonical
+  pass   (no rules at this layer)
+
+type: standard
+  pass   sections scope, values, requirements
+  FAIL   prescriptive-precision   criterion, graded 2026-12-09, judge example-model-1 (fresh subagent)
+         evidence: "Teams should consider reviewing changes promptly."   "Requirements", line 112
+         fix: state the requirement level and the parameter, then: cairn grade "<path>"
+
+relationships
+  pass   14 links resolve; tier direction; must-reference value (2 derives edges)
+
+drift
+  FAIL   drift-suspect   upstream "Values/Small Reversible Changes.md" 1.3 -> 1.4; changed: "What This Means", "Exceptions"
+         fix: cairn confirm "<path>" --upstream "<upstream path>" --note "..."   |   cairn deviate "<path>" --upstream "<upstream path>" --reason "..."
+
+structure: PASS (1 advisory)      substance: FAIL (1 criterion, 1 drift)
+```
+
+Findings are grouped by the layer that produced them: universal, tier, type, relationships, drift. The last line is the answer to the question asked.
+
+## 3. Document identity and dependency pinning
+
+### Identity
+
+A document's identity is its path from the repository root. Cairn adds nothing to a document and never writes to one to identify it.
+
+| Option | For | Against |
+|--------|-----|---------|
+| **File path** | Already unique; no author effort; nothing added to documents; state files are readable by name | Changes on rename or move |
+| ID header in each document | Stable across rename | A new line in every document; the tool must write to documents; a site generator or sync tool must tolerate it |
+| Publish-target document id | Exists on most published documents | Drafts have none; ties identity to one publish target |
+| Git first-commit hash | Derived | Slow (`--follow`), heuristic, absent for uncommitted drafts |
+
+The one cost of path identity is the move or rename. There is no move command. The author moves the file with whatever tool they like, and Cairn follows.
+
+| Step | How Cairn follows a move |
+|------|--------------------------|
+| 1. Notice | A state file names a path with no document, and a document exists with no state file. |
+| 2. Match | Git says the file was renamed (`git diff --find-renames`), or the new document's content hash equals the hash recorded in the orphan state. |
+| 3. Carry over | Every command treats the matched state as belonging to the new path, in memory. The next command that writes state (`attest`, `confirm`, `grade`) moves the state file to mirror the new path. |
+| 4. Pins | A pin names its upstream by path and records the upstream's content hash. When a dependent has a pin whose path no longer exists and an unpinned link to a document with the same hash, the pin is carried to the new path the same way. |
+
+What happens when no match is found, for example a move combined with a heavy rewrite in one commit:
+
+| Case | Result |
+|------|--------|
+| The old path is gone and nothing matches | Treated as a deletion and a new document. The new document has met no bar. Cairn warns once, names the old path and the bar it had met, and the author attests again. |
+| A document is deleted on purpose | The same warning, plus `broken-link` on the documents that still link to it. Never a block: deleting a document is the author's right. |
+| A state file is removed while its document is still there | Block, as before. That is a bar dropped by hand, not a move. |
+
+The trade-off is plain: a move with a rewrite in the same change loses the bar the document had met, with a warning, and costs one re-attestation. In exchange there is no command to remember and nothing to run after a move.
+
+If a repository later needs identity that survives renames with no tooling, a pack may supply `identity(doc) -> str`. The core treats identity as an opaque string, so this is an extension, not a redesign.
+
+### Dependency edges
+
+The core discovers edges from links but does not know link syntax. The pack's **resolver** maps a link target to a document path. The default resolver handles relative `.md` links. A pack for a wiki publish target resolves that target's link syntax; a pack for a note-taking tool resolves `[[wikilinks]]`.
+
+| Edge kind | Discovered from | Checked for |
+|-----------|-----------------|-------------|
+| `derives` | Any link in a body section, and all links in a `derivation = true` section | Resolution, tier direction, `must_reference`, drift (pinned) |
+| `related` | Links under `navigation_sections` | Resolution, tier direction |
+| `parent` | Pack-provided | Resolution |
+| `cites` | Authority keywords (section 8) | Drift against the authority statement |
+
+### The pin
+
+A pin records which revision of the upstream the dependent was written against.
+
+```json
+"pins": {
+  "Values/Small Reversible Changes.md": {
+    "version": "1.3",
+    "norm_hash": "sha256:4f1c…",
+    "commit": "3f9c2ab",
+    "confirmed": "2026-12-09",
+    "by": "Platform Team",
+    "note": "",
+    "deviation": null
+  }
+}
+```
+
+| Field | Why |
+|-------|-----|
+| `version` | The upstream's version field, if the pack supplies one. Lets Cairn tell a bumped change from an unbumped one. Optional. |
+| `norm_hash` | Hash of the upstream's **authoritative sections** after normalisation: metadata block removed, whitespace collapsed, link destinations removed, HTML comments removed. An edit outside those sections does not move it. If a contract marks no section authoritative, all body sections except navigation sections count. |
+| `commit` | The upstream path's last commit at pin time. Used only to show a diff. Absent outside git. |
+| `deviation` | `{reason, by, date}` set by `cairn deviate`. |
+
+### Where state lives
+
+| Location | For | Against |
+|----------|-----|---------|
+| In the document | Visible to readers | Churns on every confirm; publishes machine data |
+| Derived from git | No state | Git knows when the dependent was edited, not what the author read; this is date-based "alignment risk", which produces flags and no action |
+| **Per-document JSON in `.cairn/docs/<path>.json`**, mirroring the document tree | Committed with the document; one file per document, so parallel authors rarely conflict; human-readable | One small file per document |
+
+Author effort: none to discover an edge. `cairn confirm <doc>` pins every upstream at its current revision; `attest` runs it for unpinned edges. When a document is adopted, each of its edges is pinned to the upstream's current revision: the document is declared in sync at that point and drift is tracked from there.
+
+## 4. Drift model
+
+### States of a `derives` edge
+
+| State | Meaning | Enter when | Leave when |
+|-------|---------|------------|------------|
+| `unpinned` | Link exists, no pin | New link | `confirm` or `attest` pins it |
+| `in-sync` | Upstream `norm_hash` equals the pin | Confirm, attest, adopt | Upstream authoritative sections change; upstream retired or missing |
+| `suspect` | Upstream authoritative sections changed after the pin | Hash differs | `confirm`, `deviate`, or edit then `confirm` |
+| `deviating` | Author recorded an intentional disagreement with upstream revision R | `deviate` | Upstream changes again (suspect); author withdraws (in-sync) |
+| `retired` | Upstream's pack-supplied `retired` boolean is true | Upstream retires | Link re-pointed, or `deviate` with reason |
+| `broken` | Target does not resolve | Target deleted, or typo. A moved target is followed (section 3) | Link fixed |
+
+### Findings
+
+| Rule | Bar | Layer | On which document |
+|------|-----|-------|-------------------|
+| `drift-suspect` | substance | drift | The dependent. Shows upstream, old and new version, changed passages (git diff of authoritative sections when available). |
+| `upstream-retired` | substance | drift | The dependent |
+| `broken-link` | structure | relationships | The dependent |
+| `edge-unpinned` | none | drift | The dependent; `attest` pins it silently |
+| `unbumped-change` | none (advisory) | drift | The **upstream**: its authoritative hash differs from a pin but its version field is unchanged. Needs the pack's version field; absent otherwise. |
+| `drift-deviating` | none | drift | The dependent; listed in `impact` so the upstream author sees it |
+
+### How a change travels down the tiers
+
+1. A foundational document changes an authoritative section.
+2. Every canonical document with a `derives` edge to it becomes `suspect`. Nothing else changes. `cairn impact <doc>` lists these at depth 1, and their dependents at depth 2 labelled "becomes suspect only if the depth-1 document is edited".
+3. Each depth-1 author runs `cairn check`, reads the diff, and confirms, edits then confirms, or deviates.
+4. Only an edited document has a new `norm_hash`, so only then does the next hop become suspect.
+
+Second-order drift is handled by construction. Each hop is a recorded human decision; fan-out is bounded by how many documents actually changed.
+
+### Failure modes
+
+| Failure mode | Check |
+|--------------|-------|
+| Cosmetic upstream edit flags every dependent | Only authoritative sections are hashed, after normalisation. Residual: rewording inside an authoritative section. The upstream author may run `cairn confirm --dependents <upstream> --note "editorial"`, which re-pins all dependents in their name. Recorded and listed in the sweep. |
+| Rubber-stamp confirm | `confirm` on a suspect edge requires `--note`. At the dependent's next `grade`, the criterion `upstream-agreement` receives the upstream's changed passages as context. |
+| Substantive change without a version bump | `unbumped-change` on the upstream, from pins alone. |
+| Hub document with forty dependents | Real work, not noise. Drift never blocks CI (section 5); the sweep lists suspect documents by recorded author. |
+| Dependents that are rarely edited never see the finding | The sweep carries `drift-suspect` for every attested document, addressed to its recorded author. `impact` shows the upstream author the list before they commit. |
+| Cycles between canonical peers | Each edge is pinned independently. |
+| Documents with no upstream never go suspect | An age sweep stays, at info, only for documents with zero `derives` edges. |
+| External change (a regulation revision) is invisible | An `external` authority with a manually bumped `revision` makes every citing document suspect. |
+
+### Clearing a finding
+
+| Command | Writes | Use when |
+|---------|--------|----------|
+| `cairn confirm <doc> [--upstream <path>] [--note]` | New pin | The document still agrees, with or without an edit |
+| `cairn deviate <doc> --upstream <path> --reason "…"` | `deviation` on the pin | The document intentionally differs |
+| Fix the link | Nothing | `broken`, `retired` |
+
+## 5. Bars, attestation, and the ratchet
+
+This is the gate. It has three parts: a **bar** is a named set of rules and criteria; an **attestation** is a recorded statement that a document met a bar at a revision; the **ratchet** is the CI rule that a change may not take a document below a bar it has met.
+
+### Bar verdict
+
+`cairn check <doc> --bar <name>` runs every rule and criterion whose bar is `<name>` or lower and prints pass or fail with findings. A bar passes only with zero findings at that bar, apart from recorded tolerances (below). Advisory rules (no bar) never affect the verdict.
+
+Criteria are not run by `check`. `check` reads the committed grade for the current content hash. A criterion with no grade for the current content is reported as `not graded`, and the bar fails with the fix "run `cairn grade`".
+
+### Attestation
+
+`cairn attest <doc> --bar <name>` runs the check and, on pass, records the bar in the state file. It pins unpinned edges first. It never calls a judge.
+
+```json
+"bars": {
+  "met": "substance",
+  "substance": {
+    "content_hash": "sha256:9b2e…",
+    "contract_items": { "value-derivation": "sha256:…", "required-section:requirements": "sha256:…" },
+    "date": "2026-12-09",
+    "by": "Platform Team",
+    "tolerated": {}
+  },
+  "structure": {
+    "content_hash": "sha256:7a10…",
+    "contract_items": { "…": "…" },
+    "date": "2026-11-27",
+    "by": "adoption",
+    "tolerated": { "title-link-syntax": 7 }
+  },
+  "history": [
+    { "date": "2026-11-27", "event": "attest", "bar": "structure", "by": "adoption", "reason": "legacy" }
+  ]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `met` | The highest bar currently met. A higher bar implies the lower ones. |
+| `content_hash` | The document content the attestation was made on. When it differs from the current content, `check` prints "attested at an earlier revision". The attestation still holds for the ratchet; the consumer's own process decides whether a stale attestation is good enough (section 6). |
+| `contract_items` | Item hash of every rule and criterion that was checked. This is what lets the ratchet tell a regression from a contract change. |
+| `tolerated` | Finding counts accepted at attestation time, per rule. See "Tolerances". |
+| `history` | Every attest, lower, and tolerate event with name and reason. |
+
+### Tolerances: the count baseline, per document
+
+A tolerance says "this document meets the bar, except for up to N findings of this rule, accepted by this person on this date for this reason". It is the shrink-only count baseline keyed by document path and rule ID, stored inside the attestation instead of in a global file.
+
+| Rule | Why |
+|------|-----|
+| `attest` refuses on any finding unless `--tolerate <rule>=<n> --reason "…"` is given for it | A bar is a real statement about the document; tolerating is an explicit, named act |
+| Only local deterministic rules can be tolerated; never drift, never a criterion | Drift is cleared by `confirm` or `deviate`; a criterion is cleared by an edit or a named override |
+| Counts shrink only: `attest` lowers them to the actual count, never raises; CI blocks a count that rose | Debt cannot grow silently |
+| `cairn adopt <patterns>` attests `structure` for the documents that match, tolerating their current findings with `by = adoption, reason = legacy` | Adoption is gradual. A document not yet adopted has met no bar and only gets warnings. For an adopted document, nothing that passed before fails now, and its legacy debt is frozen |
+
+### The ratchet in CI
+
+Scope: documents in the diff against the base ref, plus direct dependents of changed or removed documents. For each document in the diff with `bars.met` set, CI runs the check at that bar and classifies each finding.
+
+| Situation (document is in the diff) | CI result | Why |
+|-------------------------------------|-----------|-----|
+| A local rule at or below the met bar fails, and its item hash is in `contract_items` | **block** | A regression caused by this change, with a mechanical fix in the file being edited |
+| A local rule at or below the met bar fails, and its item hash is **not** in `contract_items` (new or changed rule) | **warn** "contract moved; re-attest" | This editor did not cause it. The contract author's own change gets the whole-corpus report (below) |
+| A tolerated count rose | **block** | Shrink-only |
+| A criterion at or below the met bar has a grade for the current content hash, and it is `fail` or `unknown` without override | **block** | The author graded, saw the result, and committed anyway |
+| A criterion at or below the met bar has no grade for the current content hash | **warn** "substance not re-attested for this revision" | CI never calls a model, and forcing a grade on every typo fix would make the gate hated. The warning names the gap instead of passing silently |
+| `drift-suspect`, `upstream-retired`, `authority-cites` pin changed | **warn** | Caused by another document's change. Clearing it needs a judgment (`confirm`, `deviate`), not a mechanical fix. Blocking would punish an unrelated edit |
+| `bars.met` lowered or an attestation removed, with a `history` entry carrying `by` and `reason` | **allowed**, listed in the job output | A recorded decision |
+| `bars.met` lowered or an attestation removed without such an entry | **block** | The state file was edited by hand |
+| Document has no `bars.met` | **warn** only; findings shown | It has met nothing, so it has nothing to lose. This is how a new document is never blocked |
+| Document is not in the diff but is a direct dependent of a changed or removed document | **warn** | Report only; the dependent's author gets the finding on their next edit |
+
+Which findings block is therefore decided by two tests: the document itself is in the diff, and the finding is local to it (universal, tier, type, relationships layers). Drift and criteria without a current grade are reported, never blocked.
+
+### Contract changes
+
+When `.cairn/contracts/**` or `cairn.toml` changes, CI also runs `cairn check --all --at-met-bar` and reports, as **warnings** on that change, every document whose met bar would now fail, grouped by rule. The contract author sees the blast radius before merging and either fixes the documents, adds tolerances, or accepts that those documents show "contract moved" until re-attested. The monthly sweep repeats the list, so an attestation cannot fall behind the contract unnoticed.
+
+### Lowering a bar
+
+`cairn attest <doc> --lower-to <bar|none> --by "Name" --reason "…"` writes the new `met` value and a `history` entry. CI allows it because the entry is present. The sweep lists every lowering of the last period. Without the entry, the change is a block.
+
+### Failure modes of the ratchet
+
+| Failure mode | Handling |
+|--------------|----------|
+| Contract tightened; attested documents now fail | Not blocked at the contract change (warned there). Not blocked on their next unrelated edit (warned as "contract moved"). Blocked only after someone re-attests under the new contract and a later change regresses. The gap is visible in the sweep. |
+| Drift arrives from another author's change | Never a block. Warn on the dependent's next edit and in the sweep. |
+| `substance` attested, then edited without re-grading | Warn "not re-attested". The consuming process may require a current attestation for its own purposes (section 6). |
+| Tolerances used to pass everything | Every tolerance has a name, a reason, and a date, and is listed in the sweep. The social cost is the control; Cairn does not try to be smarter than that. |
+| Two authors attest different bars for the same document in parallel branches | The state file conflicts in git and must be resolved by hand, like any other file. One file per document keeps this rare. |
+| Someone deletes the state file while the document is still there | `bars.met` disappears without a `history` entry: block. A deleted or moved document is a different case and never blocks (section 3). |
+
+## 6. One lifecycle fact: retired
+
+Cairn has no concept of status. It needs one boolean per document, `retired`, supplied by a pack. Retired documents are skipped as check subjects and are used only to raise `upstream-retired` on their dependents. By default it comes from front matter (`archived: true`), together with the optional `version` field used by `unbumped-change`. A pack can derive both from whatever the repository already records, such as a status column in a metadata table.
+
+If a consuming process wants a lifecycle rule such as "a document may be marked final only when it meets `substance` on its current content", that rule lives in the consumer's own CI or skill, for example:
+
+```sh
+status=$(scripts/doc-status "$f")        # the repository's own notion of status
+[ "$status" != "final" ] || cairn check "$f" --bar substance --require-current-attestation
+```
+
+Cairn is not aware that this rule exists.
+
+## 7. Check runner, rule types, findings, and CI
+
+### Rule types
+
+| Type | Declares | Examples |
+|------|----------|----------|
+| `header` | Key, required, pattern, position among the leading `<!-- Key: value -->` comments | A header that a site generator or sync tool requires, supplied by a pack |
+| `section` | Required or forbidden H2, aliases, non-empty, order | Required sections per type; `empty-section` |
+| `pattern` | Regex `find` or `forbid`, scope `body`, `sections:<id>`, `line`; optional `max` | Placeholders; a banned link syntax; a citation format; paragraph over 100 words |
+| `field` | A metadata field from a pack parser: required, values, format | Version numeric; date format |
+| `link` | Resolution, tier direction, `must_reference`, `may_reference` | `broken-link`, `hierarchy-upward`, `missing-derivation` |
+| `pin` | Drift states to findings | `drift-suspect`, `upstream-retired`, `unbumped-change` |
+| `plugin` | Python entry point `check(doc, ctx) -> list[Finding]` | Text-diagram geometry; duplicate H1 across the corpus |
+
+Each rule names `bar` or omits it (advisory). `level` (`error`, `warning`, `note`) is presentation only.
+
+### Finding format
+
+```json
+{
+  "rule": "drift-suspect",
+  "layer": "drift",
+  "bar": "substance",
+  "level": "warning",
+  "doc": "Standards/Code Review.md",
+  "region": { "section": "Values", "line": 41 },
+  "message": "Upstream 'Small Reversible Changes' changed 1.3 -> 1.4 in sections: What This Means, Exceptions.",
+  "fix": "cairn confirm '<path>' --upstream '<upstream path>' --note '…'  |  cairn deviate …",
+  "fingerprint": "sha256:…",
+  "ratchet": "warn",
+  "source": "deterministic"
+}
+```
+
+The fingerprint is `sha256(doc_id, rule_id, section, matched_text)`: no line numbers. `ratchet` is one of `block`, `warn`, `none` and is filled only in CI mode. `--format sarif` emits SARIF 2.1.0 with `partialFingerprints`.
+
+### CI job
+
+Deterministic only. One job: `cairn ci --base <ref>`. It runs the ratchet (section 5), the contract-change report when contracts changed, and exits non-zero on any `block`. It never calls a judge.
+
+## 8. Grader interface
+
+### A fresh judge
+
+The judge is never the agent that drafted the text. The primary transport is a **fresh-context subagent** that receives only the grading request. The second transport is a CLI adapter with a pinned model.
+
+| Transport | How |
+|-----------|-----|
+| Fresh subagent (primary) | `cairn grade <doc> --request` writes `request.json`. The authoring skill spawns a subagent with no conversation history whose entire input is that file. The subagent writes `response.json`. `cairn grade <doc> --accept response.json` validates and stores. |
+| CLI adapter (optional pack) | `cairn grade <doc> --judge cli` shells out with a pinned model, isolated settings, JSON output. For reviewers, batch grading, and calibration. |
+
+Request: `doc` (path, content hash), `criteria[]` (id, item hash, question, evidence instruction, pass and fail anchors), `document_text`, `context[]` (for `upstream-agreement` and `authority-agreement`: the changed passages or the statement, nothing else), `instructions` (verdict vocabulary, evidence must be a verbatim quote, no scores).
+
+Response: `judge` (name, version, transport), `verdicts{criterion -> {verdict: pass|fail|unknown, evidence, note}}`. Validation rejects a response if a criterion is missing, a verdict is outside the vocabulary, or `evidence` is not a substring of the document after whitespace normalisation. Rejected responses are not stored.
+
+### Cache
+
+Verdicts are stored per criterion in the state file, keyed by `(content_hash, criterion item hash, judge version)`, and committed. A contract change that touches one criterion invalidates only that criterion's verdicts. Committing grades makes `check` and CI deterministic: they read; they never ask.
+
+### Calibration
+
+`contracts/calibration/<type>.toml` lists three to five real documents (path and commit) with expected verdicts. `cairn calibrate <type> [--runs 2]` runs the judge and prints agreement per criterion and the flip rate between runs. Run it when a criterion or the judge version changes; the contract records `calibrated_with` and `grade` warns when the judge differs. Start with the four most common types.
+
+### Unknown, flips, overrides, and bias
+
+| Case | Handling |
+|------|----------|
+| `unknown` | Never passes. Fix hint: "the document does not give enough to decide; add the evidence". |
+| Override | `cairn grade <doc> --override <criterion>=pass --by "Name" --note "…"` records a named override in the state file. Cairn applies no permission rule to who may override; it records who did. |
+| Flip on identical input | The cache serves the first verdict. `--fresh` and `calibrate` keep both and report the flip rate; a criterion that flips often has weak anchors, and the fix is in the contract. |
+| Bias | A fresh subagent removes self-enhancement from the drafting transcript: the judge has not seen the author's reasoning or been asked to defend the text. It does not remove model-level leniency toward model-written prose, nor style bias. The calibration set is the only measure of that, and it is small. Treat a pass as "no criterion failed", not as proof of quality. |
+
+## 9. Authorities registry
+
+`.cairn/authorities.toml` lists terms and decisions with exactly one owning document.
+
+```toml
+[[term]]
+name = "Change Window"
+owner = "Standards/Release Process.md"
+section = "Terminology"
+aliases = ["CW"]
+banned = ["release window", "deploy window"]
+
+[[decision]]
+name = "review-approvals"
+owner = "Standards/Code Review.md"
+statement = "A change needs two approvals before merge."
+keywords = ["approvals", "approvers", "sign-off"]
+
+[[external]]
+name = "Semantic Versioning"
+revision = "2.0.0"
+keywords = ["SemVer", "semantic version"]
+```
+
+| Check | Kind | Bar | What it does |
+|-------|------|-----|--------------|
+| `banned-term` | deterministic | structure | A `banned` alias appears. Fix names the term and the owner. |
+| `unlinked-term` | deterministic | none | First body use of a term does not link to the owner. |
+| `duplicate-owner` | deterministic, heuristic | none | A second document defines the term (heading equal to the name, or a `**Term** —` line). |
+| `authority-cites` edge | deterministic | substance (as drift) | Any document containing a decision's `keywords` gets a `cites` edge pinned to the statement hash (or the `external` revision). |
+| `owner-section-drift` | deterministic | none | The owner's named section hash is pinned at `cairn authorities pin`; a change flags the registry entry. |
+| `authority-agreement` | judgment | substance | For each `cites` edge: "Does this passage agree with the statement?" with only the passage and the statement as context. |
+| `authorities suggest` | judgment, proposes only | — | Lists candidate terms a document defines. A person adds the ones that matter. The judge never writes the registry. |
+
+## 10. Agent surface
+
+### The brief
+
+`cairn brief <type|doc>` renders the merged contract as Markdown in about sixty lines: purpose, required sections, what the type must reference, what it must not do, the criteria as plain questions with their passing anchor, the deterministic rules in one line each, which bar each belongs to, and the authorities whose keywords the document uses. The author's agent reads this before writing. The judge is handed the same TOML.
+
+### Commands
+
+| Command | Does | Writes |
+|---------|------|--------|
+| `cairn check <paths \| --changed> [--bar b] [--type t] [--format text\|json\|sarif]` | Rules, drift states, grade lookup, bar verdict | Nothing |
+| `cairn attest <doc> --bar b [--tolerate rule=n --reason …] [--by …]` | Check, then record the bar met | State file |
+| `cairn attest <doc> --lower-to <b\|none> --by … --reason …` | Record a lowering | State file |
+| `cairn grade <doc> [--request \| --accept f \| --judge x \| --override … \| --fresh]` | Grading request and response handling | State file |
+| `cairn impact <doc>` | Depth-1 suspect-now and depth-2 would-become-suspect, by recorded author | Nothing |
+| `cairn confirm`, `cairn deviate` | Section 4 | State file |
+| `cairn brief <type\|doc>` | Section 10 | Nothing |
+| `cairn types [patterns]` | List documents with their resolved type and the key that matched | Nothing |
+| `cairn fix <doc> [--rule r]` | Apply named, reversible fixes (link syntax, header order). Never body prose | The document, on request |
+| `cairn adopt <patterns>` | For the documents that match the paths or globs given (for example `cairn adopt "Standards/**"`): pins at current, `structure` attestations with legacy tolerances | All of the above |
+| `cairn ci --base <ref>` | Section 5 and 7 | Nothing |
+| `cairn sweep` | Whole-corpus report: suspect documents by author, retired upstreams, stale attestations, attestations behind the contract, lowerings and tolerances of the period, age info for zero-upstream documents | Nothing |
+| `cairn calibrate <type>`, `cairn authorities {suggest, pin}` | Sections 8 and 9 | Calibration report; registry pins |
+
+### Where the agent meets it
+
+| Place | Wiring |
+|-------|--------|
+| Authoring skill | Reads `cairn brief` before drafting; runs `cairn check` after each section; spawns the fresh judge for `grade`; offers `attest` and `confirm` when the author is done |
+| Editor hook (on save of a file that is a document) | `cairn check <file>`; under one second; findings where the author works |
+| CI | `cairn ci` |
+| Scheduled job (one) | `cairn sweep`, monthly, posted where the team reads |
+
+## 11. Core and pack boundary
+
+### Core
+
+Model loader, document loader (headers, H2 sections, paragraphs, links through the resolver interface), type resolver, path identity and move following, the seven rule types and the runner, bar verdicts, attestations and the ratchet, finding format and SARIF export, pins and drift states, authorities, grader request/response/cache/calibration, impact, CLI. A default resolver for relative Markdown links and a default `key: value` front-matter parser that can supply `retired` and `version`, so a plain repository works with no pack.
+
+### Pack interface
+
+| Hook | Supplies |
+|------|----------|
+| `resolve(link) -> path` | Link syntax of the repository |
+| `metadata(doc) -> dict` | Fields for `field` rules, plus `retired: bool` and optional `version: str` |
+| `identity(doc) -> str` (optional) | A stable identity other than the path, for a repository that needs one |
+| Rules and plugins | Declared in the pack's own `rules.toml` and Python modules |
+
+### Example packs
+
+| Kind of pack | Contains |
+|--------------|----------|
+| Publish target | `header` rules for what a sync tool requires; a resolver for the target's link syntax; naming rules |
+| Metadata format | A parser for a repository whose metadata is not front matter, for example a table under the title; supplies `retired` and `version` |
+| Diagram check | A `plugin` rule that validates text diagrams |
+| CLI judge (optional) | The command-line judge transport |
+
+## 12. Build order
+
+| Increment | Build | Gain | Risk that remains |
+|-----------|-------|------|-------------------|
+| 1 (days) | Model with bars, contracts with sections and rules, type resolver, move following, `adopt`, `header`/`section`/`pattern`/`field`/`link` rules, the pack interface with one example pack, finding format, `attest` with tolerances, `ci` with the ratchet for the `structure` bar, `brief`. | A gate that blocks. One file per type. | No drift. `substance` cannot be attested yet. |
+| 2 | Pins, drift states, `confirm`, `deviate`, `impact`, `unbumped-change`, `sweep`. Pin everything at current. Drift rules declared at `substance`, reported as warn in CI. | Dependency-driven freshness. Every drift finding has an owner and a diff. | Rubber-stamp confirms. Default authoritative sections over-flag until contracts are tuned. |
+| 3 | Grader: request/response, validation, per-criterion cache, fresh-subagent transport, `attest --bar substance`, overrides, calibration sets for four types; criteria rewritten as binary with anchors for those types. | `substance` becomes attestable and ratcheted. | Judge bias (section 8). Unknown verdicts slow attestation until anchors are good. |
+| 4 | Authorities registry and checks, `upstream-agreement` and `authority-agreement`, the CLI judge pack, SARIF export, contract-change report in CI. | Contradiction checks on candidate pairs only. Reviewer-side grading. | Registry upkeep. Agreement criteria are the least stable. |
+
+## 13. What Cairn must not do
+
+| Must not | Why |
+|----------|-----|
+| Require, read, or write any Cairn-specific marker in a document | Plug and play: a repository adopts Cairn by adding `.cairn/`, and removes it by deleting `.cairn/`. Documents are never configured |
+| Know or read a document's status, or hold any notion of promotion, approval, or publishing | The consumer's process is theirs; Cairn answers "does it meet this bar" |
+| Call a model in CI, in the sweep, or on any run a person or their agent did not ask for | Cost and flakiness; and a gate that needs a model to run is a gate that gets switched off |
+| Block a document that has met no bar | Nothing met, nothing to lose |
+| Block on a finding caused by another document's change | Drift is a judgment for the dependent's author, not a CI failure for a passer-by |
+| Edit document prose | `fix` applies only named, reversible transformations on explicit request |
+| Compute, store, or print a numeric quality score or any corpus aggregate | Scores are unstable and unread |
+| Raise a tolerated count, or let an attestation disappear without a named reason | Shrink-only |
+| Keep a copy or index of document content, or any server process | State is bars, tolerances, pins, grades, deviations, overrides |
+| Hold repository-specific knowledge in core | The pack boundary is the test |
+| Compare all pairs of documents | Candidate pairs come from edges and authority keywords |
+| Send document text anywhere except the configured judge transport, and only on `grade` | Trust boundary in the diagram |
+| Hand the grading request to the agent that drafted the text | Self-grading is the one bias the design can remove |
+| Accept a judge response whose evidence is not in the document | Prevents fabricated evidence from passing a bar |
+
+## Open questions
+
+| Question | Recommendation |
+|----------|----------------|
+| Should `adopt` attest every existing document on day one? | No. Adoption is gradual: a document that has met no bar only gets warnings, so the consumer attests documents one at a time as it brings them into line. `adopt <patterns>` brings in a chosen set, such as one directory at a time. Decided 2026-12-09. |
+| Should a "contract moved" warning turn into a block after a grace period? | No. Keep it a warning and rely on the sweep. A time-based escalation reintroduces the age-threshold noise this design removes. |
+
+## Related
+
+- [Vision](vision.md)
+- [Concept](concept.md)
