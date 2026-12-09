@@ -576,7 +576,7 @@ The design is `docs/research/2026-12-09-grading-cost-design.md`; read the sectio
 ## Item 40b: `--dry-run` totals and `--budget`
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 40a
 - Parallel with: 40c
 - Touches: `internal/cli/grade.go` (`writeDryRun` total line; `--budget` check before each dispatch; `not asked (budget)` label and exit code), `testdata/golden/grade/dry-run*.txt`, `docs/architecture.md` (8: the `--dry-run` paragraph, the flag, and one sentence recommending `section` with its two costs), `CHANGELOG.md`

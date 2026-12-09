@@ -120,6 +120,9 @@ func TestJudgeHelperProcess(t *testing.T) {
 		}
 		a.Quote = extra[0]
 		reportCached = 600
+	case "nocost": // passes with the quote given and reports no cost
+		a.Quote = extra[0]
+		omitCost = true
 	case "short": // a pass whose quote is one word of the document
 		a.Quote = "Review"
 	case "count": // records the call in the file named, then passes
@@ -169,8 +172,14 @@ func sentText(prompt string) string {
 // leaves the key out, as a judge that does not report it does.
 var reportCached int
 
+// omitCost leaves cost_usd out of the usage the helper reports.
+var omitCost bool
+
 func writeResponse(req judge.Request, name, answer string) {
 	usage := map[string]any{"prompt_tokens": 1000, "completion_tokens": 20, "cost_usd": "0.0025"}
+	if omitCost {
+		delete(usage, "cost_usd")
+	}
 	if reportCached > 0 {
 		usage["cached_prompt_tokens"] = reportCached
 	}
@@ -581,6 +590,91 @@ func TestGradeDryRunTotals(t *testing.T) {
 	if strings.Index(out, "would send ") > strings.Index(out, "hint:") {
 		t.Errorf("the hint comes after the total:\n%s", out)
 	}
+}
+
+// --budget stops asking once the reported cost reaches it: the runs made are
+// stored with their events, the rest are printed as not asked, exit 1.
+func TestGradeBudgetStopsAskingAtTheAmount(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "count", calls)
+	code, out, errOut := grade(t, root, nil, codeReview, "--budget", "0.005")
+	if code != ExitFail || errOut != "" {
+		t.Fatalf("exit %d, want %d\n%s%s", code, ExitFail, out, errOut)
+	}
+	golden(t, "grade/budget.txt", []byte(out))
+	if n := strings.Count(readFile(t, calls), "\n"); n != 2 {
+		t.Errorf("%d calls, want 2", n)
+	}
+	st, err := state.Load(root, codeReview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := 0
+	for _, e := range st.History {
+		if e.Event == state.EventGrade {
+			events++
+		}
+	}
+	if events != 2 || len(st.Grades) != 2 {
+		t.Errorf("%d grade events and %d graded criteria, want 2 and 2", events, len(st.Grades))
+	}
+	// A second run asks only what is left.
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := grade(t, root, nil, codeReview, "--budget", "1"); code != ExitOK {
+		t.Fatalf("second run: exit %d\n%s%s", code, out, errOut)
+	}
+	if n := strings.Count(readFile(t, calls), "\n"); n != 2 {
+		t.Errorf("second run made %d calls, want 2", n)
+	}
+}
+
+// A judge that reports no cost cannot be held to a budget: the run stops
+// after its first response, which is kept, and exits 2.
+func TestGradeBudgetNeedsACost(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "nocost", purposeQuote)
+	code, out, errOut := grade(t, root, nil, codeReview, "--budget", "5")
+	if code != ExitUsage || !strings.Contains(errOut, "the judge reports no cost, so --budget cannot be kept") {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	if strings.Count(out, "not asked ") != 3 || !strings.Contains(out, "stopped: the judge reports no cost") {
+		t.Errorf("output:\n%s", out)
+	}
+	st, err := state.Load(root, codeReview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Grades) != 1 {
+		t.Errorf("%d criteria stored, want the first response's 1", len(st.Grades))
+	}
+}
+
+func TestGradeBudgetUsageErrors(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "pass", purposeQuote)
+	reqDir := filepath.Join(t.TempDir(), "req")
+	for _, args := range [][]string{
+		{codeReview, "--budget", "0.01", "--dry-run"},
+		{codeReview, "--budget", "0.01", "--request", reqDir},
+		{codeReview, "--budget", "0.01", "--accept", "x.json"},
+		{codeReview, "--budget", "0.01", "--override", "reusable=pass", "--reason", "r"},
+		{codeReview, "--budget", "0"},
+		{codeReview, "--budget", "0.00"},
+		{codeReview, "--budget", "-1"},
+		{codeReview, "--budget", "abc"},
+		{codeReview, "--budget", "1e3"},
+		{codeReview, "--budget", "1/2"},
+		{codeReview, "--budget", "1."},
+	} {
+		code, out, errOut := grade(t, root, nil, args...)
+		if code != ExitUsage || out != "" || !strings.Contains(errOut, "--budget") {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out, errOut)
+		}
+	}
+	noState(t, root, codeReview)
 }
 
 // A retired or untracked document is refused before any call.

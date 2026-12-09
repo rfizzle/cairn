@@ -51,6 +51,7 @@ type gradeArgs struct {
 	runs                      int    // runs a criterion should have, from 1 to maxRuns
 	runsSet                   bool   // --runs was given
 	fresh                     bool   // add one run beside the stored ones
+	budget                    string // --budget: the most the judge may report in cost_usd over this invocation, a positive decimal; "" for none
 	uncalibrated              bool   // grade a type whose calibration names another judge or prompt
 	request                   string // --request: the directory to write request files to
 	accept                    bool   // --accept: the positional arguments after the document are response files
@@ -94,6 +95,7 @@ func runGrade(args []string, env Env) int {
 	fs.BoolVar(&g.showPrompt, "show-prompt", false, "with --dry-run, print the first prompt that would be sent")
 	fs.IntVar(&g.runs, "runs", 1, fmt.Sprintf("ask the judge until each criterion has this many `n` runs for the content now, 1 to %d; the majority decides", maxRuns))
 	fs.BoolVar(&g.fresh, "fresh", false, "add one new run beside the stored ones, even when enough exist, and skip nothing for an override")
+	fs.StringVar(&g.budget, "budget", "", "stop asking once the cost_usd the judge reported in this run reaches this `amount`, a positive decimal in the unit of cost_usd; the criteria left are printed as not asked")
 	fs.BoolVar(&g.uncalibrated, "uncalibrated", false, "grade a type whose calibration names another judge or prompt; each grade event records it")
 	fs.StringVar(&g.request, "request", "", "write one request file per criterion and run to this empty or new `dir`, for a grader with a fresh context; run no judge and write no state")
 	fs.BoolVar(&g.accept, "accept", false, "store the response files named after the document, each checked against a request built again from the document now")
@@ -111,6 +113,10 @@ func runGrade(args []string, env Env) int {
 	}
 	if g.file() {
 		fmt.Fprintln(env.Stderr, "cairn grade: --override runs no judge; it takes no --request or --accept")
+		return ExitUsage
+	}
+	if g.budget != "" {
+		fmt.Fprintln(env.Stderr, "cairn grade: --override runs no judge; it takes no --budget")
 		return ExitUsage
 	}
 	if g.runsSet || g.fresh {
@@ -381,6 +387,39 @@ type gradeRun struct {
 	// uncalibrated is, for each type graded with --uncalibrated past the
 	// gate, the reason its grade events record.
 	uncalibrated map[string]string
+	// budget is --budget, nil when none. spent is the cost the judge
+	// reported over this invocation. stop is why no further call is made:
+	// "" while calls go on, else stopBudget or stopNoCost.
+	budget *big.Rat
+	spent  big.Rat
+	stop   string
+}
+
+// Why a run stops asking before every criterion is asked.
+const (
+	stopBudget = "budget"
+	stopNoCost = "no cost"
+)
+
+// parseBudget reads --budget: a positive decimal such as 0.25, nil for "".
+// A fraction, an exponent or a sign is refused, so the amount reads the same
+// as the cost_usd it is compared with.
+func parseBudget(s string) (*big.Rat, error) {
+	if s == "" {
+		return nil, nil
+	}
+	whole, frac, dotted := strings.Cut(s, ".")
+	digits := func(t string) bool {
+		return t != "" && strings.Trim(t, "0123456789") == ""
+	}
+	if len(s) > maxCost || !digits(whole) || (dotted && !digits(frac)) {
+		return nil, fmt.Errorf("--budget %s: want a positive decimal such as 0.25", printable(s))
+	}
+	v, ok := new(big.Rat).SetString(s)
+	if !ok || v.Sign() <= 0 {
+		return nil, fmt.Errorf("--budget %s: want a positive decimal such as 0.25", printable(s))
+	}
+	return v, nil
 }
 
 // gradePlan is one document to grade: its criteria in contract order, each
@@ -407,6 +446,8 @@ type gradeCall struct {
 	skipped  bool            // an override stands and --fresh is not given: nothing is asked
 	beaten   bool            // the criterion's own test says n/a, and the override decides instead
 	section  string          // the section id the criterion names, "" for the whole document
+	unasked  int             // runs left unasked because the run stopped under --budget
+	stopped  string          // why: stopBudget or stopNoCost; "" when nothing was left unasked
 	absent   bool            // the criterion names a section the document lacks: nothing is asked or stored
 	na       string          // why the criterion does not apply to the document now: nothing is asked or stored; "" when it applies
 	read     bar.Grade       // what check reads for the criterion
@@ -457,6 +498,12 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 		return usage("--request and --accept take no --dry-run or --show-prompt: --request runs nothing already")
 	case g.accept && len(paths) < 2:
 		return usage("--accept names the document, then one or more response files")
+	case g.budget != "" && (g.dryRun || g.file()):
+		return usage("--budget limits the cost of calls to a judge: it takes no --dry-run, --request or --accept, which make none")
+	}
+	budget, err := parseBudget(g.budget)
+	if err != nil {
+		return usage("%v", err)
 	}
 	var files []string
 	if g.accept {
@@ -491,7 +538,7 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 	if err != nil {
 		return usage("%v", err)
 	}
-	r := &gradeRun{env: env, ws: ws, g: g, prompt: judge.PromptHash(), date: env.Now().Format("2006-01-02"), transport: execjudge.Transport}
+	r := &gradeRun{env: env, ws: ws, g: g, prompt: judge.PromptHash(), date: env.Now().Format("2006-01-02"), transport: execjudge.Transport, budget: budget}
 	if g.file() {
 		r.transport = judge.TransportFile
 	}
@@ -924,9 +971,15 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 	for i := range p.calls {
 		c := &p.calls[i]
 		for _, req := range c.reqs {
+			if r.stop != "" {
+				c.unasked++
+				c.stopped = r.stop
+				continue
+			}
 			a := askedRun{}
 			resp, err := r.judge.Grade(ctx, req)
 			if err == nil {
+				r.count(resp)
 				// The pin is enforced here: a response from any other judge is
 				// rejected, and nothing of it is stored.
 				a.res, err = judge.Validate(req, resp, r.pin)
@@ -967,8 +1020,41 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 		if (c.hasRead && c.read.Verdict != bar.GradePass && c.read.Verdict != bar.GradeNA) || c.absent {
 			code = max(code, ExitFail)
 		}
+		// A criterion left unasked is not graded, whatever it read before.
+		if c.unasked > 0 {
+			code = max(code, ExitFail)
+		}
+	}
+	if r.stop == stopNoCost {
+		code = max(code, ExitUsage)
 	}
 	return code
+}
+
+// count adds the cost a response reports to what this invocation has spent
+// and, under --budget, decides whether another call may be made: not once
+// the budget is reached, and not at all after a response that reports no
+// cost, since the budget could not be kept.
+//
+// See docs/architecture.md#the-exec-judge.
+func (r *gradeRun) count(resp judge.Response) {
+	if r.budget == nil || r.stop != "" {
+		return
+	}
+	var cost string
+	if resp.Usage != nil {
+		cost = boundedUsage(*resp.Usage).CostUSD
+	}
+	v, ok := new(big.Rat).SetString(cost)
+	if !ok || cost == "" {
+		r.stop = stopNoCost
+		fmt.Fprintln(r.env.Stderr, "cairn grade: the judge reports no cost, so --budget cannot be kept: the judge command must report usage.cost_usd; no further call is made")
+		return
+	}
+	r.spent.Add(&r.spent, v)
+	if r.spent.Cmp(r.budget) >= 0 {
+		r.stop = stopBudget
+	}
 }
 
 // runLabel names run i of the requests, " (run 2)", for a call that is not
@@ -1138,6 +1224,8 @@ func boundedUsage(u judge.Usage) judge.Usage {
 // gradeCounts are the totals of one document's report.
 type gradeCounts struct {
 	pass, fail, unknown, calls, reused, skipped, absent, na, rejected int
+	notAsked, unaskedRuns                                             int    // criteria wholly unasked, and runs unasked, after a stop under --budget
+	stop                                                              string // how the run stopped under --budget, set when a run was left unasked
 	promptTokens, completionTokens, cachedTokens                      int
 	cost                                                              *big.Rat // nil when no call reported one
 	file                                                              bool     // the calls were response files accepted
@@ -1161,11 +1249,14 @@ func (n *gradeCounts) add(c gradeCall) {
 	default:
 		n.unknown++
 	}
+	n.unaskedRuns += c.unasked
 	switch {
 	case c.skipped:
 		n.skipped++
 	case c.absent:
 		n.absent++
+	case c.unasked > 0 && len(c.asked) == 0:
+		n.notAsked++
 	case len(c.asked) == 0:
 		n.reused++
 	}
@@ -1207,6 +1298,9 @@ func (n gradeCounts) String() string {
 	if n.rejected > 0 {
 		s += fmt.Sprintf(", %d rejected", n.rejected)
 	}
+	if n.notAsked > 0 {
+		s += fmt.Sprintf(", %d not asked", n.notAsked)
+	}
 	if n.promptTokens+n.completionTokens > 0 || n.cost != nil {
 		s += fmt.Sprintf("; %d prompt tokens, %d completion tokens", n.promptTokens, n.completionTokens)
 		if n.cachedTokens > 0 {
@@ -1215,6 +1309,9 @@ func (n gradeCounts) String() string {
 		if n.cost != nil {
 			s += ", $" + n.cost.FloatString(4)
 		}
+	}
+	if n.unaskedRuns > 0 {
+		s += "; " + n.stop
 	}
 	return s
 }
@@ -1226,6 +1323,12 @@ func (r *gradeRun) report(p *gradePlan, verdict string) string {
 	var b strings.Builder
 	r.writeHeader(&b, p)
 	n := gradeCounts{file: r.transport == judge.TransportFile}
+	switch r.stop {
+	case stopBudget:
+		n.stop = "stopped at the budget of " + r.g.budget
+	case stopNoCost:
+		n.stop = "stopped: the judge reports no cost, so --budget cannot be kept"
+	}
 	r.byLayer(p, func(c gradeCall) {
 		writeCall(&b, p.doc, c, r.transport)
 		if c.item.ID != "" {
@@ -1316,6 +1419,7 @@ const (
 	labelReuse    = "reuse"
 	labelSkip     = "skip"
 	labelAbsent   = "absent"
+	labelNotAsked = "not asked"
 	labelNA       = "n/a"
 	detailIndent  = "           "
 )
@@ -1328,6 +1432,14 @@ func (c gradeCall) skipNote() string {
 		s += ": reads " + printable(c.override.Verdict) + "; the test of the criterion says n/a"
 	}
 	return s
+}
+
+// stoppedNote says why a criterion was left unasked.
+func (c gradeCall) stoppedNote() string {
+	if c.stopped == stopNoCost {
+		return "the judge reports no cost, so --budget cannot be kept"
+	}
+	return "budget reached"
 }
 
 // absentNote says why a criterion that names a section is not graded.
@@ -1358,6 +1470,10 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall, transport st
 		return
 	}
 	runs := c.runs()
+	if len(runs) == 0 && c.unasked > 0 && len(c.asked) == 0 {
+		fmt.Fprintf(b, "  %-8s %s   %s\n", labelNotAsked, id, c.stoppedNote())
+		return
+	}
 	if len(runs) == 0 {
 		// Every call was rejected, and nothing was stored before.
 		fmt.Fprintf(b, "  %-8s %s\n", labelRejected, id)
@@ -1394,6 +1510,9 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall, transport st
 		}
 	}
 	c.writeRejected(b)
+	if c.unasked > 0 {
+		fmt.Fprintf(b, "%snote:   %s not asked: %s\n", detailIndent, counted(c.unasked, "run", "runs"), c.stoppedNote())
+	}
 	if c.override != nil {
 		fmt.Fprintf(b, "%snote:   overridden by %s on %s: this run does not change it\n", detailIndent, printable(c.override.By), printable(c.override.Date))
 	}

@@ -1,0 +1,22 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
+
+universal
+  pass     single-purpose
+           quote:  "Review exists to keep changes small and reversible."
+           reason: The passage settles it.
+
+tier: canonical
+  pass     reusable
+           quote:  "Review exists to keep changes small and reversible."
+           reason: The passage settles it.
+
+type: standard
+  not asked value-derivation   budget reached
+  not asked prescriptive-precision   budget reached
+
+graded 2 criteria: 2 pass, 0 fail, 0 unknown; 2 calls, 0 reused, 2 not asked; 2000 prompt tokens, 40 completion tokens, $0.0050; stopped at the budget of 0.005
+structure: PASS (1 advisory)      substance: FAIL (2 criteria)

@@ -58,6 +58,7 @@ Reference pages:
 Grading cost:
 
 - `cairn grade --dry-run`: end with the characters it would send in all, how many of them are the shared prefix repeated (what a provider's prompt cache can serve), and, for a long document sent whole, a hint that a criterion naming a `section` sends only that section.
+- `cairn grade --budget <amount>`: stop asking once the `cost_usd` the judge reported in the run reaches the amount; the verdicts made stay stored, the criteria left are printed `not asked`, and the run exits 1. A judge that reports no cost is refused after its first response, with exit 2. It goes with none of `--dry-run`, `--request`, `--accept` and `--override`.
 
 Examples:
 
