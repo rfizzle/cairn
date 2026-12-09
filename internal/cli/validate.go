@@ -101,6 +101,17 @@ func (v validation) count(severity string) int {
 func validateTree(fsys fs.FS, root string) validation {
 	var v validation
 
+	// A directory with no model file is not a valid configuration. The other
+	// commands run on the defaults there; validate exists to say the file an
+	// author meant to write is absent.
+	if _, err := fs.Stat(fsys, model.File); errors.Is(err, fs.ErrNotExist) {
+		v.Problems = []problem{{Severity: severityError, Stage: stageModel, File: model.File,
+			Message: "the file does not exist; there is no configuration to validate here"}}
+		v.Skipped = []string{stageContract, stageRule}
+		v.finish()
+		return v
+	}
+
 	// Stage 1: the model. A partial model on error still names the packs.
 	m, err := model.Load(fsys)
 	modelErrs := diagnose(stageModel, err)

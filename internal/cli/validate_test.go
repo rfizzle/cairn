@@ -122,6 +122,14 @@ func TestValidateNamedDirNeedsNoGit(t *testing.T) {
 	if code := Run([]string{"validate", dir}, env); code != ExitOK {
 		t.Fatalf("exit code = %d; %q %q", code, out, errOut)
 	}
+	empty := t.TempDir()
+	out.Reset()
+	if code := Run([]string{"validate", empty}, env); code != ExitUsage {
+		t.Errorf("a directory with no model file exits %d, want %d", code, ExitUsage)
+	}
+	if !strings.Contains(out.String()+errOut.String(), "does not exist") {
+		t.Errorf("no model file: output does not say so: %q %q", out, errOut)
+	}
 	if code := Run([]string{"validate", filepath.Join(dir, "missing")}, env); code != ExitUsage {
 		t.Errorf("a missing directory exits %d, want %d", code, ExitUsage)
 	}
