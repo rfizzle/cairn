@@ -160,7 +160,7 @@ func TestCIListsAnNAOverrideRemovedWithItsEvent(t *testing.T) {
 // calibrate does not list an n/a override as unlabelled: it feeds no label.
 func TestCalibrateDoesNotListAnNAOverride(t *testing.T) {
 	root := handbook(t, true)
-	withTextJudge(t, root, append(anchorRules, exampleRules...)...)
+	withTextJudge(t, root, exampleRules...)
 	if code, out, errOut := grade(t, root, nil, testing_, "--override", "single-purpose=n/a", "--reason", "no purpose"); code != ExitOK || strings.Contains(out, "[[example]]") {
 		t.Fatalf("override: exit %d\n%s%s", code, out, errOut)
 	}

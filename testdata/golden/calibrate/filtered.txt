@@ -1,10 +1,6 @@
 Type       standard   (labelled set .cairn/calibration/standard.toml)
 Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
-Runs       1 for each anchor and example
-
-anchor check: both anchors of each criterion, graded as text
-  The anchors are in the prompt, so passing shows the judge and its wrapper follow the rubric; it does not measure accuracy on documents.
-  pass     single-purpose   pass anchor: pass   fail anchor: fail
+Runs       1 for each example
 
 labelled set: how often the judge agreed with the labels
   A rate needs 5 examples in a class; a useful set holds 30 to 100 for each type. An unknown answer is in its class but is not an agreement.
@@ -12,6 +8,7 @@ labelled set: how often the judge agreed with the labels
   single-purpose   1, 1                  1 of 1, too few to state a rate   0 of 1, too few to state a rate   0         -
   disagreements:
     .cairn/calibration/standard.toml:34   single-purpose   labelled fail, graded pass
+  every labelled fail was graded pass: check the wrapper and its model before pasting the value
 
 stale labels: skipped, never graded against text nobody labelled
   none
@@ -19,6 +16,5 @@ stale labels: skipped, never graded against text nobody labelled
 overrides with no example: paste the block cairn grade --override printed into the labelled set
   none
 
-calibrated 1 criterion: 2 anchors, 2 examples, 0 stale; 4 calls, 0 rejected
-anchor check: PASS
+calibrated 1 criterion: 2 examples on 1, 0 with none, 0 stale; 2 calls, 0 rejected
 calibrated_with: withheld: this run covered 1 of 4 criteria of standard, and the value is of the whole type; run without --criterion

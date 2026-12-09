@@ -21,19 +21,11 @@ import (
 	"github.com/rfizzle/cairn/internal/state"
 )
 
-// The two anchor cases of a criterion.
-const (
-	passAnchor = "pass anchor"
-	failAnchor = "fail anchor"
-)
-
-// calCase is one thing calibrate grades: an anchor of a criterion, or an
-// example of the labelled set, with the verdict a person expects; then, once
-// asked, what each run gave.
+// calCase is one thing calibrate grades: an example of the labelled set, with
+// the verdict a person expects; then, once asked, what each run gave.
 type calCase struct {
 	item   contract.Item
-	label  string // passAnchor, failAnchor, or the example's file:line
-	anchor bool
+	label  string // the example's file:line
 	doc    string // the document an example names, "" for text
 	sent   string // what is sent: the text, a document, or a section of either
 	expect string // pass or fail
@@ -74,15 +66,17 @@ type naExample struct {
 }
 
 // runCalibrate is `cairn calibrate <type> [--criterion ID]... [--runs N]`,
-// which grades both anchors of every criterion of the type and every example
-// of its labelled set through the configured judge, and prints the anchor
-// check, the agreement with the labels, the stale labels, the overrides no
-// example records, and last the calibrated_with value to paste. It writes
-// nothing. Exit 0 when the anchor check passes, 1 when a fail anchor was
-// graded pass, 2 for a usage or configuration error or a rejected call. With
-// --criterion the calibrated_with line is withheld, since the value is of the
-// whole type; with --dry-run it lists what would be sent and sends nothing.
-// calibrate is, with grade, the only command that runs a judge.
+// which grades every example of the type's labelled set through the
+// configured judge, and prints the agreement with the labels, the stale
+// labels, the overrides no example records, and last the calibrated_with
+// value to paste. It writes nothing. The value is stated only when the run
+// covered the whole type, no call was rejected, and the examples sent were
+// two-sided (calibration.TwoSided). Exit 0 when the value was printed, or
+// withheld only because --criterion limited the run; 1 when it was withheld
+// because the set is below the minimum, or the type has no labelled set, in
+// which case no call is made; 2 for a usage or configuration error or a
+// rejected call. With --dry-run it lists what would be sent and sends
+// nothing. calibrate is, with grade, the only command that runs a judge.
 //
 // See docs/architecture.md#calibration.
 func runCalibrate(args []string, env Env) int {
@@ -90,8 +84,8 @@ func runCalibrate(args []string, env Env) int {
 	fs.SetOutput(env.Stderr)
 	var criteria listFlag
 	fs.Var(&criteria, "criterion", "calibrate only this criterion `id`; repeatable")
-	runs := fs.Int("runs", 1, fmt.Sprintf("grade each anchor and example `n` times, 1 to %d, and count the examples whose runs disagree", maxRuns))
-	dryRun := fs.Bool("dry-run", false, "list the anchors and examples that would be sent, and the stale ones; send nothing and write nothing")
+	runs := fs.Int("runs", 1, fmt.Sprintf("grade each example `n` times, 1 to %d, and count the examples whose runs disagree", maxRuns))
+	dryRun := fs.Bool("dry-run", false, "list the examples that would be sent, and the stale ones; send nothing and write nothing")
 	usage := func(format string, args ...any) int {
 		for _, line := range strings.Split(fmt.Sprintf(format, args...), "\n") {
 			fmt.Fprintln(env.Stderr, "cairn calibrate: "+line)
@@ -163,6 +157,14 @@ func runCalibrate(args []string, env Env) int {
 		}
 		return ExitOK
 	}
+	if !labelled {
+		// With no labelled set there is nothing to measure: no call is made.
+		r := calibrationReport{typ: typ, pin: e.Model, stamp: calibrationStamp(ws, typ, e.Model), runs: *runs, items: items, criteriaTotal: total}
+		if _, err := io.WriteString(env.Stdout, r.String()); err != nil {
+			return ExitUsage
+		}
+		return ExitFail
+	}
 	// State is read before any call, so a state file that cannot be read
 	// costs no call.
 	unlabelled, err := unlabelledOverrides(ws, typ, set, items)
@@ -214,34 +216,37 @@ func runCalibrate(args []string, env Env) int {
 
 	r := calibrationReport{typ: typ, set: set, labelled: labelled, pin: cfg.Model, stamp: calibrationStamp(ws, typ, cfg.Model), runs: *runs,
 		items: items, cases: cases, stale: stale, na: na, unlabelled: unlabelled, rejected: rejected, criteriaTotal: total}
-	failed := r.anchorFailures()
 	if _, err := io.WriteString(env.Stdout, r.String()); err != nil {
 		return ExitUsage
 	}
 	switch {
 	case rejected > 0:
 		return ExitUsage
-	case len(failed) > 0:
+	case r.partial():
+		return ExitOK
+	}
+	if ok, _ := r.twoSided(); !ok {
 		return ExitFail
 	}
 	return ExitOK
 }
 
-// calibrationCases are the anchors of each criterion, then the examples of
-// the set for those criteria in file order, each with its requests: through
-// judge.NewRequest, as a document's, so the prompt, the quote rule and the
-// pin are the ones grade uses. An example whose document is gone, or whose
-// content is not the one labelled, is returned as stale and never asked.
+// calibrationCases are the examples of the set for the criteria asked, in
+// file order, each with its requests: through judge.NewRequest, as a
+// document's, so the prompt, the quote rule and the pin are the ones grade
+// uses. An example whose document is gone, or whose content is not the one
+// labelled, is returned as stale and never asked. The anchors are not cases:
+// an anchor describes a passing or failing document and is not one, so it is
+// in every prompt and never graded.
 //
-// A criterion that names a section is asked as grade asks it: an anchor or a
-// text example is sent as the body of that section, under the first heading
-// the section matches, through the section request; a document example is
-// graded on that section of the document, and is stale when it lacks it.
+// A criterion that names a section is asked as grade asks it: a text example
+// is sent as the body of that section, under the first heading the section
+// matches, through the section request; a document example is graded on that
+// section of the document, and is stale when it lacks it.
 //
 // A criterion with applies_when is asked as check reads it: an example it does
 // not apply to (rule.Applies for a document, rule.AppliesToText for a passage)
-// is returned as not applicable and never asked. The anchors always apply:
-// validate requires a find pattern to match both.
+// is returned as not applicable and never asked.
 func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, items []contract.Item, runs int) ([]calCase, []staleExample, []naExample, error) {
 	var cases []calCase
 	var stale []staleExample
@@ -287,15 +292,6 @@ func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, 
 	byID := map[string]contract.Item{}
 	for _, it := range items {
 		byID[it.ID] = it
-		for _, a := range []struct{ label, key, expect string }{
-			{passAnchor, "pass_anchor", bar.GradePass}, {failAnchor, "fail_anchor", bar.GradeFail},
-		} {
-			text, _ := it.Fields[a.key].(string)
-			doc := judge.Doc{Path: it.File, ContentHash: hash.Content([]byte(text))}
-			if err := add(calCase{item: it, label: a.label, anchor: true, expect: a.expect}, doc, heading(it), text); err != nil {
-				return nil, nil, nil, err
-			}
-		}
 	}
 	for _, ex := range set.Examples {
 		it, ok := byID[ex.Criterion]
@@ -435,25 +431,22 @@ type calibrationReport struct {
 // partial is true when the run did not cover every criterion of the type.
 func (r calibrationReport) partial() bool { return len(r.items) < r.criteriaTotal }
 
-// dryRunString is the plan of a dry run: every anchor and example that would
-// be sent, with what is sent of it and how many runs, then the stale labels.
-// It prints no calibrated_with value, since nothing was measured.
+// dryRunString is the plan of a dry run: every example that would be sent,
+// with what is sent of it and how many runs, then the stale labels. It prints
+// no calibrated_with value, since nothing was measured.
 func (r calibrationReport) dryRunString() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-10s %s\n", "Type", r.typ)
 	fmt.Fprintf(&b, "%-10s %s (%s), prompt %s\n", "Judge", r.pin, execjudge.Transport, shortHash(judge.PromptHash()))
-	fmt.Fprintf(&b, "%-10s %d for each anchor and example\n", "Runs", r.runs)
+	fmt.Fprintf(&b, "%-10s %d for each example\n", "Runs", r.runs)
 	b.WriteString("\ndry run: nothing is sent and nothing is written\n\nwould send:\n")
 	width := 0
 	for _, c := range r.cases {
 		width = max(width, len(c.item.ID))
 	}
-	calls, examples := 0, 0
+	calls := 0
 	for _, c := range r.cases {
 		calls += len(c.reqs)
-		if !c.anchor {
-			examples++
-		}
 		fmt.Fprintf(&b, "  %-*s   %s   %s   %s\n", width, c.item.ID, c.label, c.sent, counted(len(c.reqs), "run", "runs"))
 	}
 	if r.labelled {
@@ -466,8 +459,8 @@ func (r calibrationReport) dryRunString() string {
 		}
 	}
 	r.writeNotApplicable(&b)
-	fmt.Fprintf(&b, "\nwould calibrate %s: %s, %s, %d stale%s; %s\n",
-		counted(len(r.items), "criterion", "criteria"), plural(2*len(r.items), "anchor"), plural(examples, "example"), len(r.stale), r.naCount(), plural(calls, "call"))
+	fmt.Fprintf(&b, "\nwould calibrate %s: %s, %d stale%s; %s\n",
+		counted(len(r.items), "criterion", "criteria"), plural(len(r.cases), "example"), len(r.stale), r.naCount(), plural(calls, "call"))
 	return b.String()
 }
 
@@ -491,33 +484,36 @@ func (r calibrationReport) naCount() string {
 	return fmt.Sprintf(", %d not applicable", len(r.na))
 }
 
-// anchorFailures are the criteria whose fail anchor was graded pass in any
-// run: a judge that passes one is broken, whatever the majority says.
-func (r calibrationReport) anchorFailures() []string {
-	var out []string
+// twoSided applies the minimum of calibration.TwoSided to the examples sent.
+func (r calibrationReport) twoSided() (bool, string) {
+	pass, fail := 0, 0
 	for _, c := range r.cases {
-		if c.anchor && c.expect == bar.GradeFail && slices.Contains(c.got, bar.GradePass) {
-			out = append(out, c.item.ID)
+		if c.expect == bar.GradePass {
+			pass++
+		} else {
+			fail++
 		}
 	}
-	return out
+	return calibration.TwoSided(pass, fail)
 }
 
-// anchor is the case of the criterion id with label.
-func (r calibrationReport) anchor(id, label string) calCase {
-	for _, c := range r.cases {
-		if c.anchor && c.item.ID == id && c.label == label {
-			return c
+// measured is the number of criteria asked that had at least one example
+// sent; the rest have none, and the value says nothing about them.
+func (r calibrationReport) measured() int {
+	n := 0
+	for _, it := range r.items {
+		if slices.ContainsFunc(r.cases, func(c calCase) bool { return c.item.ID == it.ID }) {
+			n++
 		}
 	}
-	return calCase{}
+	return n
 }
 
 func (r calibrationReport) String() string {
 	var b strings.Builder
 	file := "labelled set " + calibration.File(r.typ)
 	if !r.labelled {
-		file = "no labelled set: " + calibration.File(r.typ) + " does not exist, so the anchor check runs alone"
+		file = "no labelled set: " + calibration.File(r.typ) + " does not exist; write one (docs/reference/calibration.md) before this type can be calibrated"
 	}
 	fmt.Fprintf(&b, "%-10s %s   (%s)\n", "Type", r.typ, file)
 	judgeLine := fmt.Sprintf("%-10s %s (%s), prompt %s", "Judge", r.pin, execjudge.Transport, shortHash(judge.PromptHash()))
@@ -525,18 +521,19 @@ func (r calibrationReport) String() string {
 		judgeLine += ", section prompt " + shortHash(judge.SectionPromptHash())
 	}
 	b.WriteString(judgeLine + "\n")
-	fmt.Fprintf(&b, "%-10s %d for each anchor and example\n", "Runs", r.runs)
+	if !r.labelled {
+		b.WriteString("\nno call was made\ncalibrated_with: withheld: the type has no labelled set\n")
+		return b.String()
+	}
+	fmt.Fprintf(&b, "%-10s %d for each example\n", "Runs", r.runs)
 
-	r.writeAnchors(&b)
-	if r.labelled {
-		r.writeAgreement(&b)
-		b.WriteString("\nstale labels: skipped, never graded against text nobody labelled\n")
-		if len(r.stale) == 0 {
-			b.WriteString("  none\n")
-		}
-		for _, s := range r.stale {
-			fmt.Fprintf(&b, "  %s   %s   %s\n", s.label, s.criterion, s.why)
-		}
+	r.writeAgreement(&b)
+	b.WriteString("\nstale labels: skipped, never graded against text nobody labelled\n")
+	if len(r.stale) == 0 {
+		b.WriteString("  none\n")
+	}
+	for _, s := range r.stale {
+		fmt.Fprintf(&b, "  %s   %s   %s\n", s.label, s.criterion, s.why)
 	}
 	r.writeNotApplicable(&b)
 	b.WriteString("\noverrides with no example: paste the block cairn grade --override printed into the labelled set\n")
@@ -547,69 +544,31 @@ func (r calibrationReport) String() string {
 		fmt.Fprintf(&b, "  %s   %s   %s by %s on %s, content %s\n", u.path, u.criterion, u.o.Verdict, printable(u.o.By), printable(u.o.Date), shortHash(u.o.ContentHash))
 	}
 
-	calls, examples := 0, 0
+	calls := 0
 	for _, c := range r.cases {
 		calls += len(c.reqs)
-		if !c.anchor {
-			examples++
-		}
 	}
-	fmt.Fprintf(&b, "\ncalibrated %s: %s, %s, %d stale%s; %s, %d rejected\n",
-		counted(len(r.items), "criterion", "criteria"), plural(2*len(r.items), "anchor"), plural(examples, "example"), len(r.stale), r.naCount(), plural(calls, "call"), r.rejected)
-	failed := r.anchorFailures()
+	measured := r.measured()
+	none := len(r.items) - measured
+	fmt.Fprintf(&b, "\ncalibrated %s: %s on %d, %d with none, %d stale%s; %s, %d rejected\n",
+		counted(len(r.items), "criterion", "criteria"), plural(len(r.cases), "example"), measured, none, len(r.stale), r.naCount(), plural(calls, "call"), r.rejected)
+	// The reasons to withhold the value, in the order they are stated.
+	ok, why := r.twoSided()
 	switch {
-	case len(failed) > 0:
-		fmt.Fprintf(&b, "anchor check: FAIL: the fail anchor of %s was graded pass\n", strings.Join(failed, ", "))
 	case r.rejected > 0:
-		b.WriteString("anchor check: not complete: a call was rejected\n")
-	default:
-		b.WriteString("anchor check: PASS\n")
-	}
-	if len(failed) > 0 || r.rejected > 0 {
-		b.WriteString("calibrated_with: withheld until the anchor check passes with no call rejected\n")
-	} else if r.partial() {
+		b.WriteString("calibrated_with: withheld: a call was rejected, so the set was not measured whole; run calibrate again\n")
+	case r.partial():
 		fmt.Fprintf(&b, "calibrated_with: withheld: this run covered %d of %d criteria of %s, and the value is of the whole type; run without --criterion\n",
 			len(r.items), r.criteriaTotal, r.typ)
-	} else {
+	case !ok:
+		fmt.Fprintf(&b, "calibrated_with: withheld: %s; a value needs at least one labelled pass and one labelled fail sent\n", why)
+	default:
+		if none > 0 {
+			fmt.Fprintf(&b, "%d of %d criteria have no example; the value says nothing about them\n", none, len(r.items))
+		}
 		fmt.Fprintf(&b, "calibrated_with = %s\n", tomlString(r.stamp))
 	}
 	return b.String()
-}
-
-// writeAnchors prints the anchor check: one line per criterion, with a why
-// for an anchor the judge did not grade as written.
-func (r calibrationReport) writeAnchors(b *strings.Builder) {
-	b.WriteString("\nanchor check: both anchors of each criterion, graded as text\n")
-	b.WriteString("  The anchors are in the prompt, so passing shows the judge and its wrapper follow the rubric; it does not measure accuracy on documents.\n")
-	width := 0
-	for _, it := range r.items {
-		width = max(width, len(it.ID))
-	}
-	for _, it := range r.items {
-		p, f := r.anchor(it.ID, passAnchor), r.anchor(it.ID, failAnchor)
-		var why []string
-		label := labelPass
-		if slices.Contains(f.got, bar.GradePass) {
-			label = labelFail
-			why = append(why, "the fail anchor was graded pass: a judge that passes a fail anchor is broken; check the wrapper and its model before grading")
-		}
-		if v := p.verdict(); v != "" && v != bar.GradePass {
-			if label == labelPass {
-				label = "note"
-			}
-			why = append(why, "the pass anchor was not graded pass: the judge reads the criterion more strictly than its anchor")
-		}
-		if len(p.errs)+len(f.errs) > 0 && label == labelPass {
-			label = labelRejected
-		}
-		fmt.Fprintf(b, "  %-8s %-*s   pass anchor: %s   fail anchor: %s\n", label, width, it.ID, p.shown(), f.shown())
-		for _, w := range why {
-			fmt.Fprintf(b, "%swhy:    %s\n", detailIndent, w)
-		}
-		for _, e := range append(append([]string{}, p.errs...), f.errs...) {
-			fmt.Fprintf(b, "%srejected: %s\n", detailIndent, e)
-		}
-	}
 }
 
 // writeAgreement prints, per criterion, the labelled counts, the agreement
@@ -623,7 +582,7 @@ func (r calibrationReport) writeAgreement(b *strings.Builder) {
 	for _, it := range r.items {
 		var pass, fail, tp, tn, unknown, flips int
 		for _, c := range r.cases {
-			if c.anchor || c.item.ID != it.ID || len(c.got) == 0 {
+			if c.item.ID != it.ID || len(c.got) == 0 {
 				continue
 			}
 			v := c.verdict()
@@ -683,4 +642,24 @@ func (r calibrationReport) writeAgreement(b *strings.Builder) {
 			fmt.Fprintf(b, "    %s   %s   labelled %s, graded %s%s\n", c.label, c.item.ID, c.expect, c.shown(), where)
 		}
 	}
+	if r.everyFailPassed() {
+		b.WriteString("  every labelled fail was graded pass: check the wrapper and its model before pasting the value\n")
+	}
+}
+
+// everyFailPassed says whether at least one labelled fail was sent and every
+// one was graded pass: how a judge, or a wrapper, that passes everything
+// shows first. It is a note and not a gate: one borderline label on a set of
+// one would otherwise block a correct judge.
+func (r calibrationReport) everyFailPassed() bool {
+	fails, passed := 0, 0
+	for _, c := range r.cases {
+		if c.expect == bar.GradeFail {
+			fails++
+			if c.verdict() == bar.GradePass {
+				passed++
+			}
+		}
+	}
+	return fails > 0 && passed == fails
 }

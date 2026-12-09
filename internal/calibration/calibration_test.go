@@ -191,6 +191,28 @@ func TestAgreementStatesARateFromFive(t *testing.T) {
 	}
 }
 
+// A value is stated only when at least one labelled pass and one labelled
+// fail were sent, however many more of one class there are.
+func TestTwoSidedNeedsAPassAndAFail(t *testing.T) {
+	cases := []struct {
+		pass, fail int
+		ok         bool
+		why        string
+	}{
+		{0, 0, false, "no example was sent"},
+		{1, 0, false, "no labelled fail was sent"},
+		{40, 0, false, "no labelled fail was sent"},
+		{0, 1, false, "no labelled pass was sent"},
+		{1, 1, true, ""},
+		{30, 2, true, ""},
+	}
+	for _, c := range cases {
+		if ok, why := TwoSided(c.pass, c.fail); ok != c.ok || why != c.why {
+			t.Errorf("TwoSided(%d, %d) = %v, %q, want %v, %q", c.pass, c.fail, ok, why, c.ok, c.why)
+		}
+	}
+}
+
 func TestMajorityAndFlips(t *testing.T) {
 	cases := []struct {
 		runs    []string

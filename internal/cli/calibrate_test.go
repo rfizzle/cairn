@@ -11,15 +11,6 @@ import (
 	"github.com/rfizzle/cairn/internal/judge"
 )
 
-// anchorRules answer each anchor of the four criteria of a standard as it is
-// written: the pass anchor pass, the fail anchor fail.
-var anchorRules = []string{
-	"names the one question=pass", "covers several topics=fail",
-	"Terms are defined or linked=pass", "assumes a team, a tool=fail",
-	"Each rule names the value=pass", "Values are listed without links=fail",
-	"Requirement levels are explicit=pass", "without parameters=fail",
-}
-
 // exampleRules answer the examples of the fixture's labelled set: three as
 // labelled, and the single-purpose text example pass though it is labelled
 // fail.
@@ -74,12 +65,12 @@ func lastLine(s string) string {
 	return lines[len(lines)-1]
 }
 
-// calibrate runs the anchor check and the labelled set, prints the counts per
-// criterion, lists the stale label, writes nothing, and ends with the value
-// to paste: the one the fixture holds.
-func TestCalibrateReportsTheAnchorsAndTheLabelledSet(t *testing.T) {
+// calibrate grades the labelled set alone, prints the counts per criterion,
+// lists the stale label, writes nothing, and ends with how many criteria have
+// no example and the value to paste: the one the fixture holds.
+func TestCalibrateReportsTheLabelledSet(t *testing.T) {
 	root := handbook(t, true)
-	calls := withTextJudge(t, root, append(anchorRules, exampleRules...)...)
+	calls := withTextJudge(t, root, exampleRules...)
 	before := treeContent(t, root)
 	code, out, errOut := run(t, root, "calibrate", "standard")
 	if code != ExitOK {
@@ -87,6 +78,17 @@ func TestCalibrateReportsTheAnchorsAndTheLabelledSet(t *testing.T) {
 	}
 	golden(t, "calibrate/standard.txt", []byte(out))
 	sameTree(t, before, treeContent(t, root))
+	for _, want := range []string{
+		"calibrated 4 criteria: 4 examples on 2, 2 with none, 1 stale; 4 calls, 0 rejected\n" +
+			"2 of 4 criteria have no example; the value says nothing about them\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "anchor") || strings.Contains(out, "every labelled fail was graded pass") {
+		t.Errorf("the report mentions the anchors, or a note that does not hold:\n%s", out)
+	}
 
 	want := "calibrated_with = \"fake-judge@1 " + judge.PromptHash() + "\""
 	if got := lastLine(out); got != want {
@@ -104,48 +106,120 @@ func TestCalibrateReportsTheAnchorsAndTheLabelledSet(t *testing.T) {
 	if strings.Contains(log, "Release Process") {
 		t.Errorf("a stale example was graded:\n%s", log)
 	}
-	if n := strings.Count(log, "\n"); n != 8+4 {
-		t.Errorf("%d calls, want 8 anchors and 4 examples:\n%s", n, log)
+	if n := strings.Count(log, "\n"); n != 4 {
+		t.Errorf("%d calls, want 4, one for each example sent and none for an anchor:\n%s", n, log)
 	}
 }
 
-// A judge that passes a fail anchor fails the check, which names the
-// criterion and withholds the value to paste.
-func TestCalibrateFailsWhenAFailAnchorPasses(t *testing.T) {
+// withSet replaces the standard's labelled set in root with the examples
+// given, under the fixture's calibrated_with.
+func withSet(t *testing.T, root, examples string) {
+	t.Helper()
+	set, _, err := calibration.Load(os.DirFS(root), "standard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := "[calibration]\ntype            = \"standard\"\ncalibrated_with = " + tomlString(set.CalibratedWith) + "\n" + examples
+	if err := write(root, calibration.File("standard"), b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A set whose only example sent is labelled pass is below the minimum: the
+// table is printed, the value is withheld with the reason, and the exit is 1.
+func TestCalibrateWithholdsTheValueOnAOneSidedSet(t *testing.T) {
 	root := handbook(t, true)
-	rules := append([]string{}, anchorRules...)
-	rules[3] = "assumes a team, a tool=pass"
-	withTextJudge(t, root, append(rules, exampleRules...)...)
+	withSet(t, root, `
+[[example]]
+criterion    = "single-purpose"
+path         = "Standards/Code Review.md"
+content_hash = "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790"
+expect       = "pass"
+by           = "Platform Team"
+date         = "2026-12-09"
+`)
+	calls := withTextJudge(t, root, exampleRules...)
 	code, out, errOut := run(t, root, "calibrate", "standard")
 	if code != ExitFail {
 		t.Fatalf("exit %d, want %d\n%s%s", code, ExitFail, out, errOut)
 	}
-	golden(t, "calibrate/anchor-failed.txt", []byte(out))
-	for _, want := range []string{
-		"FAIL     reusable                 pass anchor: pass   fail anchor: pass",
-		"anchor check: FAIL: the fail anchor of reusable was graded pass",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output lacks %q", want)
-		}
+	golden(t, "calibrate/one-sided.txt", []byte(out))
+	if got := lastLine(out); !strings.HasPrefix(got, "calibrated_with: withheld: no labelled fail was sent") {
+		t.Errorf("last line %q", got)
 	}
-	if got := lastLine(out); strings.HasPrefix(got, "calibrated_with =") {
-		t.Errorf("a failed check printed the value to paste: %q", got)
+	if n := strings.Count(readFile(t, calls), "\n"); n != 1 {
+		t.Errorf("%d calls, want 1", n)
 	}
 }
 
-// A pass anchor graded fail is reported, and does not fail the check.
-func TestCalibrateReportsAPassAnchorGradedFail(t *testing.T) {
+// A set whose every example is stale sends nothing and withholds the value,
+// exit 1.
+func TestCalibrateWithholdsTheValueWhenNoExampleIsSent(t *testing.T) {
 	root := handbook(t, true)
-	rules := append([]string{}, anchorRules...)
-	rules[0] = "names the one question=fail"
-	withTextJudge(t, root, append(rules, exampleRules...)...)
-	code, out, errOut := run(t, root, "calibrate", "standard", "--criterion", "single-purpose")
+	withSet(t, root, `
+[[example]]
+criterion    = "value-derivation"
+path         = "Standards/Release Process.md"
+content_hash = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+expect       = "pass"
+by           = "Platform Team"
+date         = "2026-11-01"
+
+[[example]]
+criterion    = "single-purpose"
+path         = "Standards/Code Review.md"
+content_hash = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+expect       = "fail"
+by           = "Platform Team"
+date         = "2026-11-01"
+`)
+	calls := withTextJudge(t, root, exampleRules...)
+	code, out, errOut := run(t, root, "calibrate", "standard")
+	if code != ExitFail {
+		t.Fatalf("exit %d, want %d\n%s%s", code, ExitFail, out, errOut)
+	}
+	golden(t, "calibrate/no-examples.txt", []byte(out))
+	if got := lastLine(out); !strings.HasPrefix(got, "calibrated_with: withheld: no example was sent") {
+		t.Errorf("last line %q", got)
+	}
+	if _, err := os.Stat(calls); err == nil {
+		t.Errorf("the judge was called:\n%s", readFile(t, calls))
+	}
+}
+
+// A type with no labelled set has nothing to measure: calibrate says so,
+// makes no call, and exits 1.
+func TestCalibrateWithNoFileMakesNoCall(t *testing.T) {
+	root := handbook(t, true)
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(calibration.File("standard")))); err != nil {
+		t.Fatal(err)
+	}
+	calls := withTextJudge(t, root, exampleRules...)
+	code, out, errOut := run(t, root, "calibrate", "standard")
+	if code != ExitFail {
+		t.Fatalf("exit %d, want %d\n%s%s", code, ExitFail, out, errOut)
+	}
+	if !strings.Contains(out, "no labelled set: .cairn/calibration/standard.toml does not exist; write one (docs/reference/calibration.md) before this type can be calibrated") ||
+		!strings.HasPrefix(lastLine(out), "calibrated_with: withheld") {
+		t.Errorf("output:\n%s", out)
+	}
+	if _, err := os.Stat(calls); err == nil {
+		t.Errorf("the judge was called:\n%s", readFile(t, calls))
+	}
+}
+
+// A judge that passes every example is noted under the table, and the value
+// is still printed: agreement is for the person to read, never a gate.
+func TestCalibrateNotesEveryLabelledFailGradedPass(t *testing.T) {
+	root := handbook(t, true)
+	withTextJudge(t, root, purposeQuote+"=pass", "New behaviour MUST have a test=pass",
+		"Ask the usual reviewers=pass", "This page collects notes=pass")
+	code, out, errOut := run(t, root, "calibrate", "standard")
 	if code != ExitOK {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
-	if !strings.Contains(out, "note     single-purpose   pass anchor: fail   fail anchor: fail") ||
-		!strings.Contains(out, "why:    the pass anchor was not graded pass") || !strings.Contains(out, "anchor check: PASS") {
+	if !strings.Contains(out, "  every labelled fail was graded pass: check the wrapper and its model before pasting the value\n") ||
+		!strings.HasPrefix(lastLine(out), "calibrated_with = ") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -168,7 +242,7 @@ func TestCalibrateStatesARateFromFiveExamples(t *testing.T) {
 	if err := write(root, calibration.File("standard"), b.String()); err != nil {
 		t.Fatal(err)
 	}
-	withTextJudge(t, root, append(anchorRules, "Clear passage number=pass", "Odd passage that the judge=fail", "Vague passage number=fail")...)
+	withTextJudge(t, root, "Clear passage number=pass", "Odd passage that the judge=fail", "Vague passage number=fail")
 	code, out, errOut := run(t, root, "calibrate", "standard", "--criterion", "reusable")
 	if code != ExitOK {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
@@ -181,9 +255,7 @@ func TestCalibrateStatesARateFromFiveExamples(t *testing.T) {
 // --runs 2 asks each case twice and counts the examples whose runs disagree.
 func TestCalibrateRunsTwiceFillsTheFlips(t *testing.T) {
 	root := handbook(t, true)
-	rules := append([]string{}, anchorRules...)
-	rules = append(rules, purposeQuote+"=pass", "New behaviour MUST have a test=pass", "Ask the usual reviewers=fail,pass", "This page collects notes=fail")
-	calls := withTextJudge(t, root, rules...)
+	calls := withTextJudge(t, root, purposeQuote+"=pass", "New behaviour MUST have a test=pass", "Ask the usual reviewers=fail,pass", "This page collects notes=fail")
 	code, out, errOut := run(t, root, "calibrate", "standard", "--runs", "2")
 	if code != ExitOK {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
@@ -192,8 +264,8 @@ func TestCalibrateRunsTwiceFillsTheFlips(t *testing.T) {
 	if !strings.Contains(out, "unknown (runs: fail, pass)") {
 		t.Errorf("the split example is not shown with its runs:\n%s", out)
 	}
-	if n := strings.Count(readFile(t, calls), "\n"); n != 2*(8+4) {
-		t.Errorf("%d calls, want two for each of 12 cases", n)
+	if n := strings.Count(readFile(t, calls), "\n"); n != 2*4 {
+		t.Errorf("%d calls, want two for each of 4 examples", n)
 	}
 }
 
@@ -201,7 +273,7 @@ func TestCalibrateRunsTwiceFillsTheFlips(t *testing.T) {
 // against the new text.
 func TestCalibrateSkipsAStaleExample(t *testing.T) {
 	root := handbook(t, true)
-	calls := withTextJudge(t, root, append(anchorRules, exampleRules...)...)
+	calls := withTextJudge(t, root, exampleRules...)
 	b := readFile(t, filepath.Join(root, "Standards", "Code Review.md"))
 	if err := write(root, codeReview, strings.Replace(b, "It does not cover experiments", "It does not cover drafts", 1)); err != nil {
 		t.Fatal(err)
@@ -222,7 +294,7 @@ func TestCalibrateSkipsAStaleExample(t *testing.T) {
 // records, and not one an example does.
 func TestCalibrateListsOverridesWithNoExample(t *testing.T) {
 	root := handbook(t, true)
-	withTextJudge(t, root, append(anchorRules, exampleRules...)...)
+	withTextJudge(t, root, exampleRules...)
 	for _, args := range [][]string{
 		{testing_, "--override", "single-purpose=pass", "--reason", "states its scope"},
 		{codeReview, "--override", "single-purpose=pass", "--reason", "labelled already"},
@@ -250,11 +322,12 @@ func TestCalibrateListsOverridesWithNoExample(t *testing.T) {
 func TestCalibrateAppliesTheQuoteRuleAndThePin(t *testing.T) {
 	root := handbook(t, true)
 	// Every answer quotes a passage of Code Review: found in that example,
-	// not in any anchor, so each anchor reads unknown.
+	// not in the text example, which reads unknown.
 	withJudge(t, root, nil, "pass", purposeQuote)
 	code, out, errOut := run(t, root, "calibrate", "standard", "--criterion", "single-purpose")
-	if code != ExitOK || !strings.Contains(out, "note     single-purpose   pass anchor: unknown   fail anchor: unknown") ||
-		!strings.Contains(out, "single-purpose   1, 1                  1 of 1, too few to state a rate") {
+	if code != ExitOK ||
+		!strings.Contains(out, "single-purpose   1, 1                  1 of 1, too few to state a rate   0 of 1, too few to state a rate   1 ") ||
+		!strings.Contains(out, ".cairn/calibration/standard.toml:34   single-purpose   labelled fail, graded unknown") {
 		t.Errorf("exit %d\n%s%s", code, out, errOut)
 	}
 
@@ -266,19 +339,20 @@ func TestCalibrateAppliesTheQuoteRuleAndThePin(t *testing.T) {
 	}
 }
 
-// A criterion that names a section is calibrated as grade asks it: its
-// anchors under the section prompt, and the value to paste names both
-// prompt hashes.
+// A criterion that names a section is calibrated as grade asks it: its text
+// example under the section prompt, and the value to paste names both prompt
+// hashes.
 func TestCalibrateSendsASectionCriterionAsItsSection(t *testing.T) {
 	root := handbook(t, true)
 	addSectionCriterion(t, root)
-	calls := withTextJudge(t, root, append(anchorRules, "Each scope names its owner=pass", "The scope is implied=fail")...)
+	addSectionExample(t, root)
+	calls := withTextJudge(t, root, append([]string{"Each scope names its owner=pass"}, exampleRules...)...)
 	code, out, errOut := run(t, root, "calibrate", "standard", "--criterion", "scope-owner")
 	if code != ExitOK {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
 	log := readFile(t, calls)
-	if strings.Count(log, judge.SectionPromptHash()) != 2 || strings.Contains(log, judge.PromptHash()) {
+	if strings.Count(log, judge.SectionPromptHash()) != 1 || strings.Contains(log, judge.PromptHash()) {
 		t.Errorf("the section criterion was not asked under the section prompt:\n%s", log)
 	}
 	// The run was limited, so it states no value; the whole type does.
@@ -299,15 +373,14 @@ func TestCalibrateSendsASectionCriterionAsItsSection(t *testing.T) {
 // to paste, says why there is none; naming every criterion is a whole run.
 func TestCalibrateWithholdsTheValueOnAFilteredRun(t *testing.T) {
 	root := handbook(t, true)
-	withTextJudge(t, root, append(anchorRules, exampleRules...)...)
+	withTextJudge(t, root, exampleRules...)
 	code, out, errOut := run(t, root, "calibrate", "standard", "--criterion", "single-purpose")
 	if code != ExitOK {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
 	golden(t, "calibrate/filtered.txt", []byte(out))
 	for _, want := range []string{
-		"calibrated 1 criterion: 2 anchors, 2 examples, 0 stale; 4 calls, 0 rejected",
-		"anchor check: PASS",
+		"calibrated 1 criterion: 2 examples on 1, 0 with none, 0 stale; 2 calls, 0 rejected",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
@@ -324,11 +397,11 @@ func TestCalibrateWithholdsTheValueOnAFilteredRun(t *testing.T) {
 	}
 }
 
-// --dry-run lists every anchor and example it would send and the stale ones,
-// asks the judge nothing, writes nothing, states no value and exits 0.
+// --dry-run lists every example it would send and the stale ones, asks the
+// judge nothing, writes nothing, states no value and exits 0.
 func TestCalibrateDryRunListsWhatItWouldSend(t *testing.T) {
 	root := handbook(t, true)
-	calls := withTextJudge(t, root, append(anchorRules, exampleRules...)...)
+	calls := withTextJudge(t, root, exampleRules...)
 	before := treeContent(t, root)
 	code, out, errOut := run(t, root, "calibrate", "standard", "--dry-run", "--runs", "2")
 	if code != ExitOK || errOut != "" {
@@ -343,14 +416,16 @@ func TestCalibrateDryRunListsWhatItWouldSend(t *testing.T) {
 		t.Errorf("a dry run printed a value:\n%s", out)
 	}
 	for _, want := range []string{
-		"single-purpose           pass anchor   text   2 runs",
-		"reusable                 .cairn/calibration/standard.toml:18   document Standards/Testing.md   2 runs",
+		"reusable         .cairn/calibration/standard.toml:18   document Standards/Testing.md   2 runs",
 		"Release Process.md: the content changed since it was labelled",
-		"would calibrate 4 criteria: 8 anchors, 4 examples, 1 stale; 24 calls",
+		"would calibrate 4 criteria: 4 examples, 1 stale; 8 calls",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "anchor") {
+		t.Errorf("a dry run lists an anchor:\n%s", out)
 	}
 }
 
@@ -358,13 +433,25 @@ func TestCalibrateDryRunListsWhatItWouldSend(t *testing.T) {
 func TestCalibrateDryRunNamesTheSectionSent(t *testing.T) {
 	root := handbook(t, true)
 	addSectionCriterion(t, root)
-	calls := withTextJudge(t, root, anchorRules...)
+	addSectionExample(t, root)
+	calls := withTextJudge(t, root, exampleRules...)
 	code, out, errOut := run(t, root, "calibrate", "standard", "--dry-run", "--criterion", "scope-owner")
-	if code != ExitOK || !strings.Contains(out, `pass anchor   section "Purpose and Scope" of the text   1 run`) {
+	if code != ExitOK || !strings.Contains(out, `.cairn/calibration/standard.toml:50   section "Purpose and Scope" of the text   1 run`) {
 		t.Errorf("exit %d\n%s%s", code, out, errOut)
 	}
 	if _, err := os.Stat(calls); err == nil {
 		t.Error("a dry run called the judge")
+	}
+}
+
+// addSectionExample appends to the standard's labelled set a text example for
+// scope-owner, the criterion addSectionCriterion adds.
+func addSectionExample(t *testing.T, root string) {
+	t.Helper()
+	file := filepath.Join(root, filepath.FromSlash(calibration.File("standard")))
+	b := readFile(t, file) + "\n[[example]]\ncriterion = \"scope-owner\"\ntext      = \"Each scope names its owner and the teams it binds.\"\nexpect    = \"pass\"\nby        = \"Platform Team\"\n"
+	if err := os.WriteFile(file, []byte(b), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 

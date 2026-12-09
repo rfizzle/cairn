@@ -1,0 +1,20 @@
+Type       standard   (labelled set .cairn/calibration/standard.toml)
+Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
+Runs       1 for each example
+
+labelled set: how often the judge agreed with the labels
+  A rate needs 5 examples in a class; a useful set holds 30 to 100 for each type. An unknown answer is in its class but is not an agreement.
+  criterion                labelled pass, fail   true positive                     true negative   unknown   flips
+  single-purpose           1, 0                  1 of 1, too few to state a rate   none            0         -
+  reusable                 0, 0                  none                              none            0         -
+  value-derivation         0, 0                  none                              none            0         -
+  prescriptive-precision   0, 0                  none                              none            0         -
+
+stale labels: skipped, never graded against text nobody labelled
+  none
+
+overrides with no example: paste the block cairn grade --override printed into the labelled set
+  none
+
+calibrated 4 criteria: 1 example on 1, 3 with none, 0 stale; 1 call, 0 rejected
+calibrated_with: withheld: no labelled fail was sent; a value needs at least one labelled pass and one labelled fail sent

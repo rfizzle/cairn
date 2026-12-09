@@ -36,11 +36,8 @@ by        = "Platform Team"
 date      = "2026-12-09"
 `
 
-// citationRules answer the anchors and the one example of citation-form that
-// is sent.
+// citationRules answer the one example of citation-form that is sent.
 var citationRules = []string{
-	"Cites PCI DSS 4.0: 8.6.3 and NIST 800-53 r5: AC-6.=pass",
-	"Cites PCI-DSS section 8.6.3 and NIST AC-6.=fail",
 	"Every control cites NIST 800-53 r5: AC-6 in the form.=pass",
 }
 
@@ -68,11 +65,11 @@ func citationCalls(log string) int {
 }
 
 // An example the criterion does not apply to is listed with file, line and
-// reason, makes no call, and is in no count: the judge is asked the two
-// anchors and the one passage that matches.
+// reason, makes no call, and is in no count: the judge is asked the one
+// passage that matches.
 func TestCalibrateListsTheCasesACriterionDoesNotApplyTo(t *testing.T) {
 	root := calibrateNARoot(t)
-	calls := withTextJudge(t, root, append(append(append([]string{}, anchorRules...), exampleRules...), citationRules...)...)
+	calls := withTextJudge(t, root, append(append([]string{}, exampleRules...), citationRules...)...)
 	code, out, errOut := run(t, root, "calibrate", "standard")
 	if code != ExitOK {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
@@ -84,7 +81,7 @@ func TestCalibrateListsTheCasesACriterionDoesNotApplyTo(t *testing.T) {
 		`.cairn/calibration/standard.toml:58   citation-form   text: not applicable: nothing in the passage matches (?i)\b(PCI[ -]DSS|NIST)\b`,
 		// Only the passage that applies is counted, and the judge agreed.
 		"citation-form            1, 0                  1 of 1, too few to state a rate   none",
-		"calibrated 5 criteria: 10 anchors, 5 examples, 1 stale, 2 not applicable; 15 calls, 0 rejected",
+		"calibrated 5 criteria: 5 examples on 3, 2 with none, 1 stale, 2 not applicable; 5 calls, 0 rejected",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q", want)
@@ -93,9 +90,9 @@ func TestCalibrateListsTheCasesACriterionDoesNotApplyTo(t *testing.T) {
 	if strings.Contains(out, "standard.toml:65   citation-form   text: not applicable") || strings.Contains(out, "citation-form   labelled") {
 		t.Errorf("a passage that matches was listed as not applicable, or a case disagreed:\n%s", out)
 	}
-	// Two anchors and the one matching passage are sent, nothing else.
-	if n := citationCalls(readFile(t, calls)); n != 3 {
-		t.Errorf("%d calls for citation-form, want 2 anchors and 1 example:\n%s", n, readFile(t, calls))
+	// The one matching passage is sent, nothing else.
+	if n := citationCalls(readFile(t, calls)); n != 1 {
+		t.Errorf("%d calls for citation-form, want 1 example:\n%s", n, readFile(t, calls))
 	}
 	// The value to paste is the type's, as without the key.
 	if got := lastLine(out); !strings.HasPrefix(got, "calibrated_with = \"fake-judge@1 ") {
@@ -106,7 +103,7 @@ func TestCalibrateListsTheCasesACriterionDoesNotApplyTo(t *testing.T) {
 // --dry-run shows the same block and calls nothing.
 func TestCalibrateDryRunListsTheCasesACriterionDoesNotApplyTo(t *testing.T) {
 	root := calibrateNARoot(t)
-	calls := withTextJudge(t, root, anchorRules...)
+	calls := withTextJudge(t, root, exampleRules...)
 	before := treeContent(t, root)
 	code, out, errOut := run(t, root, "calibrate", "standard", "--dry-run")
 	if code != ExitOK || errOut != "" {
@@ -121,7 +118,7 @@ func TestCalibrateDryRunListsTheCasesACriterionDoesNotApplyTo(t *testing.T) {
 		"not applicable (not sent)",
 		"standard.toml:50   citation-form   Standards/Code Review.md: not applicable:",
 		"standard.toml:58   citation-form   text: not applicable:",
-		"would calibrate 5 criteria: 10 anchors, 5 examples, 1 stale, 2 not applicable; 15 calls",
+		"would calibrate 5 criteria: 5 examples, 1 stale, 2 not applicable; 5 calls",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
@@ -133,17 +130,17 @@ func TestCalibrateDryRunListsTheCasesACriterionDoesNotApplyTo(t *testing.T) {
 	}
 }
 
-// The anchors of a criterion always apply: a criterion whose pattern the
-// examples miss is still sent both anchors.
-func TestCalibrateAlwaysSendsTheAnchorsOfACriterionWithApplies(t *testing.T) {
+// A criterion with applies_when is sent only the examples it applies to, and
+// never its anchors.
+func TestCalibrateSendsACriterionWithAppliesOnlyItsMatchingExamples(t *testing.T) {
 	root := calibrateNARoot(t)
-	calls := withTextJudge(t, root, append(append([]string{}, anchorRules...), citationRules...)...)
+	calls := withTextJudge(t, root, citationRules...)
 	code, out, errOut := run(t, root, "calibrate", "standard", "--criterion", "citation-form")
 	if code != ExitOK {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
-	if !strings.Contains(out, "anchor check: PASS") || citationCalls(readFile(t, calls)) != 3 {
-		t.Errorf("the anchors were not both sent:\n%s\n%s", out, readFile(t, calls))
+	if citationCalls(readFile(t, calls)) != 1 || !strings.Contains(out, "calibrated 1 criterion: 1 example on 1, 0 with none") {
+		t.Errorf("want one call, for the matching example:\n%s\n%s", out, readFile(t, calls))
 	}
 }
 

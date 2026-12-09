@@ -43,6 +43,25 @@ const (
 // fail) from which a rate is stated. Below it a count is all the data carry.
 const MinForRate = 5
 
+// TwoSided is the minimum a calibration must reach before its value is
+// stated: among the examples sent, at least one labelled pass and one
+// labelled fail. passSent and failSent count the examples sent in each class;
+// why is the reason the value is withheld when ok is false. A labelled fail
+// is what shows that a judge, or its wrapper, does not pass everything.
+//
+// See docs/architecture.md#calibration.
+func TwoSided(passSent, failSent int) (ok bool, why string) {
+	switch {
+	case passSent+failSent == 0:
+		return false, "no example was sent"
+	case failSent == 0:
+		return false, "no labelled fail was sent"
+	case passSent == 0:
+		return false, "no labelled pass was sent"
+	}
+	return true, ""
+}
+
 // Set is the labelled set of one type.
 type Set struct {
 	File string

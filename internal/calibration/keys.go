@@ -9,15 +9,17 @@ var Reference = keys.Page{
 	Title: "Reference: calibration files",
 	Lead: "A calibration file is a type's labelled set: documents and passages a person has marked pass or fail for one criterion. " +
 		"It is the file `" + Dir + "/<type>.toml`, one for each type, written by a person; Cairn reads it and never writes it. " +
-		"`cairn calibrate <type>` grades every example, and both anchors of every criterion, through the configured judge, and prints how often the judge agreed with the labels. " +
+		"`cairn calibrate <type>` grades every example through the configured judge, and prints how often the judge agreed with the labels. The anchors of a criterion are not graded: an anchor describes a passing or a failing document and is not one. " +
 		"Run `cairn validate` after writing one: it reports every problem in one run.",
 	Rules: []string{
-		"The file is optional. A type with no file is graded with a warning that its judge is not measured.",
+		"The file is optional. A type with no file is graded with a warning that its judge is not measured, and `calibrate` on it makes no call and exits 1.",
+		"`calibrate` prints the `calibrated_with` value only when the run covered every criterion of the type, no call was rejected, and the examples sent hold at least one labelled `pass` and one labelled `fail`; otherwise it withholds the value with the reason, and exits 1 when the set is below that minimum. " +
+			"The value certifies that the set was measured whole with that judge under those prompts, not that the judge is accurate, nor how many criteria have an example: the report prints the agreement and the count of criteria with none, and the person who pastes the value accepts them.",
 		"`calibrated_with` names the judge and the prompt hash of the whole-document prompt; a type with a criterion that names a section adds the hash of the section prompt after it, since such a criterion is graded under that prompt. " +
 			"A file whose `calibrated_with` differs from the judge (`judge.exec.model`) and the prompt hashes `grade` would use makes `grade` refuse that type, with exit 2, until the owner runs `cairn calibrate <type>` and pastes its last line into the file. `grade --uncalibrated` proceeds and records `uncalibrated` in the reason of each `grade` event. A judge with no `judge.exec.model` cannot be compared, so it is refused the same way.",
 		"An example is a document or a passage, never both. A document example names its `path` and the `content_hash` it was labelled at; when the document's content changes, `calibrate` lists the example as stale and skips it, so a label is never applied to text nobody read. A text example carries its passage in `text`.",
 		"`cairn grade <path> --override <criterion>=pass` (or `=fail`) prints the `[[example]]` block for the content it was made on; paste it here to add the override to the labelled set. `calibrate` lists every override that has no matching example (same path, criterion and content hash).",
-		"For a criterion that names a section, an anchor and a text example are sent as that section, under its heading and the section prompt; a document example is graded on that section of the document, and is listed as stale and skipped when the document lacks it.",
+		"For a criterion that names a section, a text example is sent as that section, under its heading and the section prompt; a document example is graded on that section of the document, and is listed as stale and skipped when the document lacks it.",
 		"Every criterion of an example must be a criterion of the type's contract. A `path` that does not exist is a warning.",
 		"A rate is stated only for a class (labelled pass, or labelled fail) of five or more examples. Below five, `calibrate` prints the count and the words \"too few to state a rate\". A judge answer of `unknown` is counted on its own: it is in the class, but it is not an agreement.",
 		"An unknown key is an error: `unknown key`. A value that is not a string is an error: `expected a string`.",

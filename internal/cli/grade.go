@@ -754,8 +754,10 @@ func (r *gradeRun) calibrationGate(plans []*gradePlan, warn bool) (msg string, e
 
 // noCalibration is the warning grade prints for a type with no calibration
 // file, and then grades: a new library must be able to grade before anyone
-// has labelled an example. Whether grade should refuse instead is an open
-// question for the owner; this is the default until it is answered.
+// has labelled an example. Creating the file is the moment a type opts into
+// the gate, since calibrate states no value below the two-sided minimum.
+//
+// See docs/decisions.md#d15-does-calibration-grade-the-anchors.
 func noCalibration(typ string) string {
 	return fmt.Sprintf("cairn grade: warning: type %s has no %s, so its judge is not measured: run cairn calibrate %s", typ, calibration.File(typ), typ)
 }

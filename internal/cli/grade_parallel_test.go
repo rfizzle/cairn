@@ -368,7 +368,7 @@ func TestGradeParallelBudgetNeedsACost(t *testing.T) {
 // sequential run does.
 func TestCalibrateParallel(t *testing.T) {
 	r := newParallelRoots(t)
-	r.judge(t, append([]string{"text", filepath.Join(t.TempDir(), "calls")}, append(anchorRules, exampleRules...)...)...)
+	r.judge(t, append([]string{"text", filepath.Join(t.TempDir(), "calls")}, exampleRules...)...)
 	var outs, errs [2]string
 	var codes [2]int
 	for i, root := range []string{r.seq, r.par} {
@@ -377,8 +377,8 @@ func TestCalibrateParallel(t *testing.T) {
 	if codes[0] != codes[1] || outs[0] != outs[1] || errs[0] != errs[1] {
 		t.Errorf("the parallel run differs:\nexit %d, want %d\n%s%s\nwant\n%s%s", codes[1], codes[0], outs[1], errs[1], outs[0], errs[0])
 	}
-	if n := checkCalls(t, readTrace(r.trace), parallelLimit, false); n < 2*3 {
-		t.Errorf("%d calls, want two for each of at least 3 cases", n)
+	if n := checkCalls(t, readTrace(r.trace), parallelLimit, false); n < 2*2 {
+		t.Errorf("%d calls, want two for each of at least 2 examples", n)
 	}
 }
 
