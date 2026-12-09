@@ -102,10 +102,10 @@ internal/
   report/         the data, score and text, Markdown and JSON renderings of `cairn report`
   judge/          grading request and response, the prompt and its hash, validation of an answer
   judge/judgetest/  the judge fakes and the conformance suite every transport runs
-  judge/execjudge/  (planned) the exec transport
+  judge/execjudge/  the exec transport: runs the [judge.exec] command; imports judge only, imported by cli only
   cli/            one file per command (check, types, brief, validate, impact, report, attest, adopt, ci, grade, version); the only assembler
 testdata/handbook/  the fixture corpus (a neutral engineering handbook)
-examples/         copyable setups: a configuration and sample documents, each tested
+examples/         copyable setups: a configuration and sample documents, each tested; judge-wrapper.sh
 scripts/          docscheck and skillscheck (vendored); refgen writes docs/reference/
 ```
 
