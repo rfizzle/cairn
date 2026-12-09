@@ -1,0 +1,13 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…, section prompt sha256:63bb0fd2e995…
+
+type: standard
+  pass     requirement-parameters
+           quote:  "A change MUST be approved by one reviewer who is not its author before it merges"
+           reason: The passage settles it.
+
+graded 1 criterion: 1 pass, 0 fail, 0 unknown; 1 call, 0 reused; 1000 prompt tokens, 20 completion tokens, $0.0025
+structure: PASS (1 advisory)      substance: FAIL (5 criteria)

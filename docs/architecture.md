@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.13 | Draft | 2026-12-09 |
+| 0.14 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -688,6 +688,12 @@ The prompt is one fixed template in the binary, in this order: the grader's role
 The document is sent with its HTML comments removed, so a comment can never be quoted. The two markers carry a number that no inserted text contains, so a document that holds a marker cannot close its region early.
 
 The prompt hash is the hash of the template alone, markers included. It changes when any word of the instructions or the way the document is placed changes, and not with the document, the criterion or the run: those are in a verdict's key as the content hash and the item hash. The rendered prompt is never hashed or stored.
+
+A criterion may name one section with `section = "<id>"`, the id of a `[[section]]` item, as `scope = "sections:<id>"` does for a pattern rule. `grade` then sends that section's heading (as an H2 line) and body only, with comments removed, and the quote is looked for in that text alone, so a sentence elsewhere in the document cannot support a pass and reads `unknown`. `check` and `ci` read the verdict as for any other, with the whole normalised document, in which a quote from the section is found.
+
+The prompt for a section is a second template: the whole-document template with one paragraph added after the role, which says that only one section is given and quotes its heading. The two share every other byte and each has its own prompt hash, so a verdict for a section is keyed by the section prompt hash, a change to the note asks only the criteria that name a section, and the whole-document template is as it was before sections existed.
+
+A document without the section is not graded for that criterion: `grade` prints `section <id> not present; not graded`, makes no call and stores nothing, and the bar reads the criterion as not graded. The `section` rule reports the absence at `structure`. `section` is in the item hash. `--dry-run` shows `section <id>` where it shows `whole document`. Reuse is still keyed on the content hash of the whole document, so an edit anywhere asks the criterion again; keying on the section's own text is a later refinement.
 
 ### Cache
 

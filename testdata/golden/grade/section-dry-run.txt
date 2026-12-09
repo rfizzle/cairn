@@ -1,0 +1,19 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…, section prompt sha256:63bb0fd2e995…
+
+universal
+  ask      single-purpose   whole document, a prompt of 8233 characters
+
+tier: canonical
+  ask      reusable   whole document, a prompt of 8204 characters
+
+type: standard
+  ask      value-derivation   whole document, a prompt of 8254 characters
+  ask      prescriptive-precision   whole document, a prompt of 8317 characters
+  ask      requirement-parameters   section requirements, a prompt of 2976 characters
+  absent   appendix-sources   section appendix not present; not graded
+
+would make 5 calls, 0 reused, 1 not graded; a dry run runs nothing and writes nothing

@@ -364,6 +364,8 @@ type gradeCall struct {
 	asked    []askedRun      // one per request, once asked
 	override *state.Override // the override for the content now, nil when none
 	skipped  bool            // an override stands and --fresh is not given: nothing is asked
+	section  string          // the section id the criterion names, "" for the whole document
+	absent   bool            // the criterion names a section the document lacks: nothing is asked or stored
 	read     bar.Grade       // what check reads for the criterion
 	hasRead  bool
 }
@@ -616,7 +618,18 @@ func (r *gradeRun) call(d *corpus.Document, st *state.Doc, it contract.Item) (gr
 	if c.skipped {
 		return c, nil
 	}
-	c.who, c.have = storedRuns(st, it.ID, d.ContentHash, it.Hash, r.prompt, r.pin)
+	// A criterion that names a section is graded on that section alone, under
+	// the section prompt; the document without the section is not graded.
+	prompt := r.prompt
+	var sec *markdown.Section
+	if c.section, _ = it.Fields["section"].(string); c.section != "" {
+		if sec = sectionOf(d, c.section); sec == nil {
+			c.absent = true
+			return c, nil
+		}
+		prompt = judge.SectionPromptHash()
+	}
+	c.who, c.have = storedRuns(st, it.ID, d.ContentHash, it.Hash, prompt, r.pin)
 	runs := nextRuns(c.have, r.g.runs, r.g.fresh)
 	if len(runs) == 0 {
 		return c, nil
@@ -625,12 +638,18 @@ func (r *gradeRun) call(d *corpus.Document, st *state.Doc, it contract.Item) (gr
 		s, _ := it.Fields[k].(string)
 		return s
 	}
-	// One seam, not built: the whole document is sent (a criterion that
-	// names a section would send that section's text here).
-	req, err := judge.NewRequest(judge.Doc{Path: d.Path, ContentHash: d.ContentHash}, d.Text, judge.Criterion{
+	jc := judge.Criterion{
 		ID: it.ID, ItemHash: it.Hash, Question: field("question"), Evidence: field("evidence"),
 		PassAnchor: field("pass_anchor"), FailAnchor: field("fail_anchor"),
-	}, runs[0])
+	}
+	doc := judge.Doc{Path: d.Path, ContentHash: d.ContentHash}
+	var req judge.Request
+	var err error
+	if sec != nil {
+		req, err = judge.NewSectionRequest(doc, sec.Heading, sec.Body, jc, runs[0])
+	} else {
+		req, err = judge.NewRequest(doc, d.Text, jc, runs[0])
+	}
 	if err != nil {
 		return gradeCall{}, err
 	}
@@ -639,6 +658,24 @@ func (r *gradeRun) call(d *corpus.Document, st *state.Doc, it contract.Item) (gr
 		c.reqs = append(c.reqs, req)
 	}
 	return c, nil
+}
+
+// sectionOf is the first H2 section of d whose heading is one of the headings
+// the [[section]] item id of its contract matches, nil when the contract has
+// no such item or the document no such section.
+func sectionOf(d *corpus.Document, id string) *markdown.Section {
+	aliases, _ := d.Contract.SectionHeadings(id)
+	for i, s := range d.Markdown.Sections {
+		if s.Heading == "" {
+			continue
+		}
+		for _, a := range aliases {
+			if corpus.SameHeading(s.Heading, a) {
+				return &d.Markdown.Sections[i]
+			}
+		}
+	}
+	return nil
 }
 
 // nextRuns are the run numbers to ask for a criterion with the runs have
@@ -745,7 +782,7 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 				code = ExitUsage
 			}
 		}
-		if c.hasRead && c.read.Verdict != bar.GradePass {
+		if (c.hasRead && c.read.Verdict != bar.GradePass) || c.absent {
 			code = max(code, ExitFail)
 		}
 	}
@@ -910,9 +947,9 @@ func boundedUsage(u judge.Usage) judge.Usage {
 
 // gradeCounts are the totals of one document's report.
 type gradeCounts struct {
-	pass, fail, unknown, calls, reused, skipped, rejected int
-	promptTokens, completionTokens                        int
-	cost                                                  *big.Rat // nil when no call reported one
+	pass, fail, unknown, calls, reused, skipped, absent, rejected int
+	promptTokens, completionTokens                                int
+	cost                                                          *big.Rat // nil when no call reported one
 }
 
 // add counts one criterion: its verdict, the calls made for it, and the
@@ -931,6 +968,8 @@ func (n *gradeCounts) add(c gradeCall) {
 	switch {
 	case c.skipped:
 		n.skipped++
+	case c.absent:
+		n.absent++
 	case len(c.asked) == 0:
 		n.reused++
 	}
@@ -957,6 +996,9 @@ func (n gradeCounts) String() string {
 		counted(n.pass+n.fail+n.unknown, "criterion", "criteria"), n.pass, n.fail, n.unknown, plural(n.calls, "call"), n.reused)
 	if n.skipped > 0 {
 		s += fmt.Sprintf(", %d skipped", n.skipped)
+	}
+	if n.absent > 0 {
+		s += fmt.Sprintf(", %d not graded", n.absent)
 	}
 	if n.rejected > 0 {
 		s += fmt.Sprintf(", %d rejected", n.rejected)
@@ -1008,7 +1050,11 @@ func (r *gradeRun) writeHeader(b *strings.Builder, p *gradePlan) {
 	if who == "" {
 		who = "not pinned"
 	}
-	fmt.Fprintf(b, "%-10s %s (%s), prompt %s\n", "Judge", who, execjudge.Transport, shortHash(r.prompt))
+	line := fmt.Sprintf("%-10s %s (%s), prompt %s", "Judge", who, execjudge.Transport, shortHash(r.prompt))
+	if slices.ContainsFunc(p.calls, func(c gradeCall) bool { return c.section != "" && !c.absent }) {
+		line += ", section prompt " + shortHash(judge.SectionPromptHash())
+	}
+	b.WriteString(line + "\n")
 }
 
 // shortHash is a hash cut to its first twelve hex digits.
@@ -1062,8 +1108,14 @@ const (
 	labelAsk      = "ask"
 	labelReuse    = "reuse"
 	labelSkip     = "skip"
+	labelAbsent   = "absent"
 	detailIndent  = "           "
 )
+
+// absentNote says why a criterion that names a section is not graded.
+func (c gradeCall) absentNote() string {
+	return "section " + c.section + " not present; not graded"
+}
 
 // writeCall prints one criterion and what was found, or the heading of a
 // layer when c names a layer only. Every text that came from the judge is
@@ -1076,6 +1128,10 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall) {
 	id := c.item.ID
 	if c.skipped {
 		fmt.Fprintf(b, "  %-8s %s   overridden by %s\n", labelSkip, id, printable(c.override.By))
+		return
+	}
+	if c.absent {
+		fmt.Fprintf(b, "  %-8s %s   %s\n", labelAbsent, id, c.absentNote())
 		return
 	}
 	runs := c.runs()
@@ -1226,7 +1282,7 @@ func anchorEcho(it contract.Item, quote string) string {
 // nothing.
 func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 	var b strings.Builder
-	var calls, reused, skipped int
+	var calls, reused, skipped, absent int
 	var shown *gradeCall
 	for i, p := range plans {
 		if i > 0 {
@@ -1240,6 +1296,9 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 			case c.skipped:
 				skipped++
 				fmt.Fprintf(&b, "  %-8s %s   overridden by %s\n", labelSkip, c.item.ID, printable(c.override.By))
+			case c.absent:
+				absent++
+				fmt.Fprintf(&b, "  %-8s %s   %s\n", labelAbsent, c.item.ID, c.absentNote())
 			case len(c.reqs) == 0:
 				reused++
 				fmt.Fprintf(&b, "  %-8s %s   %s, graded on %s by %s%s\n", labelReuse, c.item.ID, c.read.Verdict, printable(c.read.Date), printable(c.who), c.runsNote())
@@ -1248,7 +1307,11 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 				if shown == nil {
 					shown = &c
 				}
-				fmt.Fprintf(&b, "  %-8s %s   whole document, a prompt of %d characters%s\n", labelAsk, c.item.ID, utf8.RuneCountInString(c.reqs[0].Prompt), c.asksNote())
+				scope := "whole document"
+				if c.section != "" {
+					scope = "section " + c.section
+				}
+				fmt.Fprintf(&b, "  %-8s %s   %s, a prompt of %d characters%s\n", labelAsk, c.item.ID, scope, utf8.RuneCountInString(c.reqs[0].Prompt), c.asksNote())
 			}
 		})
 		if len(p.calls) == 0 {
@@ -1258,6 +1321,9 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 	fmt.Fprintf(&b, "\nwould make %s, %d reused", plural(calls, "call"), reused)
 	if skipped > 0 {
 		fmt.Fprintf(&b, ", %d skipped", skipped)
+	}
+	if absent > 0 {
+		fmt.Fprintf(&b, ", %d not graded", absent)
 	}
 	b.WriteString("; a dry run runs nothing and writes nothing\n")
 	if r.g.showPrompt && shown != nil {

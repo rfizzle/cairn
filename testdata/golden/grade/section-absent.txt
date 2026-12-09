@@ -1,0 +1,11 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+
+type: standard
+  absent   appendix-sources   section appendix not present; not graded
+
+graded 0 criteria: 0 pass, 0 fail, 0 unknown; 0 calls, 0 reused, 1 not graded
+structure: PASS (1 advisory)      substance: FAIL (6 criteria)

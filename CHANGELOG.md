@@ -31,6 +31,7 @@ Configuration:
 - Target bars: the bar each type of document is held to.
 - Required documents: the documents a handbook must contain.
 - `judge.exec.env` and `judge.exec.timeout`: the environment variables a judge command gets, by name, and how long one call may take.
+- `section` on a `[[criterion]]`: the id of a `[[section]]`. `grade` sends that section's heading and body only, under a section prompt that names the section, and a quote must come from it, so a sentence elsewhere in the document reads `unknown`. A document without the section is printed as `not present; not graded`, asks nothing and stores nothing, and the bar reads the criterion as not graded. `validate` reports a section id no contract defines, with file and line. The key is in the item hash, so adding it asks that criterion again once. The section prompt is a second template with a hash of its own; the whole-document template and its hash are unchanged, so no stored whole-document grade is asked again.
 
 Reference pages:
 

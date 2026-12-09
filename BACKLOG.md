@@ -414,7 +414,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 32f: criterion `section` key
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 32c
 - Parallel with: 32d, 32e
 - Touches: `internal/contract/parse.go` (`criterionKeys`), `internal/contract/load.go` or `internal/rule/build.go` (the id must name a `[[section]]`, as `scope` is checked), `internal/contract/keys.go`, `docs/reference/contract.md` (regenerated: the key row, the anchor guidance), `internal/judge/prompt.go` (the section marker), `internal/cli/grade.go` (section text, the "not present" message), `testdata/golden/grade/section-*.txt`, `examples/security-architecture/.cairn/contracts/principle.toml` (`exception-owner` names `exceptions`, after the owner agrees), `docs/architecture.md` (8) (planned)

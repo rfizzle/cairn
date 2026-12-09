@@ -79,6 +79,11 @@ func TestJudgeHelperProcess(t *testing.T) {
 			writeResponse(req, name, "I think it passes.")
 			os.Exit(0)
 		}
+	case "save": // writes the prompt it was sent to the file named, then passes with the quote given
+		if err := os.WriteFile(extra[0], []byte(req.Prompt), 0o644); err != nil {
+			os.Exit(6)
+		}
+		a.Quote = extra[1]
 	case "escape": // text that would drive a terminal
 		a = judge.Answer{Quote: "\x1b]0;owned\x07 Review is optional.", Reason: "\x1b[31mred\x1b[0m and \u202Ereversed", Verdict: judge.Fail}
 	case "impostor": // a judge other than the pin
