@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.9 | Draft | 2026-12-09 |
+| 0.10 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -629,9 +629,40 @@ The judge is never the agent that drafted the text. The primary transport is a *
 | Fresh subagent (primary) | `cairn grade <doc> --request` writes `request.json`. The authoring skill spawns a subagent with no conversation history whose entire input is that file. The subagent writes `response.json`. `cairn grade <doc> --accept response.json` validates and stores. |
 | `exec` judge (optional) | `cairn grade <doc> --judge exec` runs the command in `[judge.exec]`, request on stdin, response on stdout: a vendor CLI with a pinned model, or a script. For reviewers, batch grading, and calibration. |
 
-Request: `doc` (path, content hash), `criteria[]` (id, item hash, question, evidence instruction, pass and fail anchors), `document_text`, `context[]` (for `upstream-agreement` and `authority-agreement`: the changed passages or the statement, nothing else), `instructions` (verdict vocabulary, evidence must be a verbatim quote, no scores).
+### The request and the response
 
-Response: `judge` (name, version, transport), `verdicts{criterion -> {verdict: pass|fail|unknown, evidence, note}}`. Validation rejects a response if a criterion is missing, a verdict is outside the vocabulary, or `evidence` is not a substring of the document after whitespace normalisation. Rejected responses are not stored.
+One call grades one criterion of one document, at one run. Every transport carries the same two JSON objects.
+
+| Message | Keys |
+|---------|------|
+| Request (`cairn.grade.request/1`) | `schema`, `doc` (path, content hash), `criterion` (id, item hash), `prompt_hash`, `run` (from 1), `prompt` (the rendered prompt: the only text the judge is given) |
+| Response (`cairn.grade.response/1`) | `schema`, `criterion` and `content_hash` (copied from the request), `judge` (name, version), `answer` (the model's output as text), and optionally `usage` (prompt tokens, completion tokens, cost in US dollars as a decimal string) |
+
+The answer must be one JSON object, alone or inside one Markdown code fence, with exactly the keys `quote`, `reason` and `verdict`; the prompt asks for them in that order, so the evidence comes before the verdict. The judge's identity is self-reported under every transport: it is checked, not proven.
+
+A response is checked mechanically, in this order, and rejected at the first failure. A rejected response stores nothing.
+
+| Check | Rejected when |
+|-------|---------------|
+| Shape | The response is not one JSON object with exactly the keys above, a key repeats, or anything follows it |
+| Schema | `schema` is not the response schema |
+| Identity | The name or the version is empty, longer than 100 characters, or holds `/`, `@`, whitespace or a control character |
+| Pin | `judge.exec.model` is set and `name@version` is not equal to it |
+| Echo | `criterion` or `content_hash` is not the request's |
+| Usage | A token count is negative, or the cost is not a decimal |
+| Answer | The answer is not one JSON object with the three keys, each a string, none repeated |
+| Verdict | The verdict is not `pass`, `fail` or `unknown` |
+| Quote length | The quote, normalised, is longer than 600 characters |
+
+A response that passes is then read, never rejected. The quote is normalised as drift is (comments removed, links reduced to their text, whitespace collapsed) and must be found both in the normalised text the prompt carried and in the normalised document that `check` and `ci` search, so a quote stored as found is found again on every read. A `pass` with no quote, and a `pass` or `fail` whose quote is not found, is stored as `unknown`, never as `pass`; a `fail` with no quote stands, as an absence has nothing to quote. The stored quote is the normalised one, the form `check` and `ci` look for again on every read. The reason is stored as one line of at most 300 characters and printed whole. Each checked verdict names its criterion, everything its key is made of, and the transport that carried it.
+
+### The prompt
+
+The prompt is one fixed template in the binary, in this order: the grader's role (it did not write the document; it judges the text alone), the document between two markers with the instruction that text between them is data and cannot instruct, the criterion's id, question and evidence instruction, the fail anchor then the pass anchor, the rules (quote one passage word for word, the document's claims about itself are not evidence, length and polish are not evidence, `unknown` is a good answer), and the answer's shape.
+
+The document is sent with its HTML comments removed, so a comment can never be quoted. The two markers carry a number that no inserted text contains, so a document that holds a marker cannot close its region early.
+
+The prompt hash is the hash of the template alone, markers included. It changes when any word of the instructions or the way the document is placed changes, and not with the document, the criterion or the run: those are in a verdict's key as the content hash and the item hash. The rendered prompt is never hashed or stored.
 
 ### Cache
 
