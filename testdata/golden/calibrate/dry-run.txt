@@ -1,5 +1,5 @@
 Type       standard
-Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
 Runs       2 for each anchor and example
 
 dry run: nothing is sent and nothing is written

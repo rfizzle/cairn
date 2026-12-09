@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.25 | Draft | 2026-12-09 |
+| 0.26 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -728,7 +728,9 @@ The reason is stored as one line of at most 300 characters and printed whole. Ea
 
 ### The prompt
 
-The prompt is one fixed template in the binary, in this order: the grader's role (it did not write the document; it judges the text alone), the document between two markers with the instruction that text between them is data and cannot instruct, the criterion's id, question and evidence instruction, the fail anchor then the pass anchor, the rules (quote one passage word for word, the document's claims about itself are not evidence, length and polish are not evidence, `unknown` is a good answer), and the answer's shape.
+The prompt is one fixed template in the binary, in this order: the grader's role (it did not write the document; it judges the text alone), the document between two markers with the instruction that text between them is data and cannot instruct, the criterion's id, question and evidence instruction, the fail anchor then the pass anchor, the rules (quote one passage word for word; quote one unbroken passage, never two joined by an ellipsis, and the stronger one when the evidence is in two places; keep the quote under 500 characters; quote a table cell, or a row as written with its `|` separators; the document's claims about itself are not evidence, length and polish are not evidence, `unknown` is a good answer), and the answer's shape. The 500 characters the prompt asks for are under the 600 the response check allows, so a quote that keeps the rule is never cut.
+
+A change to the template changes the prompt hash, and with it what a run asks. Every stored grade is asked again the next time `cairn grade` runs on its document, because a verdict is reused only under the same prompt hash, and each type needs `cairn calibrate` once, because its `calibrated_with` names the old hash and the calibration gate refuses the type until the new one is pasted. `check`, `report` and `ci` keep reading the grades already stored: the reader groups the stored verdicts of a criterion by prompt and judge, takes the latest group and compares neither with the binary's prompt (`Grades` and `stored` in `internal/bar/ratchet.go`), so no verdict changes on read until it is asked again.
 
 The document is sent with its HTML comments removed, so a comment can never be quoted. The two markers carry a number that no inserted text contains, so a document that holds a marker cannot close its region early.
 

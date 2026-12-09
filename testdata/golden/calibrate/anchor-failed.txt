@@ -1,5 +1,5 @@
 Type       standard   (labelled set .cairn/calibration/standard.toml)
-Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
 Runs       1 for each anchor and example
 
 anchor check: both anchors of each criterion, graded as text

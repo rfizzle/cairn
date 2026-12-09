@@ -134,6 +134,35 @@ func TestSharedPrefix(t *testing.T) {
 	}
 }
 
+// The rules ask for one unbroken quote under the limit, and for a table's cell
+// or row as written, in the prompt of a document and of a section alike. The
+// limit the prompt states is under MaxQuote, so a quote that keeps it is never cut.
+func TestPromptStatesTheQuoteRules(t *testing.T) {
+	rules := []string{
+		`- Quote one unbroken passage, written exactly as it stands. Do not join two passages with "..." or an ellipsis; when the evidence is in two places, quote the stronger one.`,
+		`- Keep the quote under 500 characters: one or two sentences is enough.`,
+		`- From a table, quote one cell, or one row as it is written with its "|" separators.`,
+	}
+	whole, _, err := Render(rota(t), motivation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	section, _, err := RenderSection("Motivation", SectionText("Motivation", "Body."), motivation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, prompt := range map[string]string{"document": whole, "section": section} {
+		for _, rule := range rules {
+			if !strings.Contains(prompt, rule+"\n") {
+				t.Errorf("the %s prompt does not hold %q", what, rule)
+			}
+		}
+	}
+	if MaxQuote <= 500 {
+		t.Errorf("MaxQuote %d is not above the 500 characters the prompt asks for", MaxQuote)
+	}
+}
+
 // The comments of the document never reach the prompt, and the rest of the
 // text does.
 func TestPromptLeavesOutComments(t *testing.T) {

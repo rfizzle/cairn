@@ -2,7 +2,7 @@ Document   Standards/Code Review.md
 Type       standard   (matched: directory "Standards")
 Tier       canonical
 Bar        substance   (includes structure)
-Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
 
 universal
   REJECTED single-purpose

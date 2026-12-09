@@ -1,5 +1,5 @@
 Type       standard   (labelled set .cairn/calibration/standard.toml)
-Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+Judge      fake-judge@1 (exec), prompt sha256:e710b473b066…
 Runs       2 for each anchor and example
 
 anchor check: both anchors of each criterion, graded as text
@@ -27,4 +27,4 @@ overrides with no example: paste the block cairn grade --override printed into t
 
 calibrated 4 criteria: 8 anchors, 4 examples, 1 stale; 24 calls, 0 rejected
 anchor check: PASS
-calibrated_with = "fake-judge@1 sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e"
+calibrated_with = "fake-judge@1 sha256:e710b473b0667d6b379fa8195ca8f49f469c74f370abfa1ca1e2b51d1dc1dc94"

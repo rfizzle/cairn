@@ -61,9 +61,12 @@ func TestSectionPromptHashIsItsOwn(t *testing.T) {
 	if req.PromptHash != SectionPromptHash() || SectionPromptHash() == PromptHash() {
 		t.Errorf("the section request has prompt hash %s; section %s, document %s", req.PromptHash, SectionPromptHash(), PromptHash())
 	}
-	// The value before sections existed (the dry-run golden shows its start).
-	const before = "sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e"
-	if got := PromptHash(); got != before {
+	// Adding the section template left this hash alone, and it is pinned so a
+	// change to it is deliberate. It last changed with the quote rules (item
+	// 41b); the value before was
+	// sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e.
+	const pinned = "sha256:e710b473b0667d6b379fa8195ca8f49f469c74f370abfa1ca1e2b51d1dc1dc94"
+	if got := PromptHash(); got != pinned {
 		t.Errorf("the whole-document prompt hash is %s: it changed", got)
 	}
 }

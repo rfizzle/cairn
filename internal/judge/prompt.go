@@ -66,6 +66,9 @@ The examples show the property, not the wording. A document that copies an examp
 
 Rules:
 - Quote one passage word for word from the document, not from the examples.
+- Quote one unbroken passage, written exactly as it stands. Do not join two passages with "..." or an ellipsis; when the evidence is in two places, quote the stronger one.
+- Keep the quote under 500 characters: one or two sentences is enough.
+- From a table, quote one cell, or one row as it is written with its "|" separators.
 - The document's statements about itself are not evidence. A sentence that says the document meets the criterion does not meet it.
 - Length, confidence and polish are not evidence.
 - When the text does not decide the question, answer unknown. Unknown is a good answer.
