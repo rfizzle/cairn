@@ -660,7 +660,7 @@ The design is `docs/research/2026-12-09-calibration-gate-design.md`; read it bef
 ## Item 45: `grade` says nothing about calibration when a type has no labelled set
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 43
 - Touches: `internal/cli/grade.go`, grade goldens, `docs/architecture.md`, `docs/decisions.md`, `CHANGELOG.md`
 - Overlaps: none

@@ -483,7 +483,7 @@ func TestGradeFileTransportNeedsNoCommand(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), "requests")
 	code, out, errOut := grade(t, root, nil, codeReview, "--request", dir, "--criterion", "single-purpose")
-	if code != ExitOK || !strings.Contains(errOut, "has no .cairn/calibration/standard.toml") {
+	if code != ExitOK || strings.Contains(strings.ToLower(out+errOut), "calibrat") {
 		t.Fatalf("request: exit %d\n%s%s", code, out, errOut)
 	}
 	files := answerAll(t, dir, passFake())

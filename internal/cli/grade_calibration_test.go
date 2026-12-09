@@ -84,17 +84,19 @@ func TestGradeRefusesAnotherPromptHash(t *testing.T) {
 	}
 }
 
-// With no calibration file a type is graded, with one line of warning.
-func TestGradeWarnsWhenATypeHasNoCalibration(t *testing.T) {
-	root := handbook(t, true)
-	withJudge(t, root, nil, "pass", purposeQuote)
-	if err := os.Remove(filepath.Join(root, filepath.FromSlash(calibration.File("standard")))); err != nil {
-		t.Fatal(err)
-	}
-	code, out, errOut := grade(t, root, nil, codeReview)
-	want := "cairn grade: warning: type standard has no .cairn/calibration/standard.toml, so its judge is not measured: run cairn calibrate standard\n"
-	if code != ExitOK || errOut != want {
-		t.Errorf("exit %d\nstderr %q\nwant   %q\n%s", code, errOut, want, out)
+// Calibration is opt-in: with no calibration file a type is graded and
+// neither stream says a word about calibration, with or without --uncalibrated.
+func TestGradeSaysNothingWhenATypeHasNoCalibration(t *testing.T) {
+	for _, extra := range [][]string{nil, {"--uncalibrated"}} {
+		root := handbook(t, true)
+		withJudge(t, root, nil, "pass", purposeQuote)
+		if err := os.Remove(filepath.Join(root, filepath.FromSlash(calibration.File("standard")))); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := grade(t, root, nil, append([]string{codeReview}, extra...)...)
+		if code != ExitOK || errOut != "" || strings.Contains(strings.ToLower(out+errOut), "calibrat") {
+			t.Errorf("%v: exit %d\nstderr %q\n%s", extra, code, errOut, out)
+		}
 	}
 }
 

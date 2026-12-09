@@ -695,7 +695,7 @@ func validPin(pin string) bool {
 // refuses the run, every such type named in msg, unless --uncalibrated is
 // given: then the type is graded, the difference is printed, and
 // r.uncalibrated holds the reason its grade events record. A type with no
-// calibration file is graded with the warning of noCalibration. With warn,
+// calibration file has not opted in: it is graded and nothing is said. With warn,
 // for --request, which asks nothing yet, a difference is printed as a warning
 // and refuses nothing: --accept applies the gate.
 //
@@ -718,7 +718,7 @@ func (r *gradeRun) calibrationGate(plans []*gradePlan, warn bool) (msg string, e
 			return "", fmt.Errorf("%w\nrun cairn validate", err)
 		}
 		if !ok {
-			fmt.Fprintln(r.env.Stderr, noCalibration(typ))
+			// Calibration is opt-in by writing the file: say nothing.
 			continue
 		}
 		was := set.CalibratedWith
@@ -750,16 +750,6 @@ func (r *gradeRun) calibrationGate(plans []*gradePlan, warn bool) (msg string, e
 		r.uncalibrated[typ] = "uncalibrated: " + why
 	}
 	return strings.Join(refused, "\ncairn grade: "), nil
-}
-
-// noCalibration is the warning grade prints for a type with no calibration
-// file, and then grades: a new library must be able to grade before anyone
-// has labelled an example. Creating the file is the moment a type opts into
-// the gate, since calibrate states no value below the two-sided minimum.
-//
-// See docs/decisions.md#d15-does-calibration-grade-the-anchors.
-func noCalibration(typ string) string {
-	return fmt.Sprintf("cairn grade: warning: type %s has no %s, so its judge is not measured: run cairn calibrate %s", typ, calibration.File(typ), typ)
 }
 
 // plans builds the plan of every document named. msg says why the run is

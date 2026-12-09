@@ -12,7 +12,7 @@ var Reference = keys.Page{
 		"`cairn calibrate <type>` grades every example through the configured judge, and prints how often the judge agreed with the labels. The anchors of a criterion are not graded: an anchor describes a passing or a failing document and is not one. " +
 		"Run `cairn validate` after writing one: it reports every problem in one run.",
 	Rules: []string{
-		"The file is optional. A type with no file is graded with a warning that its judge is not measured, and `calibrate` on it makes no call and exits 1.",
+		"The file is optional. Calibration is opt-in and silent until a file exists: a type with no file is graded with no word about calibration, and `calibrate` on it makes no call and exits 1.",
 		"`calibrate` prints the `calibrated_with` value only when the run covered every criterion of the type, no call was rejected, and the examples sent hold at least one labelled `pass` and one labelled `fail`; otherwise it withholds the value with the reason, and exits 1 when the set is below that minimum. " +
 			"The value certifies that the set was measured whole with that judge under those prompts, not that the judge is accurate, nor how many criteria have an example: the report prints the agreement and the count of criteria with none, and the person who pastes the value accepts them.",
 		"`calibrated_with` names the judge and the prompt hash of the whole-document prompt; a type with a criterion that names a section adds the hash of the section prompt after it, since such a criterion is graded under that prompt. " +

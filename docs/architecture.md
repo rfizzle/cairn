@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.31 | Draft | 2026-12-09 |
+| 0.32 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -789,7 +789,7 @@ A judge is measured before it is trusted, against a labelled set per type: `.cai
 
 What the value certifies, and no more: someone ran `cairn calibrate <type>` with this judge under these prompts, every example of the set that could be sent was sent and answered, the set held at least one labelled pass and one labelled fail, and that person read the agreement table and pasted the value. It does not say the judge is accurate, nor how much of the type was measured; the report prints both, and the person who pastes the value accepts them. The value holds no count of examples and no hash of the set, so a value pasted from an earlier run, or from a run on a set since edited, is accepted.
 
-The rerun rule is enforced by `grade`: before any call, for each type it would ask about, it compares the file's `calibrated_with` with the pinned judge and the prompt hashes it would use. A difference, or a judge with no pin, refuses the run with exit 2 and says to run `cairn calibrate <type>` and paste its last line. `--uncalibrated` grades anyway, prints the difference, and records `uncalibrated:` with it in the reason of each `grade` event. A type with no calibration file is graded with a one-line warning, so a new library can grade before anyone has labelled; creating the file is the moment a type opts into the gate, and since `calibrate` withholds the value below the minimum, a team that creates one commits to labelling a pass and a fail before `grade` runs without `--uncalibrated` (D15). A change to a criterion's text changes its item hash but not `calibrated_with`: the owner reruns `calibrate` after editing a contract.
+The rerun rule is enforced by `grade`: before any call, for each type it would ask about, it compares the file's `calibrated_with` with the pinned judge and the prompt hashes it would use. A difference, or a judge with no pin, refuses the run with exit 2 and says to run `cairn calibrate <type>` and paste its last line. `--uncalibrated` grades anyway, prints the difference, and records `uncalibrated:` with it in the reason of each `grade` event. Calibration is opt-in and silent until a file exists: a type with no calibration file is graded with no warning or note on either stream, so a new library can grade before anyone has labelled, and `--uncalibrated` on it is accepted and changes nothing. Creating the file is the moment a type opts into the gate, and since `calibrate` withholds the value below the minimum, a team that creates one commits to labelling a pass and a fail before `grade` runs without `--uncalibrated` (D15). A change to a criterion's text changes its item hash but not `calibrated_with`: the owner reruns `calibrate` after editing a contract.
 
 ### Unknown, flips, overrides, and bias
 
