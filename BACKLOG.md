@@ -657,6 +657,32 @@ The design is `docs/research/2026-12-09-calibration-gate-design.md`; read it bef
 - Acceptance: The blocks parse with `calibration.Parse` once `text` is filled; a criterion with an example gets no block; nothing is written; the output pasted into the file and filled makes the type two-sided.
 - Gate: `make check`
 
+## Item 45: `grade` says nothing about calibration when a type has no labelled set
+
+- Size: S
+- Status: todo
+- Depends on: 43
+- Touches: `internal/cli/grade.go`, grade goldens, `docs/architecture.md`, `docs/decisions.md`, `CHANGELOG.md`
+- Overlaps: none
+
+Owner decision (2026-12-09): a repository that has not opted into calibration gets no warning. Calibration is opt-in by writing `.cairn/calibration/<type>.toml`.
+
+Acceptance:
+
+- `cairn grade` on a type with no calibration file prints no calibration warning or note, on stdout or stderr, and its exit code is unchanged.
+- A type whose file exists keeps today's gate: a missing or different `calibrated_with` refuses unless `--uncalibrated`.
+- `--uncalibrated` on a type with no file is accepted and changes nothing.
+- The help text, the architecture section on calibration, D15 and the CHANGELOG say that calibration is opt-in and silent until a file exists.
+- Goldens that held the warning change by that line only; each is listed in the report.
+
+## Item 46: revisit the calibration process (design, owner)
+
+- Size: design first
+- Status: todo, parked until the owner takes it up
+- Depends on: 45
+
+The owner is not convinced of the process as built (2026-12-09): a labelled set of passages kept in every repository reads as overhead for a small team, and the stamp gate adds a step to every prompt or judge change. Questions to settle before any more is built on it: whether calibration stays in the tool at all; whether overrides alone should feed it (an override already prints an example block); whether the stamp gate should refuse, or only report; and what a team that changes its judge should be told to do.
+
 ## Later
 
 Follow-ups reported by implementers during increment 2. Parked: none changes a result today. Do not start one without asking.
