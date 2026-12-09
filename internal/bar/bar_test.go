@@ -104,10 +104,37 @@ func TestVerdictCriteriaAtAHigherBarAreNotGraded(t *testing.T) {
 
 func TestVerdictReadsGrades(t *testing.T) {
 	in := input("substance")
-	in.Grades = map[string]string{"value-derivation": GradePass, "single-purpose": GradeUnknown}
+	in.Grades = map[string]Grade{
+		"value-derivation": {Verdict: GradePass, Judge: "judge@1", Date: "2026-12-08"},
+		"single-purpose":   {Verdict: GradeUnknown, Judge: "judge@1", Date: "2026-12-08"},
+	}
 	r, _ := Verdict(in)
-	if want := []string{"single-purpose graded unknown"}; !reflect.DeepEqual(rules(r.Failing), want) {
+	if want := []string{"single-purpose graded unknown by judge@1 on 2026-12-08"}; !reflect.DeepEqual(rules(r.Failing), want) {
 		t.Errorf("failing = %v, want %v", rules(r.Failing), want)
+	}
+}
+
+// unknown is never a pass, however it was reached: from the judge, from runs
+// that disagree, from a quote not found, or from an override.
+func TestVerdictNeverPassesUnknown(t *testing.T) {
+	for name, g := range map[string]Grade{
+		"judged":   {Verdict: GradeUnknown, Judge: "judge@1", Date: "2026-12-08"},
+		"unquoted": {Verdict: GradeUnknown, Judge: "judge@1", Date: "2026-12-08", Unquoted: GradePass},
+		"override": {Verdict: GradeUnknown, Date: "2026-12-08", Override: true, By: "Docs Guild", Note: "unsure"},
+		"empty":    {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := input("substance")
+			in.Grades = map[string]Grade{"value-derivation": {Verdict: GradePass}, "single-purpose": g}
+			r, _ := Verdict(in)
+			if r.Pass || len(r.Failing) != 1 || r.Failing[0].Rule != "single-purpose" {
+				t.Errorf("verdict = %+v, want a fail on single-purpose", r)
+			}
+			out, err := Attest(nil, Request{Input: in, ContentHash: "sha256:c1", By: "Platform Team", Date: "2026-12-09"})
+			if err != nil || out.Attested {
+				t.Errorf("attested = %v, err = %v: unknown passed the bar", out.Attested, err)
+			}
+		})
 	}
 }
 

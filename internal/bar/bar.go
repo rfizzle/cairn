@@ -40,10 +40,9 @@ type Input struct {
 	// relationship rules the model implies included. Other kinds are
 	// ignored.
 	Items []contract.Item
-	// Grades maps a criterion id to its verdict for the current content:
-	// GradePass, GradeFail or GradeUnknown. A criterion missing from it is
-	// not graded.
-	Grades map[string]string
+	// Grades maps a criterion id to its grade for the current content, as
+	// Grades reads it. A criterion missing from it is not graded.
+	Grades map[string]Grade
 	// Tolerated maps a rule id to the number of its findings accepted.
 	Tolerated map[string]int
 }
@@ -166,13 +165,14 @@ func criteria(in Input) []finding.Finding {
 			Fingerprint: finding.Fingerprint(in.Doc, it.ID, "", it.ID),
 			Source:      SourceJudge,
 		}
-		switch g := in.Grades[it.ID]; g {
-		case GradePass:
+		g, ok := in.Grades[it.ID]
+		switch {
+		case ok && g.Verdict == GradePass:
 			continue
-		case "":
+		case !ok:
 			f.Message = NotGraded
 		default:
-			f.Message = "graded " + g
+			f.Message = g.message()
 			f.Fix = "edit the document, then " + f.Fix
 		}
 		out = append(out, f)

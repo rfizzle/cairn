@@ -213,20 +213,34 @@ func (w *workspace) documentReport(a assessment, date string) (report.Document, 
 	}
 
 	items := make([]report.Item, 0, len(a.items))
+	grades := map[string]string{}
 	for _, it := range a.items {
 		crit := it.Kind == contract.KindCriterion
 		items = append(items, report.Item{ID: it.ID, Layer: it.Layer, Bar: it.Bar, Criterion: crit})
-		if !crit || !atOrBelow(a.bars, it.Bar, limit) {
+		if !crit {
 			continue
 		}
+		g, graded := a.grades[it.ID]
+		if graded {
+			grades[it.ID] = g.Verdict
+		}
+		// A pass or a fail is graded; unknown is listed with the others.
+		if !atOrBelow(a.bars, it.Bar, limit) || (graded && g.Verdict != bar.GradeUnknown) {
+			continue
+		}
+		status := bar.NotGraded
+		if graded {
+			status = "graded " + bar.GradeUnknown
+		}
 		q, _ := it.Fields["question"].(string)
-		doc.NotGraded = append(doc.NotGraded, report.Criterion{ID: it.ID, Layer: it.Layer, Bar: it.Bar, Question: q, Status: bar.NotGraded})
+		doc.NotGraded = append(doc.NotGraded, report.Criterion{ID: it.ID, Layer: it.Layer, Bar: it.Bar, Question: q, Status: status})
 	}
 	if typ.Target != "" {
 		s := report.NewScore(report.ScoreInput{
 			Bars: a.bars, Target: typ.Target, Items: items,
 			Failing:   append(append([]finding.Finding(nil), atTarget.Failing...), atTarget.Advisory...),
 			Tolerated: atTarget.Tolerated,
+			Grades:    grades,
 		})
 		doc.Score = &s
 	}

@@ -2,7 +2,7 @@ package bar
 
 import (
 	"fmt"
-	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/rfizzle/cairn/internal/contract"
@@ -70,6 +70,9 @@ type Subject struct {
 	Bars []string
 	// ContentHash is hash.Content of the document now.
 	ContentHash string
+	// Normalized is the document's text now after markdown.Normalize: every
+	// stored quote is checked against it. Empty, no pass can be read.
+	Normalized string
 	// Head is the state now, with a followed move applied; nil when none.
 	Head *state.Doc
 	// HeadError says why the state file now cannot be read; "" when it can
@@ -194,7 +197,7 @@ func classify(s Subject) []finding.Finding {
 		out = append(out, f)
 	}
 
-	grades := CurrentGrades(s.Head, s.ContentHash, s.Items)
+	grades := Grades(s.Head, s.ContentHash, s.Normalized, s.Items)
 	for _, f := range criteria(Input{Doc: doc, Bars: s.Bars, Bar: at, Items: s.Items, Grades: grades}) {
 		switch {
 		case met == "":
@@ -434,9 +437,12 @@ func Removed(doc, met string) []finding.Finding {
 type Report struct {
 	Doc         string
 	ContentHash string
-	State       *state.Doc
-	Met         string
-	Head, Base  Side
+	// Normalized is the document's text after markdown.Normalize, as in
+	// Subject.
+	Normalized string
+	State      *state.Doc
+	Met        string
+	Head, Base Side
 }
 
 // Side is a document checked under one set of contracts.
@@ -461,7 +467,7 @@ func ContractChange(r Report) []finding.Finding {
 			return nil
 		}
 		in := Input{Doc: r.Doc, Bars: sd.Bars, Bar: r.Met, Findings: sd.Findings, Items: sd.Items,
-			Grades: CurrentGrades(r.State, r.ContentHash, sd.Items)}
+			Grades: Grades(r.State, r.ContentHash, r.Normalized, sd.Items)}
 		if r.State != nil {
 			in.Tolerated = r.State.Bars.Level[r.Met].Tolerated
 		}
@@ -487,45 +493,171 @@ func ContractChange(r Report) []finding.Finding {
 	return out
 }
 
-// CurrentGrades maps each criterion of items to its verdict for the content
-// hash: the override when there is one, else the latest stored grade keyed by
-// this content and the criterion's item hash, whatever the judge. A
-// criterion with neither is missing. A state of another hash version has no
-// usable grade.
+// Grade is what a criterion reads for the current content: a named override,
+// or the stored verdicts of one prompt and judge.
+type Grade struct {
+	// Verdict is GradePass, GradeFail or GradeUnknown.
+	Verdict string
+	// Judge is the judge of the verdicts read, as name@version; "" for an
+	// override.
+	Judge string
+	// Prompt is the prompt hash of the verdicts read; "" for an override.
+	// No verdict depends on it.
+	Prompt string
+	// Date is the day of the latest verdict read, or of the override.
+	Date string
+	// Override is set when a named override decided; By and Note are then
+	// who made it and why.
+	Override bool
+	By, Note string
+	// Unquoted is the verdict a judge stored with a quote that is not in the
+	// document now, which was read as GradeUnknown; "" when every quote read
+	// was found.
+	Unquoted string
+}
+
+// message is the finding message of a grade that does not pass.
+func (g Grade) message() string {
+	switch {
+	case g.Override:
+		return fmt.Sprintf("overridden by %s on %s: %s", g.By, g.Date, g.Note)
+	case g.Unquoted != "" && g.Verdict == GradeUnknown:
+		return "graded " + g.Unquoted + " but the quote is not in the document"
+	}
+	return fmt.Sprintf("graded %s by %s on %s", g.Verdict, g.Judge, g.Date)
+}
+
+// Grades maps each criterion of items to its grade for the content: the
+// override made on this content when there is one, else the verdicts stored
+// under a key that starts with this content hash and the criterion's item
+// hash. Of those, the group of one prompt and judge with the latest date is
+// read (on one date, the group whose key sorts last), and the majority of its
+// runs decides; a tie is GradeUnknown. The prompt and the judge are not
+// compared with anything, so the answer does not change with the binary's
+// prompt: grade alone re-asks when they differ.
 //
-// See docs/architecture.md#bar-verdict.
-func CurrentGrades(st *state.Doc, contentHash string, items []contract.Item) map[string]string {
-	if st == nil || st.HashVersion != hash.HashVersion {
+// normalized is the document's text after markdown.Normalize. A stored pass
+// whose quote, with its whitespace collapsed, is not in it reads as
+// GradeUnknown, and so does a fail that quotes something not in it; a fail
+// with no quote stands, since an absence has nothing to quote. A verdict or
+// an override outside the vocabulary reads as GradeUnknown. A key not of the
+// shape <content>/<item>/<prompt>/<judge>/<run> is ignored. A criterion with
+// nothing for the content is missing, which is "not graded". A state of
+// another hash version has no usable grade.
+//
+// See docs/architecture.md#bar-verdict and docs/architecture.md#cache.
+func Grades(st *state.Doc, contentHash, normalized string, items []contract.Item) map[string]Grade {
+	if st == nil || st.HashVersion != hash.HashVersion || contentHash == "" {
 		return nil
 	}
-	out := map[string]string{}
+	out := map[string]Grade{}
 	for _, it := range items {
 		if it.Kind != contract.KindCriterion {
 			continue
 		}
-		if o, ok := st.Overrides[it.ID]; ok && o.Verdict != "" {
-			out[it.ID] = o.Verdict
+		if o, ok := st.Overrides[it.ID]; ok && o.ContentHash == contentHash {
+			out[it.ID] = Grade{Verdict: vocabulary(o.Verdict), Date: o.Date, Override: true, By: o.By, Note: o.Note}
 			continue
 		}
-		prefix := contentHash + "/" + it.Hash + "/"
-		var keys []string
-		for k := range st.Grades[it.ID] {
-			if strings.HasPrefix(k, prefix) {
-				keys = append(keys, k)
-			}
-		}
-		// The latest grade wins; on one date, the key that sorts last,
-		// which is a --fresh regrade.
-		sort.Slice(keys, func(i, j int) bool {
-			a, b := st.Grades[it.ID][keys[i]], st.Grades[it.ID][keys[j]]
-			if a.Date != b.Date {
-				return a.Date < b.Date
-			}
-			return keys[i] < keys[j]
-		})
-		if len(keys) > 0 {
-			out[it.ID] = st.Grades[it.ID][keys[len(keys)-1]].Verdict
+		if g, ok := stored(st.Grades[it.ID], contentHash, it.Hash, normalized); ok {
+			out[it.ID] = g
 		}
 	}
 	return out
+}
+
+// vocabulary returns v when it is a verdict, else GradeUnknown.
+func vocabulary(v string) string {
+	switch v {
+	case GradePass, GradeFail, GradeUnknown:
+		return v
+	}
+	return GradeUnknown
+}
+
+// run is one stored verdict of a group, as read.
+type run struct {
+	verdict  string
+	unquoted string
+}
+
+// group is the stored verdicts of one prompt and judge.
+type group struct {
+	prompt, judge, date, last string
+	runs                      []run
+}
+
+// stored reads the verdicts of one criterion for content and item; false when
+// there is none.
+func stored(byKey map[string]state.Verdict, content, item, normalized string) (Grade, bool) {
+	groups := map[string]*group{}
+	for k, v := range byKey {
+		parts := strings.Split(k, "/")
+		if len(parts) != 5 || parts[0] != content || parts[1] != item || parts[2] == "" || !validJudge(parts[3]) {
+			continue
+		}
+		if n, err := strconv.Atoi(parts[4]); err != nil || n < 1 || strconv.Itoa(n) != parts[4] {
+			continue
+		}
+		id := parts[2] + "/" + parts[3]
+		g := groups[id]
+		if g == nil {
+			g = &group{prompt: parts[2], judge: parts[3]}
+			groups[id] = g
+		}
+		g.date = max(g.date, v.Date)
+		g.last = max(g.last, k)
+		g.runs = append(g.runs, quoted(v, normalized))
+	}
+	var pick *group
+	for _, g := range groups {
+		if pick == nil || g.date > pick.date || (g.date == pick.date && g.last > pick.last) {
+			pick = g
+		}
+	}
+	if pick == nil {
+		return Grade{}, false
+	}
+	out := Grade{Verdict: majority(pick.runs), Judge: pick.judge, Prompt: pick.prompt, Date: pick.date}
+	for _, r := range pick.runs {
+		// A pass without its quote is the one to name, whatever the order.
+		if r.unquoted != "" && out.Unquoted != GradePass {
+			out.Unquoted = r.unquoted
+		}
+	}
+	return out, true
+}
+
+// validJudge says whether a key's judge is name@version with no whitespace;
+// "/" cannot occur, as it separates the key.
+func validJudge(j string) bool {
+	name, version, ok := strings.Cut(j, "@")
+	return ok && name != "" && version != "" && !strings.ContainsAny(j, " \t\r\n\v\f")
+}
+
+// quoted is a stored verdict checked against the document now: a pass, or a
+// fail that quotes, whose quote is not found reads as unknown.
+func quoted(v state.Verdict, normalized string) run {
+	verdict := vocabulary(v.Verdict)
+	q := strings.Join(strings.Fields(v.Evidence), " ")
+	found := q != "" && strings.Contains(normalized, q)
+	switch {
+	case verdict == GradePass && !found, verdict == GradeFail && q != "" && !found:
+		return run{verdict: GradeUnknown, unquoted: verdict}
+	}
+	return run{verdict: verdict}
+}
+
+// majority is the verdict more than half of the runs gave, else GradeUnknown.
+func majority(runs []run) string {
+	n := map[string]int{}
+	for _, r := range runs {
+		n[r.verdict]++
+	}
+	for v, c := range n {
+		if 2*c > len(runs) {
+			return v
+		}
+	}
+	return GradeUnknown
 }

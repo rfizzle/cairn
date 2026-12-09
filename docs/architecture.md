@@ -454,6 +454,17 @@ A type may name a `target` bar. The standing of a document against it is one of 
 
 Criteria are not run by `check`. `check` reads the committed grade for the current content hash. A criterion with no grade for the current content is reported as `not graded`, and the bar fails with the fix "run `cairn grade`".
 
+`check`, `attest`, `adopt`, `report` and `ci` read a grade the same way, and never ask a judge:
+
+| Stored for the criterion | Read as | Message when it does not pass |
+|---|---|---|
+| Nothing for the current content hash and item hash (the document or the criterion changed since) | not graded | `not graded` |
+| An override made on the current content | the override's verdict | `overridden by <name> on <date>: <note>` |
+| Verdicts for the current content and item | the majority of the runs of the latest prompt and judge; a tie is `unknown` | `graded <verdict> by <judge> on <date>` |
+| A `pass` whose quote is not in the document now, or a `fail` that quotes text not in it | `unknown` | `graded <verdict> but the quote is not in the document` |
+
+The quote is compared with the document's text after normalisation (comments removed, links reduced to their text, whitespace collapsed), so a quote taken from an HTML comment is never found. `unknown` never passes a bar. The prompt and judge of a stored verdict are not compared with the present ones on read, so a new binary does not change what `check` or `ci` answers.
+
 ### Attestation
 
 `cairn attest <doc> --bar <name>` runs the check and, on pass, records the bar in the state file. It pins unpinned edges first. It never calls a judge.
@@ -511,7 +522,7 @@ Scope: documents in the diff against the base ref, plus direct dependents of cha
 | A local rule at or below the met bar fails, and its item hash is in `contract_items` | **block** | A regression caused by this change, with a mechanical fix in the file being edited |
 | A local rule at or below the met bar fails, and its item hash is **not** in `contract_items` (new or changed rule) | **warn** "contract moved; re-attest" | This editor did not cause it. The contract author's own change gets the whole-corpus report (below) |
 | A tolerated count rose | **block** | Shrink-only |
-| A criterion at or below the met bar has a grade for the current content hash, and it is `fail` or `unknown` without override | **block** | The author graded, saw the result, and committed anyway |
+| A criterion at or below the met bar has a grade for the current content hash, and it is `fail` or `unknown`, or an override for the current content says so | **block** | The author graded, saw the result, and committed anyway. A stored `pass` whose quote is no longer in the document reads as `unknown` |
 | A criterion at or below the met bar has no grade for the current content hash | **warn** "substance not re-attested for this revision" | CI never calls a model, and forcing a grade on every typo fix would make the gate hated. The warning names the gap instead of passing silently |
 | `drift-suspect`, `upstream-retired`, `authority-cites` pin changed | **warn** | Caused by another document's change. Clearing it needs a judgment (`confirm`, `deviate`), not a mechanical fix. Blocking would punish an unrelated edit |
 | `bars.met` lowered or an attestation removed, with a `history` entry carrying `by` and `reason` | **allowed**, listed in the job output | A recorded decision |
@@ -620,7 +631,7 @@ Response: `judge` (name, version, transport), `verdicts{criterion -> {verdict: p
 
 ### Cache
 
-Verdicts are stored per criterion in the state file, keyed by `(content_hash, criterion item hash, judge version)`, and committed. A contract change that touches one criterion invalidates only that criterion's verdicts. Committing grades makes `check` and CI deterministic: they read; they never ask.
+Verdicts are stored per criterion in the state file, keyed by `<content_hash>/<criterion item hash>/<prompt hash>/<judge>/<run>`, and committed. The judge is written `name@version`. A contract change that touches one criterion invalidates only that criterion's verdicts. Committing grades makes `check` and CI deterministic: they read; they never ask. They read a verdict when its content hash and item hash are the current ones, whatever its prompt and judge (see "Bar verdict"). A verdict keeps its quote and a reason of one line, at most 300 characters.
 
 ### Calibration
 

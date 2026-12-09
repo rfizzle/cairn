@@ -215,10 +215,13 @@ func TestCIBlocksATolerancedCountThatRose(t *testing.T) {
 	wantCode(t, code, out, errOut, ExitFail, "2 findings, 1 tolerated", "[block]")
 }
 
+// testingQuote is a passage of Testing.md that the tests' edits leave in place.
+const testingQuote = "A fixed fault MUST have a test that reproduces it."
+
 // substance gives doc's state a substance attestation over the contract now,
-// as attest would write once grades exist, with the grades given for the
-// content now. Grading is a later increment; the structure attestation it
-// builds on is attest's own.
+// with the grades given stored for the content now, each quoting
+// testingQuote, as a judge's grade would be stored. The structure
+// attestation it builds on is attest's own.
 func (c *ciRepo) substance(doc string, grades map[string]string) {
 	c.t.Helper()
 	env, _, _ := repoEnv(c.t, c.root)
@@ -240,7 +243,7 @@ func (c *ciRepo) substance(doc string, grades map[string]string) {
 		items[it.Key()] = it.Hash
 		if v, ok := grades[it.ID]; ok && it.Kind == contract.KindCriterion {
 			st.Grades[it.ID] = map[string]state.Verdict{
-				d.ContentHash + "/" + it.Hash + "/fake-judge@1": {Date: "2026-12-09", Evidence: "x", Transport: "file", Verdict: v},
+				gradeKey(d.ContentHash, it.Hash, 1): {Date: "2026-12-09", Evidence: testingQuote, Transport: "exec", Verdict: v},
 			}
 		}
 	}
@@ -261,7 +264,34 @@ func TestCIBlocksACriterionGradedFailForTheCurrentContent(t *testing.T) {
 	c.edit(testing_, "It does not cover manual exploratory testing.", "It does not cover manual testing.")
 	c.substance(testing_, map[string]string{"value-derivation": bar.GradeFail, "prescriptive-precision": bar.GradePass, "single-purpose": bar.GradePass})
 	code, out, errOut := c.ci(nil)
-	wantCode(t, code, out, errOut, ExitFail, "value-derivation", "graded fail", "[block]")
+	wantCode(t, code, out, errOut, ExitFail, "value-derivation", "graded fail by fake-judge@1 on 2026-12-09", "[block]")
+}
+
+func TestCIReadsAPassForTheCurrentContent(t *testing.T) {
+	c := newCIRepo(t)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.substance(testing_, passing)
+	c.commit()
+	c.edit(testing_, "It does not cover manual exploratory testing.", "It does not cover manual testing.")
+	c.substance(testing_, passing)
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitOK)
+	if strings.Contains(out, "[block]") || strings.Contains(out, "value-derivation") {
+		t.Errorf("a pass quoting the document is not read:\n%s", out)
+	}
+}
+
+// ci checks every stored quote against the document now: an invented one
+// reads as unknown, and unknown on a met bar blocks.
+func TestCIBlocksAPassWhoseQuoteIsNotInTheDocument(t *testing.T) {
+	c := newCIRepo(t)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.substance(testing_, passing)
+	c.commit()
+	c.edit(testing_, "A fixed fault MUST have a test that reproduces it.", "A fixed fault SHOULD have a test.")
+	c.substance(testing_, passing)
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitFail, "graded pass but the quote is not in the document", "[block]")
 }
 
 func TestCIWarnsOnACriterionWithNoGradeForTheCurrentContent(t *testing.T) {

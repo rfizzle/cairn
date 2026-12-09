@@ -7,6 +7,7 @@ import (
 	"github.com/rfizzle/cairn/internal/contract"
 	"github.com/rfizzle/cairn/internal/corpus"
 	"github.com/rfizzle/cairn/internal/finding"
+	"github.com/rfizzle/cairn/internal/markdown"
 	"github.com/rfizzle/cairn/internal/state"
 )
 
@@ -26,6 +27,9 @@ type assessment struct {
 	runs []ruleRun
 	// state is the document's state file, nil when it has none.
 	state *state.Doc
+	// grades are the criteria's stored grades for the content now, as
+	// bar.Grades reads them from state.
+	grades map[string]bar.Grade
 }
 
 // ruleRun is one rule of the contract and its findings on the document.
@@ -51,7 +55,16 @@ func (w *workspace) assess(ctx context.Context, d *corpus.Document) (assessment,
 		return assessment{}, err
 	}
 	a.state = st
+	a.grades = gradesOf(st, d, a.items)
 	return a, nil
+}
+
+// gradesOf reads the stored grades of d's criteria for its content now, each
+// quote checked against its normalised text. It reads; it never asks a judge.
+//
+// See docs/architecture.md#bar-verdict.
+func gradesOf(st *state.Doc, d *corpus.Document, items []contract.Item) map[string]bar.Grade {
+	return bar.Grades(st, d.ContentHash, markdown.Normalize(d.Text), items)
 }
 
 // included says whether a rule's findings count at the bar of index limit: an
@@ -82,7 +95,8 @@ func (a assessment) findings(limit int) []finding.Finding {
 }
 
 // passed are the items of the rules at the bar of index limit and below that
-// found nothing, by layer.
+// found nothing, then the criteria there whose stored grade is a pass, by
+// layer.
 func (a assessment) passed(limit int) map[string][]contract.Item {
 	out := map[string][]contract.Item{}
 	for _, r := range a.runs {
@@ -90,16 +104,21 @@ func (a assessment) passed(limit int) map[string][]contract.Item {
 			out[r.item.Layer] = append(out[r.item.Layer], r.item)
 		}
 	}
+	for _, it := range a.items {
+		if it.Kind == contract.KindCriterion && a.included(it, limit) && a.grades[it.ID].Verdict == bar.GradePass {
+			out[it.Layer] = append(out[it.Layer], it)
+		}
+	}
 	return out
 }
 
 // verdict is bar.Verdict for the bar named, decided from the findings of the
-// bars up to index limit and the tolerances the state records at that bar. No
-// grade is read yet: every criterion at the bar is "not graded" and fails it.
+// bars up to index limit, the stored grades of the criteria and the
+// tolerances the state records at that bar.
 //
 // See docs/architecture.md#bar-verdict.
 func (a assessment) verdict(name string, limit int) (bar.Result, error) {
-	in := bar.Input{Doc: a.doc.Path, Bars: a.bars, Bar: name, Findings: a.findings(limit), Items: a.items}
+	in := bar.Input{Doc: a.doc.Path, Bars: a.bars, Bar: name, Findings: a.findings(limit), Items: a.items, Grades: a.grades}
 	if a.state != nil {
 		in.Tolerated = a.state.Bars.Level[name].Tolerated
 	}

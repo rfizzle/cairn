@@ -93,8 +93,9 @@ func runAdopt(args []string, env Env) int {
 			fmt.Fprintln(env.Stderr, "cairn adopt:", err)
 			return ExitUsage
 		}
+		items := ws.items(d)
 		out, err := bar.Adopt(st, bar.Request{
-			Input:       bar.Input{Doc: p, Bars: bars, Bar: b, Findings: findings, Items: ws.items(d)},
+			Input:       bar.Input{Doc: p, Bars: bars, Bar: b, Findings: findings, Items: items, Grades: gradesOf(st, d, items)},
 			ContentHash: d.ContentHash,
 			Date:        date,
 		})

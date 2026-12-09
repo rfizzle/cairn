@@ -79,7 +79,7 @@ func runAttest(args []string, env Env) int {
 	date := env.Now().Format("2006-01-02")
 	var moves map[string]state.Move
 	if a.lowerTo == "" {
-		if moves, err = followMoves(ctx, env, ws, rels); err != nil {
+		if moves, err = followMoves(ctx, env, ws, rels, "attest"); err != nil {
 			fmt.Fprintln(env.Stderr, "cairn attest:", err)
 			return ExitUsage
 		}
@@ -162,12 +162,13 @@ func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestAr
 		fmt.Fprintln(env.Stderr, "cairn attest:", err)
 		return ExitUsage
 	}
+	items := ws.items(d)
 	out, err := bar.Attest(st, bar.Request{
 		Input: bar.Input{
-			Doc: p, Bars: ws.barNames(), Bar: a.bar, Findings: findings, Items: ws.items(d),
-			// No grade is read yet: every criterion is not graded until
-			// grades are stored. See docs/architecture.md#bar-verdict.
-			Grades: nil,
+			Doc: p, Bars: ws.barNames(), Bar: a.bar, Findings: findings, Items: items,
+			// Stored grades are read, never asked for.
+			// See docs/architecture.md#bar-verdict.
+			Grades: gradesOf(st, d, items),
 		},
 		ContentHash: d.ContentHash,
 		Tolerate:    a.tolerate,
@@ -201,10 +202,11 @@ func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestAr
 // followMoves matches the state files whose document is gone to the named
 // documents that have no state file: by a rename git reports against HEAD,
 // then by content hash. It returns the moves by new path, and warns once for
-// each state file that matched nothing; that file is left as it is.
+// each state file that matched nothing, naming the command cmd; that file is
+// left as it is.
 //
 // See docs/architecture.md#identity.
-func followMoves(ctx context.Context, env Env, ws *workspace, named []string) (map[string]state.Move, error) {
+func followMoves(ctx context.Context, env Env, ws *workspace, named []string, cmd string) (map[string]state.Move, error) {
 	hasState := func(doc string) bool {
 		_, err := os.Stat(filepath.Join(ws.root, filepath.FromSlash(state.File(doc))))
 		return err == nil
@@ -244,7 +246,7 @@ func followMoves(ctx context.Context, env Env, ws *workspace, named []string) (m
 			if met == "" {
 				met = "none"
 			}
-			fmt.Fprintf(env.Stderr, "cairn attest: warning: the state of %s (bar met: %s) matches no document and is left as it is\n", m.From, met)
+			fmt.Fprintf(env.Stderr, "cairn %s: warning: the state of %s (bar met: %s) matches no document and is left as it is\n", cmd, m.From, met)
 			continue
 		}
 		moves[m.To] = m

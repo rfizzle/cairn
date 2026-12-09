@@ -18,6 +18,7 @@ import (
 	"github.com/rfizzle/cairn/internal/finding"
 	"github.com/rfizzle/cairn/internal/gitx"
 	"github.com/rfizzle/cairn/internal/hash"
+	"github.com/rfizzle/cairn/internal/markdown"
 	"github.com/rfizzle/cairn/internal/model"
 	"github.com/rfizzle/cairn/internal/pack"
 	"github.com/rfizzle/cairn/internal/state"
@@ -444,7 +445,7 @@ func (r *ciRun) subject(ch bar.Change, from string) (ciDoc, error) {
 		return ciDoc{}, err
 	}
 	s := bar.Subject{
-		Change: ch, Bars: r.ws.barNames(), ContentHash: d.ContentHash,
+		Change: ch, Bars: r.ws.barNames(), ContentHash: d.ContentHash, Normalized: markdown.Normalize(d.Text),
 		Head: head, HeadError: unreadable, Base: base, Items: r.ws.items(d),
 	}
 	if s.Findings, err = r.ws.rules.Check(r.ctx, d, r.ws.corpus.Index, s.Bar()); err != nil {
@@ -468,7 +469,7 @@ func (r *ciRun) dependent(p string, upstreams map[string]bool, from string) (ciD
 	}
 	s := bar.Subject{
 		Change: bar.Change{Kind: bar.Modified, Path: p}, Bars: r.ws.barNames(), ContentHash: d.ContentHash,
-		Head: head, Items: r.ws.items(d), Dependent: true,
+		Normalized: markdown.Normalize(d.Text), Head: head, Items: r.ws.items(d), Dependent: true,
 	}
 	if s.Findings, err = r.ws.rules.Check(r.ctx, d, r.ws.corpus.Index, s.Bar()); err != nil {
 		return ciDoc{}, err
@@ -562,7 +563,7 @@ func (r *ciRun) contractReport(followed map[string]string) ([]finding.Finding, e
 		if st == nil || st.Bars.Met == "" {
 			continue
 		}
-		rep := bar.Report{Doc: d.Path, ContentHash: d.ContentHash, State: st, Met: st.Bars.Met}
+		rep := bar.Report{Doc: d.Path, ContentHash: d.ContentHash, Normalized: markdown.Normalize(d.Text), State: st, Met: st.Bars.Met}
 		if slices.Contains(head.barNames(), rep.Met) {
 			fs, err := head.rules.Check(r.ctx, d, head.corpus.Index, rep.Met)
 			if err != nil {
