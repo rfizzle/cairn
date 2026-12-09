@@ -14,7 +14,8 @@ var Reference = keys.Page{
 		"There is one JSON file for each attested or pinned document, at `" + Dir + "/<document path>.json`, so the files mirror the document tree. " +
 		"`.json` is added to the whole name: `a.md` has `a.md.json`.",
 	Rules: []string{
-		"Only Cairn's own commands write a file: `attest`, `adopt`, and the follow of a document that moved. To change a state, run the command that does it. A hand edit that lowers `bars.met` or removes an attestation without a `history` entry is blocked by `ci`.",
+		"Only Cairn's own commands write a file: `attest`, `adopt`, `grade --override`, and the follow of a document that moved. To change a state, run the command that does it. A hand edit that lowers `bars.met` or removes an attestation without a `history` entry is blocked by `ci`.",
+		"A verdict counts only for the content and the criterion it was made on. `check`, `attest`, `report` and `ci` read the verdicts whose key starts with the current content hash and the criterion's current item hash, and ignore the rest. Of those, the latest prompt and judge are read, and the majority of their runs decides: a tie is `unknown`. A stored `pass` whose quote is not found in the current text of the document reads as `unknown`, and so does a `fail` that quotes text not found there; `unknown` never passes a bar. An override for the current content decides before any verdict.",
 		"The layout is fixed: UTF-8, LF line ends, two-space indent, keys sorted at every level, a trailing newline. Each record (an attestation, a pin, a verdict, an override, a history event) is one compact line with its keys sorted, so two branches that touch different records change different lines.",
 		"Empty optional keys are left out of the file. A key the format does not define is an error that names its line: `unknown key`. A value of the wrong type is an error: `expected a string`, `expected an integer`, `expected an object` or `expected an array`.",
 		"A file with no `hash_version`, or a `hash_version` of zero, is an error. A `hash_version` newer than the binary's is an error too: `written by a newer cairn`. An older one is read, and every hash stored in it counts as unknown.",
@@ -32,7 +33,7 @@ var Reference = keys.Page{
 		},
 		{
 			Title: "Larger state file",
-			Intro: "A document that met `structure` by adoption and then `substance`, with one pin and one verdict.",
+			Intro: "A document that met `structure` by adoption and then `substance`, with one pin, one verdict and one override.",
 			Body:  largeExample,
 		},
 	},
@@ -52,19 +53,24 @@ const largeExample = `{
   "bars": {
     "met": "substance",
     "structure": {"by":"adoption","content_hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","contract_items":{"rule:owner-required":"sha256:2222222222222222222222222222222222222222222222222222222222222222"},"date":"2026-11-27","tolerated":{"title-link-syntax":7}},
-    "substance": {"by":"Platform Team","content_hash":"sha256:4444444444444444444444444444444444444444444444444444444444444444","contract_items":{"criterion:value-derivation":"sha256:3333333333333333333333333333333333333333333333333333333333333333","rule:owner-required":"sha256:2222222222222222222222222222222222222222222222222222222222222222"},"date":"2026-12-09","tolerated":{}}
+    "substance": {"by":"Platform Team","content_hash":"sha256:4444444444444444444444444444444444444444444444444444444444444444","contract_items":{"criterion:single-purpose":"sha256:7777777777777777777777777777777777777777777777777777777777777777","criterion:value-derivation":"sha256:3333333333333333333333333333333333333333333333333333333333333333","rule:owner-required":"sha256:2222222222222222222222222222222222222222222222222222222222222222"},"date":"2026-12-09","tolerated":{}}
   },
   "content_hash": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
   "grades": {
     "value-derivation": {
-      "sha256:4444444444444444444444444444444444444444444444444444444444444444": {"date":"2026-12-09","evidence":"Each requirement links its value.","note":"","transport":"subagent","verdict":"pass"}
+      "sha256:4444444444444444444444444444444444444444444444444444444444444444/sha256:3333333333333333333333333333333333333333333333333333333333333333/sha256:6666666666666666666666666666666666666666666666666666666666666666/example-judge@2026-12/1": {"date":"2026-12-09","evidence":"Each requirement links its value.","note":"Every requirement names the value it serves.","transport":"exec","verdict":"pass"}
     }
   },
   "hash_version": 1,
   "history": [
     {"bar":"structure","by":"adoption","date":"2026-11-27","event":"attest","reason":"legacy"},
+    {"by":"Platform Team","completion_tokens":80,"cost_usd":"0.0123","date":"2026-12-09","event":"grade","judge":"example-judge@2026-12","prompt_tokens":1200},
+    {"by":"Platform Team","criterion":"single-purpose","date":"2026-12-09","event":"override","reason":"a standard's scope is its purpose"},
     {"bar":"substance","by":"Platform Team","date":"2026-12-09","event":"attest"}
   ],
+  "overrides": {
+    "single-purpose": {"by":"Platform Team","content_hash":"sha256:4444444444444444444444444444444444444444444444444444444444444444","date":"2026-12-09","note":"a standard's scope is its purpose","verdict":"pass"}
+  },
   "pins": {
     "Values/Small Reversible Changes.md": {"by":"Platform Team","confirmed":"2026-12-09","norm_hash":"sha256:5555555555555555555555555555555555555555555555555555555555555555","version":"1.3"}
   }
@@ -121,44 +127,48 @@ var Keys = []keys.Key{
 	{Path: "pins.<path>.deviation.date", Type: "string", Default: "none", Required: "always written", Allowed: "YYYY-MM-DD",
 		Error: "expected a string", Description: "The day it was recorded.", Example: "\"2026-12-09\""},
 
-	{Path: "grades", Type: keys.Table, Heading: "grades", Description: "The stored verdict for each criterion, one for each content, item and judge it was graded at. Left out when empty."},
+	{Path: "grades", Type: keys.Table, Heading: "grades", Description: "The stored verdict for each criterion, one for each content, item, prompt, judge and run it was graded at. Left out when empty."},
 	{Path: "grades.<criterion>", Type: keys.Table, Heading: "grades.<criterion>", Description: "The verdicts of one criterion. `<criterion>` is its id."},
-	{Path: "grades.<criterion>.<key>", Type: keys.Table, Heading: "grades.<criterion>.<key>", Description: "One verdict, one line. `<key>` says which content, which item hash and which judge it is for."},
+	{Path: "grades.<criterion>.<key>", Type: keys.Table, Heading: "grades.<criterion>.<key>", Description: "One verdict, one line. `<key>` is `<content_hash>/<item_hash>/<prompt_hash>/<judge>/<run>`: the content graded, the criterion's item hash, the prompt template's hash, the judge as `name@version`, and the run, a whole number from 1. A key of any other shape is ignored."},
 	{Path: "grades.<criterion>.<key>.verdict", Type: "string", Default: "none", Required: "always written", Allowed: "pass, fail or unknown",
-		Error: "expected a string", Description: "The grader's answer.", Example: "\"pass\""},
-	{Path: "grades.<criterion>.<key>.evidence", Type: "string", Default: "none", Required: "always written", Allowed: "a quote from the document",
-		Error: "expected a string", Description: "The passage the grader quoted.", Example: "\"Each requirement links its value.\""},
-	{Path: "grades.<criterion>.<key>.note", Type: "string", Default: "\"\"", Required: "always written", Allowed: "any text",
-		Error: "expected a string", Description: "The grader's note.", Example: "\"\""},
+		Error: "expected a string", Description: "The grader's answer. Any other value reads as `unknown`.", Example: "\"pass\""},
+	{Path: "grades.<criterion>.<key>.evidence", Type: "string", Default: "none", Required: "always written", Allowed: "a quote from the document, as normalised text",
+		Error: "expected a string", Description: "The passage the grader quoted. Every command checks it again on read, after collapsing its whitespace: a `pass` whose quote is not in the current text reads as `unknown`, and so does a `fail` that quotes text not there.", Example: "\"Each requirement links its value.\""},
+	{Path: "grades.<criterion>.<key>.note", Type: "string", Default: "\"\"", Required: "always written", Allowed: "one line, at most 300 characters",
+		Error: "expected a string", Description: "The grader's reason.", Example: "\"Every requirement names the value it serves.\""},
 	{Path: "grades.<criterion>.<key>.transport", Type: "string", Default: "none", Required: "always written", Allowed: "the name of the way the grade was made",
-		Error: "expected a string", Description: "How the grade reached Cairn.", Example: "\"subagent\""},
+		Error: "expected a string", Description: "How the grade reached Cairn.", Example: "\"exec\""},
 	{Path: "grades.<criterion>.<key>.date", Type: "string", Default: "none", Required: "always written", Allowed: "YYYY-MM-DD",
 		Error: "expected a string", Description: "The day of the grade.", Example: "\"2026-12-09\""},
 
-	{Path: "overrides", Type: keys.Table, Heading: "overrides", Description: "A named decision that replaces the verdict of a criterion. Left out when empty."},
+	{Path: "overrides", Type: keys.Table, Heading: "overrides", Description: "A named decision that replaces the verdict of a criterion. Written by `cairn grade --override`. Left out when empty."},
 	{Path: "overrides.<criterion>", Type: keys.Table, Heading: "overrides.<criterion>", Description: "The override of one criterion, one line. `<criterion>` is its id."},
 	{Path: "overrides.<criterion>.verdict", Type: "string", Default: "none", Required: "always written", Allowed: "pass, fail or unknown",
-		Error: "expected a string", Description: "The verdict that counts.", Example: "\"pass\""},
+		Error: "expected a string", Description: "The verdict that counts. Any other value reads as `unknown`.", Example: "\"pass\""},
+	{Path: "overrides.<criterion>.content_hash", Type: "string", Default: "none", Required: "always written by `grade --override`", Allowed: "a content hash",
+		Error: "expected a string", Description: "The content the override was made on. It counts only while the document has this content; after an edit the criterion is not graded again. An override without it counts for no content.", Example: "\"sha256:4444...\""},
 	{Path: "overrides.<criterion>.by", Type: "string", Default: "none", Required: "always written", Allowed: "a name",
 		Error: "expected a string", Description: "Who decided.", Example: "\"Platform Team\""},
 	{Path: "overrides.<criterion>.date", Type: "string", Default: "none", Required: "always written", Allowed: "YYYY-MM-DD",
 		Error: "expected a string", Description: "The day of the decision.", Example: "\"2026-12-09\""},
-	{Path: "overrides.<criterion>.note", Type: "string", Default: "none", Required: "always written", Allowed: "any text",
-		Error: "expected a string", Description: "The reason.", Example: "\"the criterion does not apply to this document\""},
+	{Path: "overrides.<criterion>.note", Type: "string", Default: "none", Required: "always written", Allowed: "one line, at most 300 characters",
+		Error: "expected a string", Description: "The reason given with `--reason`.", Example: "\"the criterion does not apply to this document\""},
 
 	{Path: "history[]", Type: keys.TableArray, Heading: "history[]", Description: "Every change to the file, oldest first, one line each. It is what lets CI tell a recorded lowering from a hand edit."},
 	{Path: "history[].date", Type: "string", Default: "none", Required: "always written", Allowed: "YYYY-MM-DD",
 		Error: "expected a string", Description: "The day of the event.", Example: "\"2026-12-09\""},
-	{Path: "history[].event", Type: "string", Default: "none", Required: "always written", Allowed: "attest, lower, tolerate, grade, confirm, deviate, adopt or move",
+	{Path: "history[].event", Type: "string", Default: "none", Required: "always written", Allowed: "attest, lower, tolerate, grade, override, confirm, deviate, adopt or move",
 		Error: "expected a string", Description: "What happened.", Example: "\"attest\""},
 	{Path: "history[].bar", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "a bar name",
 		Error: "expected a string", Description: "The bar the event is about.", Example: "\"structure\""},
+	{Path: "history[].criterion", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "a criterion id",
+		Error: "expected a string", Description: "The criterion of an `override` event, recorded or removed.", Example: "\"single-purpose\""},
 	{Path: "history[].by", Type: "string", Default: "none", Required: "always written", Allowed: "a name",
 		Error: "expected a string", Description: "Who did it.", Example: "\"Platform Team\""},
 	{Path: "history[].reason", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "any text",
 		Error: "expected a string", Description: "Why. For a `move`, the old path.", Example: "\"legacy\""},
-	{Path: "history[].judge", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "a judge name and version",
-		Error: "expected a string", Description: "The judge of a grade event.", Example: "\"example-judge/1\""},
+	{Path: "history[].judge", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "`name@version`, without `/` or whitespace",
+		Error: "expected a string", Description: "The judge of a grade event.", Example: "\"example-judge@2026-12\""},
 	{Path: "history[].prompt_tokens", Type: "integer", Default: "left out", Required: "left out when zero", Allowed: "a whole number",
 		Error: "expected an integer", Description: "Prompt size of a grade event.", Example: "1200"},
 	{Path: "history[].completion_tokens", Type: "integer", Default: "left out", Required: "left out when zero", Allowed: "a whole number",

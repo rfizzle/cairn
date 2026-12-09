@@ -6,7 +6,8 @@
 
 ## Rules that belong to no single key
 
-- Only Cairn's own commands write a file: `attest`, `adopt`, and the follow of a document that moved. To change a state, run the command that does it. A hand edit that lowers `bars.met` or removes an attestation without a `history` entry is blocked by `ci`.
+- Only Cairn's own commands write a file: `attest`, `adopt`, `grade --override`, and the follow of a document that moved. To change a state, run the command that does it. A hand edit that lowers `bars.met` or removes an attestation without a `history` entry is blocked by `ci`.
+- A verdict counts only for the content and the criterion it was made on. `check`, `attest`, `report` and `ci` read the verdicts whose key starts with the current content hash and the criterion's current item hash, and ignore the rest. Of those, the latest prompt and judge are read, and the majority of their runs decides: a tie is `unknown`. A stored `pass` whose quote is not found in the current text of the document reads as `unknown`, and so does a `fail` that quotes text not found there; `unknown` never passes a bar. An override for the current content decides before any verdict.
 - The layout is fixed: UTF-8, LF line ends, two-space indent, keys sorted at every level, a trailing newline. Each record (an attestation, a pin, a verdict, an override, a history event) is one compact line with its keys sorted, so two branches that touch different records change different lines.
 - Empty optional keys are left out of the file. A key the format does not define is an error that names its line: `unknown key`. A value of the wrong type is an error: `expected a string`, `expected an integer`, `expected an object` or `expected an array`.
 - A file with no `hash_version`, or a `hash_version` of zero, is an error. A `hash_version` newer than the binary's is an error too: `written by a newer cairn`. An older one is read, and every hash stored in it counts as unknown.
@@ -75,7 +76,7 @@ An intentional disagreement with the upstream. Left out when there is none.
 
 ### `grades`
 
-The stored verdict for each criterion, one for each content, item and judge it was graded at. Left out when empty.
+The stored verdict for each criterion, one for each content, item, prompt, judge and run it was graded at. Left out when empty.
 
 ### `grades.<criterion>`
 
@@ -83,19 +84,19 @@ The verdicts of one criterion. `<criterion>` is its id.
 
 ### `grades.<criterion>.<key>`
 
-One verdict, one line. `<key>` says which content, which item hash and which judge it is for.
+One verdict, one line. `<key>` is `<content_hash>/<item_hash>/<prompt_hash>/<judge>/<run>`: the content graded, the criterion's item hash, the prompt template's hash, the judge as `name@version`, and the run, a whole number from 1. A key of any other shape is ignored.
 
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
-| `grades.<criterion>.<key>.verdict` | string | none | always written | pass, fail or unknown | The grader's answer. Example: `"pass"`. |
-| `grades.<criterion>.<key>.evidence` | string | none | always written | a quote from the document | The passage the grader quoted. Example: `"Each requirement links its value."`. |
-| `grades.<criterion>.<key>.note` | string | "" | always written | any text | The grader's note. Example: `""`. |
-| `grades.<criterion>.<key>.transport` | string | none | always written | the name of the way the grade was made | How the grade reached Cairn. Example: `"subagent"`. |
+| `grades.<criterion>.<key>.verdict` | string | none | always written | pass, fail or unknown | The grader's answer. Any other value reads as `unknown`. Example: `"pass"`. |
+| `grades.<criterion>.<key>.evidence` | string | none | always written | a quote from the document, as normalised text | The passage the grader quoted. Every command checks it again on read, after collapsing its whitespace: a `pass` whose quote is not in the current text reads as `unknown`, and so does a `fail` that quotes text not there. Example: `"Each requirement links its value."`. |
+| `grades.<criterion>.<key>.note` | string | "" | always written | one line, at most 300 characters | The grader's reason. Example: `"Every requirement names the value it serves."`. |
+| `grades.<criterion>.<key>.transport` | string | none | always written | the name of the way the grade was made | How the grade reached Cairn. Example: `"exec"`. |
 | `grades.<criterion>.<key>.date` | string | none | always written | YYYY-MM-DD | The day of the grade. Example: `"2026-12-09"`. |
 
 ### `overrides`
 
-A named decision that replaces the verdict of a criterion. Left out when empty.
+A named decision that replaces the verdict of a criterion. Written by `cairn grade --override`. Left out when empty.
 
 ### `overrides.<criterion>`
 
@@ -103,10 +104,11 @@ The override of one criterion, one line. `<criterion>` is its id.
 
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
-| `overrides.<criterion>.verdict` | string | none | always written | pass, fail or unknown | The verdict that counts. Example: `"pass"`. |
+| `overrides.<criterion>.verdict` | string | none | always written | pass, fail or unknown | The verdict that counts. Any other value reads as `unknown`. Example: `"pass"`. |
+| `overrides.<criterion>.content_hash` | string | none | always written by `grade --override` | a content hash | The content the override was made on. It counts only while the document has this content; after an edit the criterion is not graded again. An override without it counts for no content. Example: `"sha256:4444..."`. |
 | `overrides.<criterion>.by` | string | none | always written | a name | Who decided. Example: `"Platform Team"`. |
 | `overrides.<criterion>.date` | string | none | always written | YYYY-MM-DD | The day of the decision. Example: `"2026-12-09"`. |
-| `overrides.<criterion>.note` | string | none | always written | any text | The reason. Example: `"the criterion does not apply to this document"`. |
+| `overrides.<criterion>.note` | string | none | always written | one line, at most 300 characters | The reason given with `--reason`. Example: `"the criterion does not apply to this document"`. |
 
 ### `history[]`
 
@@ -115,11 +117,12 @@ Every change to the file, oldest first, one line each. It is what lets CI tell a
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
 | `history[].date` | string | none | always written | YYYY-MM-DD | The day of the event. Example: `"2026-12-09"`. |
-| `history[].event` | string | none | always written | attest, lower, tolerate, grade, confirm, deviate, adopt or move | What happened. Example: `"attest"`. |
+| `history[].event` | string | none | always written | attest, lower, tolerate, grade, override, confirm, deviate, adopt or move | What happened. Example: `"attest"`. |
 | `history[].bar` | string | left out | left out when empty | a bar name | The bar the event is about. Example: `"structure"`. |
+| `history[].criterion` | string | left out | left out when empty | a criterion id | The criterion of an `override` event, recorded or removed. Example: `"single-purpose"`. |
 | `history[].by` | string | none | always written | a name | Who did it. Example: `"Platform Team"`. |
 | `history[].reason` | string | left out | left out when empty | any text | Why. For a `move`, the old path. Example: `"legacy"`. |
-| `history[].judge` | string | left out | left out when empty | a judge name and version | The judge of a grade event. Example: `"example-judge/1"`. |
+| `history[].judge` | string | left out | left out when empty | `name@version`, without `/` or whitespace | The judge of a grade event. Example: `"example-judge@2026-12"`. |
 | `history[].prompt_tokens` | integer | left out | left out when zero | a whole number | Prompt size of a grade event. Example: `1200`. |
 | `history[].completion_tokens` | integer | left out | left out when zero | a whole number | Answer size of a grade event. Example: `80`. |
 | `history[].cost_usd` | string | left out | left out when empty | a decimal number as text | Cost of a grade event, in US dollars. Example: `"0.0123"`. |
@@ -153,12 +156,14 @@ The message a state file gives when it cannot be read. A command prints it as `f
 | `grades.<criterion>.<key>.transport` | expected a string |
 | `grades.<criterion>.<key>.date` | expected a string |
 | `overrides.<criterion>.verdict` | expected a string |
+| `overrides.<criterion>.content_hash` | expected a string |
 | `overrides.<criterion>.by` | expected a string |
 | `overrides.<criterion>.date` | expected a string |
 | `overrides.<criterion>.note` | expected a string |
 | `history[].date` | expected a string |
 | `history[].event` | expected a string |
 | `history[].bar` | expected a string |
+| `history[].criterion` | expected a string |
 | `history[].by` | expected a string |
 | `history[].reason` | expected a string |
 | `history[].judge` | expected a string |
@@ -183,26 +188,31 @@ A document that has no bar met yet, but is recorded. The tool writes exactly thi
 
 ## Larger state file
 
-A document that met `structure` by adoption and then `substance`, with one pin and one verdict.
+A document that met `structure` by adoption and then `substance`, with one pin, one verdict and one override.
 
 ```json
 {
   "bars": {
     "met": "substance",
     "structure": {"by":"adoption","content_hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","contract_items":{"rule:owner-required":"sha256:2222222222222222222222222222222222222222222222222222222222222222"},"date":"2026-11-27","tolerated":{"title-link-syntax":7}},
-    "substance": {"by":"Platform Team","content_hash":"sha256:4444444444444444444444444444444444444444444444444444444444444444","contract_items":{"criterion:value-derivation":"sha256:3333333333333333333333333333333333333333333333333333333333333333","rule:owner-required":"sha256:2222222222222222222222222222222222222222222222222222222222222222"},"date":"2026-12-09","tolerated":{}}
+    "substance": {"by":"Platform Team","content_hash":"sha256:4444444444444444444444444444444444444444444444444444444444444444","contract_items":{"criterion:single-purpose":"sha256:7777777777777777777777777777777777777777777777777777777777777777","criterion:value-derivation":"sha256:3333333333333333333333333333333333333333333333333333333333333333","rule:owner-required":"sha256:2222222222222222222222222222222222222222222222222222222222222222"},"date":"2026-12-09","tolerated":{}}
   },
   "content_hash": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
   "grades": {
     "value-derivation": {
-      "sha256:4444444444444444444444444444444444444444444444444444444444444444": {"date":"2026-12-09","evidence":"Each requirement links its value.","note":"","transport":"subagent","verdict":"pass"}
+      "sha256:4444444444444444444444444444444444444444444444444444444444444444/sha256:3333333333333333333333333333333333333333333333333333333333333333/sha256:6666666666666666666666666666666666666666666666666666666666666666/example-judge@2026-12/1": {"date":"2026-12-09","evidence":"Each requirement links its value.","note":"Every requirement names the value it serves.","transport":"exec","verdict":"pass"}
     }
   },
   "hash_version": 1,
   "history": [
     {"bar":"structure","by":"adoption","date":"2026-11-27","event":"attest","reason":"legacy"},
+    {"by":"Platform Team","completion_tokens":80,"cost_usd":"0.0123","date":"2026-12-09","event":"grade","judge":"example-judge@2026-12","prompt_tokens":1200},
+    {"by":"Platform Team","criterion":"single-purpose","date":"2026-12-09","event":"override","reason":"a standard's scope is its purpose"},
     {"bar":"substance","by":"Platform Team","date":"2026-12-09","event":"attest"}
   ],
+  "overrides": {
+    "single-purpose": {"by":"Platform Team","content_hash":"sha256:4444444444444444444444444444444444444444444444444444444444444444","date":"2026-12-09","note":"a standard's scope is its purpose","verdict":"pass"}
+  },
   "pins": {
     "Values/Small Reversible Changes.md": {"by":"Platform Team","confirmed":"2026-12-09","norm_hash":"sha256:5555555555555555555555555555555555555555555555555555555555555555","version":"1.3"}
   }

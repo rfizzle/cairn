@@ -52,7 +52,11 @@ type Deviation struct {
 	Date   string `json:"date"`
 }
 
-// Verdict is a stored grade for one criterion at one content, item and judge.
+// Verdict is a stored grade for one criterion. Its key in Grades says which
+// content, criterion item, prompt, judge and run it is for:
+// <content_hash>/<item_hash>/<prompt_hash>/<judge>/<run>.
+//
+// See docs/architecture.md#cache.
 type Verdict struct {
 	Date      string `json:"date"`
 	Evidence  string `json:"evidence"`
@@ -61,19 +65,31 @@ type Verdict struct {
 	Verdict   string `json:"verdict"` // pass, fail or unknown
 }
 
-// Override is a named decision that replaces a criterion's verdict.
+// Override is a named decision that replaces a criterion's verdict for the
+// content it was made on.
 type Override struct {
 	Verdict string `json:"verdict"`
 	By      string `json:"by"`
 	Date    string `json:"date"`
 	Note    string `json:"note"`
+	// ContentHash is left out only by an override written by hand or by a
+	// binary older than the key; such an override counts for no content.
+	ContentHash string `json:"content_hash,omitempty"`
 }
+
+// The history events of grading: one grade event for each run of the judge,
+// and one override event for each override recorded or removed.
+const (
+	EventGrade    = "grade"
+	EventOverride = "override"
+)
 
 // Event is one history entry.
 type Event struct {
 	Date             string `json:"date"`
-	Event            string `json:"event"` // attest, lower, tolerate, grade, confirm, deviate, adopt or move
+	Event            string `json:"event"` // attest, lower, tolerate, grade, override, confirm, deviate, adopt or move
 	Bar              string `json:"bar,omitempty"`
+	Criterion        string `json:"criterion,omitempty"`
 	By               string `json:"by"`
 	Reason           string `json:"reason,omitempty"`
 	Judge            string `json:"judge,omitempty"`
