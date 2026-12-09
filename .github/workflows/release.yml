@@ -1,0 +1,55 @@
+name: Release
+
+# Runs only when a version tag is pushed. A branch push never reaches it, so
+# nothing is published from a branch.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Only this job may write to the repository, and only to create the release.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # Plain go build, no linker flags: cairn version reads the tag from the
+      # build information Go records when it builds a tagged checkout.
+      - name: Build every platform
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          mkdir -p dist
+          for os in linux darwin windows; do
+            for arch in amd64 arm64; do
+              name="cairn_${TAG}_${os}_${arch}"
+              exe=cairn
+              if [ "$os" = windows ]; then exe=cairn.exe; fi
+              mkdir -p "dist/$name"
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+                go build -trimpath -o "dist/$name/$exe" ./cmd/cairn
+              cp LICENSE README.md "dist/$name/"
+              tar -C dist -czf "dist/$name.tar.gz" "$name"
+              rm -r "dist/$name"
+            done
+          done
+          (cd dist && sha256sum *.tar.gz > checksums.txt)
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/*.tar.gz dist/checksums.txt \
+            --title "$TAG" --verify-tag --generate-notes

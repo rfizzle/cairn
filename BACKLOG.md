@@ -168,7 +168,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 15: release scaffolding
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 0
 - Parallel with: anything
 - Touches: `.agents/skills/release/SKILL.md`, `CHANGELOG.md`, `.github/workflows/release.yml` (planned)

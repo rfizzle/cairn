@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to Cairn. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Before 1.0 a removed or renamed key
+in `cairn.toml`, a contract or a pack is a breaking change and is noted here.
+
+## [Unreleased]
+
+### Added
+
+Commands:
+
+- `cairn check`: check documents against a bar and print the findings.
+- `cairn types`: list documents with their type and the key that matched.
+- `cairn brief`: print the merged contract of a type, or of a document's type, for an author.
+- `cairn attest`: check a document at a bar and record it, or lower a bar met.
+- `cairn adopt`: attest the lowest bar for matching documents, tolerating their findings, to bring an existing handbook under Cairn.
+- `cairn ci`: block a change that takes a document below a bar it has met.
+- `cairn validate`: check the whole configuration (model, packs, contracts and rules) and report every problem with its file and line.
+- `cairn impact`: list the documents that cite a document, by section and line.
+- `cairn report`: print the whole standing of one document, with its score and how to raise it.
+- `cairn version`: print the version, the revision and the hash version.
+
+Configuration:
+
+- Target bars: the bar each type of document is held to.
+- Required documents: the documents a handbook must contain.
+
+Reference pages:
+
+- One page each for `cairn.toml`, the contract, the pack and the state file, generated from the key tables.
+
+Examples:
+
+- Two complete handbooks to copy: an engineering handbook and a security architecture handbook.
