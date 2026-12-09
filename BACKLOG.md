@@ -404,7 +404,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 32e: repeat runs: `--runs`, `--fresh`, disagreement
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 32c
 - Parallel with: 32d, 32f
 - Touches: `internal/cli/grade.go`, `testdata/golden/grade/runs-*.txt`, `docs/architecture.md` (8) (planned)
