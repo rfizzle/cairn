@@ -150,7 +150,7 @@ func (r *linkRule) checkHierarchy(d *corpus.Document, x *corpus.Index) []finding
 		case x.Rank(t.Tier) > x.Rank(d.Tier):
 			detail = fmt.Sprintf("The %s document links to %s, a %s document of a later tier.", d.Tier, e.To, t.Tier)
 		case r.typ.MayReferenceSet && !contains(r.typ.MayReference, t.Type):
-			detail = fmt.Sprintf("A %s may reference only %s; %s is a %s.", d.Type, mayList(r.typ.MayReference), e.To, t.Type)
+			detail = mayReferenceDetail(d.Type, r.typ.MayReference, e.To, t.Type)
 		default:
 			continue
 		}
@@ -162,11 +162,13 @@ func (r *linkRule) checkHierarchy(d *corpus.Document, x *corpus.Index) []finding
 	return out
 }
 
-func mayList(types []string) string {
-	if len(types) == 0 {
-		return "no type"
+// mayReferenceDetail words a link to a type may_reference does not list. An
+// empty list forbids every link to a typed document.
+func mayReferenceDetail(from string, may []string, to, toType string) string {
+	if len(may) == 0 {
+		return fmt.Sprintf("A %s may not reference any other typed document; %s is a %s.", from, to, toType)
 	}
-	return strings.Join(types, ", ")
+	return fmt.Sprintf("A %s may reference only %s; %s is a %s.", from, strings.Join(may, ", "), to, toType)
 }
 
 func (r *linkRule) checkDerivation(d *corpus.Document, x *corpus.Index) []finding.Finding {

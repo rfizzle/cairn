@@ -61,3 +61,4 @@ Examples:
 ### Fixed
 
 - `cairn report` (library): the retired count was always 0; it now counts the retired documents, as `cairn check --library` does.
+- `hierarchy-upward`: a type with `may_reference = []` now reads "may not reference any other typed document", not "may reference only no type".

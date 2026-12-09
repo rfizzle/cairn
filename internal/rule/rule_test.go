@@ -617,7 +617,7 @@ func TestLink(t *testing.T) {
 	e := prepare(t, files, rule.Options{})
 	expect(t, ruleTexts(t, e, "value", rule.CheckHierarchy, "Values/Small.md"),
 		`10 : The foundational document links to Standards/Review.md, a canonical document of a later tier.`,
-		`10 : A value may reference only no type; Values/Other Value.md is a value.`)
+		`10 : A value may not reference any other typed document; Values/Other Value.md is a value.`)
 	expect(t, ruleTexts(t, e, "standard", rule.CheckBroken, "Standards/Review.md"), `5 Rules: The link "Gone.md" names no document.`)
 	expect(t, ruleTexts(t, e, "standard", rule.CheckDerivation, "Standards/Review.md"), `0 : The document has no derives edge to a value.`)
 	// "standard | value": a value satisfies it.
