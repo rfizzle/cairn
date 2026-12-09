@@ -14,6 +14,7 @@ import (
 
 	"github.com/rfizzle/cairn/internal/keys"
 	"github.com/rfizzle/cairn/internal/model"
+	"github.com/rfizzle/cairn/internal/pack"
 	"github.com/rfizzle/cairn/internal/rule"
 )
 
@@ -22,6 +23,7 @@ func pages() []keys.Page {
 	return []keys.Page{
 		model.Reference,
 		rule.ContractReference,
+		pack.Reference,
 	}
 }
 

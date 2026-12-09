@@ -7,6 +7,7 @@ import (
 
 	"github.com/rfizzle/cairn/internal/keys"
 	"github.com/rfizzle/cairn/internal/model"
+	"github.com/rfizzle/cairn/internal/pack"
 	"github.com/rfizzle/cairn/internal/rule"
 )
 
@@ -80,6 +81,18 @@ func TestContractReferenceExamplesValidate(t *testing.T) {
 		t.Run(e.Title, func(t *testing.T) {
 			fsys := files(t, e)
 			fsys[model.File] = &fstest.MapFile{Data: []byte(exampleModel)}
+			requireValid(t, fsys)
+		})
+	}
+}
+
+// Every example on the generated pack page is a pack validate accepts, turned
+// on by the model.
+func TestPackReferenceExamplesValidate(t *testing.T) {
+	for _, e := range pack.Reference.Examples {
+		t.Run(e.Title, func(t *testing.T) {
+			fsys := files(t, e)
+			fsys[model.File] = &fstest.MapFile{Data: []byte("[corpus]\npacks = [\"notes\"]\n\n" + exampleModel)}
 			requireValid(t, fsys)
 		})
 	}

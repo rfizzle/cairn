@@ -39,6 +39,9 @@ var sourceKeys = map[string][]string{
 	KindRegex:          {"scope", "fields"},
 }
 
+// resolverKeys are the keys a resolver may have.
+var resolverKeys = []string{"match", "lookup", "fold_case"}
+
 var scopeRE = regexp.MustCompile(`^first_lines:([0-9]+)$`)
 
 type reporter struct {
@@ -129,9 +132,7 @@ func buildResolver(rep *reporter, loc *tomlpos.Locator, i int, r map[string]any)
 		rep.add(loc.At("resolver", i, key), "resolver."+key, format, args...)
 	}
 	for _, k := range sortedKeys(r) {
-		switch k {
-		case "match", "lookup", "fold_case":
-		default:
+		if !contains(resolverKeys, k) {
 			fail(k, "unknown key")
 		}
 	}
