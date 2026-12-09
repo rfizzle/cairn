@@ -156,6 +156,7 @@ func validateTree(fsys fs.FS, root string) validation {
 	}
 	v.model, v.packs, v.contracts, v.rules, v.complete = m, packs, set, rules, true
 	v.Problems = append(v.Problems, unusedBars(m, set, rules)...)
+	v.Problems = append(v.Problems, targetsWithoutContract(m, set, rules)...)
 	v.finish()
 	return v
 }
@@ -257,6 +258,32 @@ func unusedBars(m model.Model, set contract.Set, rules *rule.Set) []problem {
 		if !used[b.Name] {
 			out = append(out, warning(stageRule, "bar-unused", model.File, "bars."+b.Name,
 				"no rule, section, header, metadata rule or criterion is at bar %q, so nothing can fail it", b.Name))
+		}
+	}
+	return out
+}
+
+// targetsWithoutContract warns of a type whose target bar has no contract item
+// of that type at it: the type aims at a bar nothing measures. It is a warning
+// because some types are not measured; a target never blocks anything.
+//
+// See docs/architecture.md#library-shape-target-and-require.
+func targetsWithoutContract(m model.Model, set contract.Set, rules *rule.Set) []problem {
+	var out []problem
+	for _, t := range m.Types {
+		if t.Target == "" {
+			continue
+		}
+		found := false
+		for _, it := range set.For(t.Name).Items {
+			found = found || it.Bar == t.Target
+		}
+		for _, p := range rules.Rules(t.Name) {
+			found = found || p.Item.Bar == t.Target
+		}
+		if !found {
+			out = append(out, warning(stageLibrary, "target-without-contract", model.File, "types."+t.Name+".target",
+				"type %q aims for bar %q, but no rule, section, header, metadata rule or criterion of the type is at that bar", t.Name, t.Target))
 		}
 	}
 	return out
