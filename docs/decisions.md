@@ -14,6 +14,7 @@ What was decided, when, and why. Ids are permanent and never reused; a supersede
 | D8 | What is a document's identity, and how are moves handled? | accepted |
 | D9 | Does adoption attest every existing document on day one? | accepted |
 | D10 | Does a "contract moved" warning ever become a block? | accepted |
+| D11 | Implementation follows package independence where the design conflicted | accepted |
 
 ## D1: What language is Cairn written in?
 
@@ -144,3 +145,35 @@ What was decided, when, and why. Ids are permanent and never reused; a supersede
 **Why.** A time-based escalation reintroduces the age-threshold noise the design removes, and a block on a document the author did not change breaks the rule that CI blocks only on the document being changed.
 
 **Consequences.** Re-attestation after a contract change depends on the sweep being read. Revisit if sweeps are consistently ignored.
+
+## D11: Implementation follows package independence where the design conflicted
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** The design sketch had the low-level packages call each other: hashing that normalised text itself, a contract merge that read packs, and state written through the hash package's JSON helper. The code was built with the packages independent, and the sketch and the code differ in the points below.
+
+**Decision.** Where the sketch and package independence disagreed, the code keeps the packages independent and the architecture states what the code does:
+
+| Point | What the code does |
+|-------|--------------------|
+| Hashing | The hash package imports nothing from the module. Its norm and fingerprint functions take text the caller has already normalised with the Markdown package. |
+| State file shape | `history` is a top-level key, not nested under `bars`. An empty `deviation` is left out, not written as `null`. |
+| Contract layers | The contract loader takes its own pack-layer values, which a pack produces. The contract package does not import the pack package. |
+| Resolvers | A resolver whose pattern matches a link target but finds no document hands the target to the next resolver. The built-in relative `.md` resolver runs first, then the packs in `corpus.packs` order. |
+| State writing | State files are written with HTML escaping off and sorted keys, by the state package's own writer, not through the hash package's canonical JSON. |
+| Corpus rules | See the list below. |
+
+Corpus behaviour settled in implementation:
+
+- A file named on the command line lifts only the tracked-only rule.
+- Links in navigation sections are `related` edges, and a derivation section wins where a link is in both.
+- A relative link to an existing file that is not a document is neither an edge nor broken.
+- `--type` applies to the named documents when any are named.
+- Headings compare without regard to case or surrounding space.
+- With no pack metadata source, front matter is the default.
+- A `#fragment` is dropped before a link is resolved.
+
+**Why.** The layering rule is that the lowest packages import nothing else from the module, so a lower package cannot call a higher one. The design text left the corpus cases open, and the code had to pick one. No other reason was recorded.
+
+**Consequences.** Callers do the normalising before they hash. Reading D6 with this entry: the state writer lays the file out itself so keys stay sorted and each record stays on one line. A change to any row above is a change to a committed format or to a hash input, so it needs a new decision.

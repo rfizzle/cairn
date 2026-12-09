@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.1 | Draft | 2026-12-09 |
+| 0.2 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -77,6 +77,8 @@ State that Cairn writes is JSON, one file per document, committed to the reposit
 
 One file. It defines which files are documents, the bars, the tiers, and the types. It does not define statuses or steps. Every key has a default, so a repository with no `cairn.toml` still works: every tracked Markdown file is a document of the fallback type and gets the built-in universal contract. An untracked file is a document when `--untracked` is given or when the file is named explicitly on the command line, so a new draft can be checked before `git add`. Discovery by pattern, `--changed` and `ci` use tracked files only, and an untracked document is never attested.
 
+Naming a file lifts the tracked-only rule and nothing else. A named file must still match an include pattern and no exclude pattern, sit under no dot-directory, and not be ignored by git. A named file that fails any of these is reported with the reason, not checked.
+
 ```toml
 [corpus]
 name = "engineering-handbook"
@@ -128,12 +130,12 @@ match = { h1_regex = '^Runbook: ' }
 | `tiers.orthogonal` | Listed types are exempt as source and as target. Same for `orthogonal_documents` (paths). |
 | `must_reference` | Each entry is a type, or types joined by `\|`. A missing edge is `missing-derivation`. |
 | `may_reference` | Optional. If present, narrows the tier rule to the listed types. |
-| `navigation_sections` | Links under these H2 headings are `related` edges: resolved, not drift-tracked. |
+| `navigation_sections` | Links under these H2 headings are `related` edges: resolved, not drift-tracked. Headings compare without regard to case or surrounding space. |
 | `match` | Directory, filename glob, H1 prefix. See section 2. |
 
 ### Per-type contract: `.cairn/contracts/<type>.toml`
 
-Inheritance is by file: `contracts/universal.toml`, `contracts/tiers/<tier>.toml`, `contracts/<type>.toml`. The core merges them by `id`. A later file replaces an earlier item with the same `id`; `disable = ["id"]` drops one. Every rule and criterion gets an **item hash** from its semantic fields (not from `message` or `fix`). The attestation and the grade cache are keyed by these hashes, so nobody bumps a version by hand and a wording change in a message invalidates nothing.
+Inheritance is by file: `contracts/universal.toml`, then the rules and headers of each pack in `corpus.packs` order, then `contracts/tiers/<tier>.toml`, then `contracts/<type>.toml`. The core merges them by `id`. The merge takes each pack's contribution as a plain layer handed to it and never reads a pack itself. A later file replaces an earlier item with the same `id`; `disable = ["id"]` drops one. Every rule and criterion gets an **item hash** from its semantic fields (not from `message` or `fix`). The attestation and the grade cache are keyed by these hashes, so nobody bumps a version by hand and a wording change in a message invalidates nothing.
 
 ```toml
 [contract]
@@ -227,7 +229,7 @@ A document that matches no type gets the fallback type `document`: universal che
 
 Put narrow patterns before broad ones: `Proposals/**/Proposal.md` before a general `Proposals/**`.
 
-`--type <name>` overrides resolution for one run, for trying a contract on a document before moving it or changing the patterns. The override is never stored.
+`--type <name>` overrides resolution for one run, for trying a contract on a document before moving it or changing the patterns. The override is never stored. When documents are named on the command line it applies to them only, so the documents they link to keep their own types and tiers. With none named it applies to every document.
 
 ### Worked example
 
@@ -303,6 +305,17 @@ If a repository later needs identity that survives renames with no tooling, a la
 
 The core discovers edges from links but does not know link syntax. A pack declares **resolvers**: a pattern on the link target and the index its capture is looked up in (the path, the H1 title, or a metadata field). The built-in resolver handles relative `.md` links. A pack for a site generator declares that tool's link syntax; a pack for a note-taking tool turns on `[[wikilinks]]`.
 
+| Step | What happens to a link target |
+|------|-------------------------------|
+| 1. Fragment | A `#fragment` is dropped first, so a link to a section is a link to the document. A target that is only a fragment is not checked. |
+| 2. Order | The built-in relative `.md` resolver runs first. Then each pack's resolvers run, packs in `corpus.packs` order. |
+| 3. No document found | When a resolver's pattern matches the target but finds no document, the next resolver is tried. The first to find a document wins. |
+| 4. Nothing found | If some resolver read the target's shape and none found a document, the link is `broken`. If none read it (a URL, a non-Markdown file), it is not checked. |
+| 5. Not a document | A relative link to a file that exists but is not a document, such as an excluded README, is neither an edge nor `broken`. |
+| 6. Several found | A target that names more than one document is `ambiguous` and makes no edge. |
+
+An edge is made only by a link that resolves to exactly one other document. A document linked from both a derivation section and a navigation section has one `derives` edge: the derivation section wins.
+
 | Edge kind | Discovered from | Checked for |
 |-----------|-----------------|-------------|
 | `derives` | Any link in a body section, and all links in a `derivation = true` section | Resolution, tier direction, `must_reference`, drift (pinned) |
@@ -321,17 +334,17 @@ A pin records which revision of the upstream the dependent was written against.
     "norm_hash": "sha256:4f1c…",
     "commit": "3f9c2ab",
     "confirmed": "2026-12-09",
-    "by": "Platform Team",
-    "note": "",
-    "deviation": null
+    "by": "Platform Team"
   }
 }
 ```
 
+Empty optional fields (`version`, `commit`, `note`, `deviation`) are left out of the file, not written as empty or `null`. A deviation, when set, is an object.
+
 | Field | Why |
 |-------|-----|
 | `version` | The upstream's version field, if the metadata declares one (section 6). Lets Cairn tell a bumped change from an unbumped one. Optional. |
-| `norm_hash` | Hash of the upstream's **authoritative sections** after normalisation: metadata block removed, whitespace collapsed, link destinations removed, HTML comments removed. An edit outside those sections does not move it. If a contract marks no section authoritative, all body sections except navigation sections count. |
+| `norm_hash` | Hash of the upstream's **authoritative sections** after normalisation: metadata block removed, whitespace collapsed, link destinations removed, HTML comments removed. An edit outside those sections does not move it. If a contract marks no section authoritative, all body sections except navigation sections count. The hash function takes text the caller has already normalised and imports nothing else from the module. |
 | `commit` | The upstream path's last commit at pin time. Used only to show a diff. Absent outside git. |
 | `deviation` | `{reason, by, date}` set by `cairn deviate`. |
 
@@ -343,7 +356,7 @@ A pin records which revision of the upstream the dependent was written against.
 | Derived from git | No state | Git knows when the dependent was edited, not what the author read; this is date-based "alignment risk", which produces flags and no action |
 | **Per-document JSON in `.cairn/docs/<path>.json`**, mirroring the document tree | Committed with the document; one file per document, so parallel authors rarely conflict; human-readable | One small file per document |
 
-State files are written to merge well: keys in sorted order, one entry per line, a trailing newline, and no timestamps beyond the dates the design needs. Two branches that touch different pins or different rules of the same document then change different lines. Committed state files are the main source of merge conflicts in comparable tools, so this format is part of the design, not a detail.
+State files are written to merge well: keys in sorted order, one entry per line, a trailing newline, and no timestamps beyond the dates the design needs. The writer does not escape HTML characters, so `<`, `>` and `&` in a path or a note stay readable. Two branches that touch different pins or different rules of the same document then change different lines. Committed state files are the main source of merge conflicts in comparable tools, so this format is part of the design, not a detail.
 
 Author effort: none to discover an edge. `cairn confirm <doc> --upstream <path>` pins one upstream at its current revision. `attest` pins edges that have no pin yet, which are new links and not suspect ones. When a document is adopted, each of its edges is pinned to the upstream's current revision: the document is declared in sync at that point and drift is tracked from there.
 
@@ -432,12 +445,14 @@ Criteria are not run by `check`. `check` reads the committed grade for the curre
     "date": "2026-11-27",
     "by": "adoption",
     "tolerated": { "title-link-syntax": 7 }
-  },
-  "history": [
-    { "date": "2026-11-27", "event": "attest", "bar": "structure", "by": "adoption", "reason": "legacy" }
-  ]
-}
+  }
+},
+"history": [
+  { "date": "2026-11-27", "event": "attest", "bar": "structure", "by": "adoption", "reason": "legacy" }
+]
 ```
+
+The bar names sit beside `met` inside `bars`. `history` is a top-level key of the file, beside `bars`, `pins`, `grades`, `overrides`, `content_hash` and `hash_version`. An empty `pins`, `grades` or `overrides` is left out.
 
 | Field | Meaning |
 |-------|---------|
@@ -445,7 +460,7 @@ Criteria are not run by `check`. `check` reads the committed grade for the curre
 | `content_hash` | The document content the attestation was made on. When it differs from the current content, `check` prints "attested at an earlier revision". The attestation still holds for the ratchet; the consumer's own process decides whether a stale attestation is good enough (section 6). |
 | `contract_items` | Item hash of every rule and criterion that was checked. This is what lets the ratchet tell a regression from a contract change. |
 | `tolerated` | Finding counts accepted at attestation time, per rule. See "Tolerances". |
-| `history` | Every attest, lower, and tolerate event with name and reason. |
+| `history` (top level) | Every attest, lower, and tolerate event with name and reason. |
 
 ### Tolerances: the count baseline, per document
 
@@ -498,7 +513,7 @@ When `.cairn/contracts/**` or `cairn.toml` changes, CI also runs `cairn check --
 
 ## 6. One lifecycle fact: retired
 
-Cairn has no concept of status. It needs one boolean per document, `retired`, and one optional string, `version`. `[lifecycle]` in `cairn.toml` names the metadata field and the values that mean retired, and the field that holds the version. By default they come from front matter: `archived: true` and `version`. A pack's metadata sources can supply the same fields from whatever the repository already records, such as a status column in a table under the title. Retired documents are skipped as check subjects and are used only to raise `upstream-retired` on their dependents; `version` is used by `unbumped-change`.
+Cairn has no concept of status. It needs one boolean per document, `retired`, and one optional string, `version`. `[lifecycle]` in `cairn.toml` names the metadata field and the values that mean retired, and the field that holds the version. By default they come from front matter: `archived: true` and `version`. That default applies whenever no pack declares a metadata source. A pack's metadata sources can supply the same fields from whatever the repository already records, such as a status column in a table under the title. Retired documents are skipped as check subjects and are used only to raise `upstream-retired` on their dependents; `version` is used by `unbumped-change`.
 
 If a consuming process wants a lifecycle rule such as "a document may be marked final only when it meets `substance` on its current content", that rule lives in the consumer's own CI or skill, for example:
 
@@ -544,7 +559,7 @@ Each rule names `bar` or omits it (advisory). `level` (`error`, `warning`, `note
 }
 ```
 
-The fingerprint is `sha256(doc_id, rule_id, section, matched_text)`: no line numbers. `ratchet` is one of `block`, `warn`, `none` and is filled only in CI mode. `--format sarif` emits SARIF 2.1.0 with `partialFingerprints`.
+The fingerprint is `sha256(doc_id, rule_id, section, matched_text)`: no line numbers. The matched text is normalised by the caller before it is hashed. `ratchet` is one of `block`, `warn`, `none` and is filled only in CI mode. `--format sarif` emits SARIF 2.1.0 with `partialFingerprints`.
 
 ### CI job
 

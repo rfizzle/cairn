@@ -54,7 +54,7 @@ rule); `sound-patterns` settles style (default to what the Go stdlib does).
   that needs `git` builds a repository under `t.TempDir()` with `git init`.
 - Fakes sit at the seams: `gitx.Fake` for git, `judgetest.Fake` for a judge,
   and the fixture corpus in `testdata/handbook/`, the only corpus the code
-  knows. All three are planned.
+  knows. The git fake and the fixture corpus exist; the judge fake is planned.
 - A package with two or more implementations of an interface gets one suite
   every implementation runs (the `go-conformance-suite` skill).
 - Output formats are compared with golden files, `testdata/golden/` (planned);
