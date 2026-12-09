@@ -9,6 +9,7 @@ in `cairn.toml`, a contract or a pack is a breaking change and is noted here.
 
 ### Changed
 
+- `cairn grade`: a quote longer than 600 characters is no longer a rejection. It is cut at the last word boundary at or under 600 characters before it is looked for, the cut quote is what is checked and stored, and `grade` prints `quote cut from N to M characters`; a cut quote that is not in the document reads `unknown` as any unfound quote does.
 - Behaviour change: the grading prompt tells the model to quote one unbroken passage exactly as written, never to join passages with an ellipsis or leave words out, to keep the quote under 500 characters, and to quote a table cell or row as it is written. This changes both prompt hashes (the whole-document and the section prompt). Every stored grade is asked again the next time `cairn grade` runs on its document, and each type needs `cairn calibrate` once and its `calibrated_with` line pasted before `grade` runs without `--uncalibrated`. `check`, `report` and `ci` keep reading the grades already stored until then.
 - Behaviour change: a `pattern` rule no longer matches inside a fenced code block (``` or ~~~), as the link scanner reads no link there. Add `code = true` to the rule to match fenced code as before. `applies_when.find` still matches it.
 

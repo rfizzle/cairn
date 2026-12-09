@@ -697,7 +697,6 @@ A response is checked mechanically, in this order, and rejected at the first fai
 | Usage | A token count is negative, or the cost is not a decimal |
 | Answer | The answer is not one JSON object with the three keys, each a string, none repeated |
 | Verdict | The verdict is not `pass`, `fail` or `unknown` |
-| Quote length | The quote, in its quotable form, is longer than 600 characters |
 
 A response that passes is then read, never rejected. The quote is compared with the text in one quotable form, what a reader sees rather than the Markdown, so a quote that drops or keeps inline markup is found either way: a model often quotes a bold lead sentence without its asterisks. Both the quote and the text are reduced to it:
 
@@ -717,6 +716,7 @@ The form drops only markup, link targets and comments, so no words are removed f
 The rules on the quote, all applied in the quotable form:
 
 - It must be found both in the text the prompt carried and in the document that `check` and `ci` search, so a quote stored as found is found again on every read.
+- A quote longer than 600 characters is never a rejection. It is cut at the last word boundary at or under 600 characters (at 600 when its first 600 hold no space), and the cut quote, not the whole, is what is looked for, stored and printed; `grade` prints `quote cut from N to M characters`. The cut is a prefix: a quote found whole has every prefix found, so the stored quote is in the document on every read, and a quote whose first 600 characters are not in the text is not found and reads `unknown` as any unfound quote does. A quote whose first 600 characters are real and whose rest is invented is stored as the real part. `bar` has no length limit, so a stored quote over 600 written by hand is read as it always was.
 - A `pass` with no quote is stored as `unknown`.
 - A `pass` whose quote is shorter than 12 characters is stored as `unknown`: a word or two is found in almost any document and shows nothing.
 - A `pass` or `fail` whose quote is not found is stored as `unknown`, never as `pass`. A `fail` with no quote stands, as an absence has nothing to quote.

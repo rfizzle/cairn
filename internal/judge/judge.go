@@ -26,7 +26,8 @@ const (
 )
 
 // The lengths, in characters, Validate holds an answer to. A quote longer than
-// MaxQuote is rejected; a reason longer than MaxReason is cut for storage.
+// MaxQuote is cut at a word boundary, and a reason longer than MaxReason is cut
+// for storage; neither is rejected.
 const (
 	MaxQuote  = 600
 	MaxReason = 300

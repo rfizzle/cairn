@@ -44,7 +44,6 @@ func rejected(t *testing.T, err error, check string) {
 }
 
 func TestValidateRejects(t *testing.T) {
-	long := strings.Repeat("word ", MaxQuote/5) + "more"
 	cases := []struct {
 		name  string
 		edit  func(*Response)
@@ -91,10 +90,6 @@ func TestValidateRejects(t *testing.T) {
 		// Whether a criterion applies is decided by the tool from the
 		// contract, never by the judge: a judge that answers n/a is rejected.
 		{"verdict not applicable", func(r *Response) { r.Answer = `{"quote":"","reason":"r","verdict":"n/a"}` }, "", CheckVerdict},
-		{"quote over the cap", func(r *Response) {
-			b, _ := json.Marshal(Answer{Quote: long, Reason: "r", Verdict: Pass})
-			r.Answer = string(b)
-		}, "", CheckQuote},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

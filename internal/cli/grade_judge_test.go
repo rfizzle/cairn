@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/rfizzle/cairn/internal/bar"
 	"github.com/rfizzle/cairn/internal/judge"
@@ -441,6 +443,51 @@ func TestGradeReadsAShortQuoteAsUnknown(t *testing.T) {
 	code, out, _ := grade(t, root, nil, codeReview, "--criterion", "single-purpose")
 	if code != ExitFail || !strings.Contains(out, "note:   answered pass, read as unknown: "+judge.DemotedShort) {
 		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
+// A quote over the limit is not a rejection: it is cut at a word boundary and
+// the note says from what to what; the verdict stands.
+func TestGradeCutsAnOverLongQuote(t *testing.T) {
+	long := "A change waits for review at a cost to the author, who cannot move on. Reviewers therefore treat a request as the first task of the morning or after lunch, and answer it before starting new work. If the change is large, or the reviewer cannot read it that day, the reviewer says so in the first hour and either names a colleague who can or asks the author to split the change. An author who has had no reply by the end of the working day asks the owner for a different reviewer. A waiting review is a queue, and the people who feed it and drain it manage it together. Out of hours A change opened late in the day is reviewed on the next working day."
+	n := utf8.RuneCountInString(long)
+	if n <= judge.MaxQuote {
+		t.Fatalf("setup: the quote is %d characters", n)
+	}
+	root := handbook(t, true)
+	withJudge(t, root, nil, "cached", long)
+	code, out, errOut := grade(t, root, nil, codeReview, "--criterion", "single-purpose")
+	if code != ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	m := regexp.MustCompile(`note:   quote cut from (\d+) to (\d+) characters`).FindStringSubmatch(out)
+	if m == nil || m[1] != strconv.Itoa(n) {
+		t.Fatalf("no note naming %d characters:\n%s", n, out)
+	}
+	if to, _ := strconv.Atoi(m[2]); to > judge.MaxQuote || to < judge.MaxQuote-40 {
+		t.Errorf("cut to %d characters", to)
+	}
+	if strings.Contains(out, "read as unknown") {
+		t.Errorf("the verdict did not stand:\n%s", out)
+	}
+}
+
+// A cut quote that is not in the document reads unknown, and the note still
+// says it was cut, to the length of the quote that was printed as not found.
+func TestGradeSaysACutQuoteThatIsNotFoundWasCut(t *testing.T) {
+	invented := strings.Repeat("Every change is approved by two named reviewers. ", 15)
+	root := handbook(t, true)
+	withJudge(t, root, nil, "cached", invented)
+	code, out, errOut := grade(t, root, nil, codeReview, "--criterion", "single-purpose")
+	if code != ExitFail {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	m := regexp.MustCompile(`note:   quote cut from (\d+) to (\d+) characters`).FindStringSubmatch(out)
+	if m == nil || !strings.Contains(out, "read as unknown: "+judge.DemotedNotFound) {
+		t.Fatalf("want the cut note and the demotion:\n%s", out)
+	}
+	if to, _ := strconv.Atoi(m[2]); to > judge.MaxQuote || to < judge.MaxQuote-50 {
+		t.Errorf("cut to %d characters", to)
 	}
 }
 

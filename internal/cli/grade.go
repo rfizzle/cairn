@@ -990,6 +990,7 @@ type runView struct {
 	verdict                        string
 	quote, unfound, reason, demote string
 	answered                       string
+	cut                            int // the quote's length before it was cut, 0 when it was not
 	date                           string
 	fresh                          bool // asked now, not stored before
 }
@@ -1007,7 +1008,7 @@ func (c gradeCall) runs() []runView {
 		}
 		res := a.res
 		out = append(out, runView{
-			n: c.reqs[i].Run, verdict: string(res.Verdict), quote: res.Quote, unfound: res.Unfound, reason: res.Reason,
+			n: c.reqs[i].Run, verdict: string(res.Verdict), quote: res.Quote, unfound: res.Unfound, reason: res.Reason, cut: res.Cut,
 			demote: res.Demoted, answered: string(res.Answered), fresh: true,
 		})
 	}
@@ -1451,6 +1452,14 @@ func (c gradeCall) writeRun(b *strings.Builder, r runView, indent string) {
 	}
 	if !r.fresh {
 		return
+	}
+	if r.cut > 0 {
+		// The cut quote is what was checked, found or not.
+		kept := r.quote
+		if kept == "" {
+			kept = r.unfound
+		}
+		fmt.Fprintf(b, "%snote:   quote cut from %d to %d characters\n", indent, r.cut, utf8.RuneCountInString(kept))
 	}
 	if r.demote != "" {
 		fmt.Fprintf(b, "%snote:   answered %s, read as %s: %s\n", indent, r.answered, r.verdict, r.demote)

@@ -606,7 +606,7 @@ The design is `docs/research/2026-12-09-grading-cost-design.md`; read the sectio
 ## Item 41b: the prompt forbids an elided quote and states the limit, and an over-long quote is cut
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 41a
 - Parallel with: 40a, 42
 - Touches: `internal/judge/prompt.go` (three rule sentences), `internal/judge/validate.go` (cut at a word boundary at or before `MaxQuote` before the found check; `Result.Cut`; `CheckQuote` removed), `internal/judge/validate_test.go`, `internal/judge/prompt_test.go`, `testdata/golden/judge/prompt.txt`, `testdata/golden/judge/request.json`, `testdata/handbook/.cairn/calibration/standard.toml` (new stamp, as `calibrate_test.go:91-100` instructs), `testdata/golden/grade/*.txt` and `testdata/golden/calibrate/*.txt` (the short hash on line 5, by `-update`), `internal/cli/grade.go` (the `quote cut` note), `docs/architecture.md` (8: the request table row for quote length, the sentence at `:715` kept, the prompt paragraph), `CHANGELOG.md` (one entry naming the prompt change and that every type must be recalibrated)

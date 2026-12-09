@@ -24,7 +24,6 @@ const (
 	CheckUsage    = "usage"    // a negative count or a cost that is not a decimal
 	CheckAnswer   = "answer"   // the answer is not one JSON object with quote, reason and verdict
 	CheckVerdict  = "verdict"  // not pass, fail or unknown
-	CheckQuote    = "quote"    // longer than MaxQuote
 )
 
 // Why a verdict is read as Unknown rather than as the judge gave it.
@@ -75,7 +74,8 @@ type Result struct {
 	Answered    Verdict // as the judge gave it
 	Demoted     string  // why Verdict is not Answered, one of the Demoted constants; "" when it is
 	Quote       string  // the quote after markdown.Quotable, found in the text sent; "" when none was found
-	Unfound     string  // the quote that was not found, after markdown.Normalize so it prints as given, for printing only
+	Cut         int     // the length of the quote before it was cut to MaxQuote, in characters; 0 when it was not cut
+	Unfound     string  // the quote that was not found, after markdown.Normalize so it prints as given, or the cut quote when it was cut; for printing only
 	Reason      string  // as the judge gave it, printed whole
 	Note        string  // Reason as stored: one line, at most MaxReason characters
 	Usage       Usage
@@ -96,8 +96,10 @@ type Result struct {
 //  6. the answer is one JSON object, alone or in one Markdown code fence,
 //     whose keys are exactly quote, reason and verdict, each a string;
 //  7. the verdict is pass, fail or unknown;
-//  8. the quote, after markdown.Quotable, is at most MaxQuote characters.
 //
+// No response is rejected for the length of its quote: one over MaxQuote
+// characters after markdown.Quotable is cut at the last word boundary at or
+// under MaxQuote, before it is looked for, and Result.Cut says how long it was.
 // Then the quote is looked for, after markdown.Quotable, both in the text
 // the request sent, after markdown.Quotable, and in req.Quotable, the text
 // the reading commands search: found means found in both, so the judge saw
@@ -155,27 +157,65 @@ func Validate(req Request, resp Response, pin string) (Result, error) {
 	default:
 		return Result{}, reject(CheckVerdict, "verdict %s is not pass, fail or unknown", clip(string(a.Verdict)))
 	}
-	quote := markdown.Quotable(a.Quote)
-	if n := utf8.RuneCountInString(quote); n > MaxQuote {
-		return Result{}, reject(CheckQuote, "the quote is %d characters, more than %d", n, MaxQuote)
-	}
+	quote, cut := cutQuote(markdown.Quotable(a.Quote))
 	r := Result{
 		Criterion: req.Criterion.ID, ContentHash: req.Doc.ContentHash, ItemHash: req.Criterion.ItemHash,
 		PromptHash: req.PromptHash, Run: req.Run, Transport: resp.Transport,
-		Judge: id, Verdict: a.Verdict, Answered: a.Verdict, Quote: quote, Reason: a.Reason, Note: Note(a.Reason), Usage: usage}
+		Judge: id, Verdict: a.Verdict, Answered: a.Verdict, Quote: quote, Cut: cut, Reason: a.Reason, Note: Note(a.Reason), Usage: usage}
 	switch {
 	case quote == "" && a.Verdict == Pass:
 		r.Verdict, r.Demoted = Unknown, DemotedNoQuote
 	case a.Verdict == Pass && utf8.RuneCountInString(quote) < MinQuote:
-		r.Quote, r.Unfound = "", markdown.Normalize(a.Quote)
+		r.Quote, r.Unfound = "", unfound(a.Quote, quote, cut)
 		r.Verdict, r.Demoted = Unknown, DemotedShort
 	case quote != "" && (!strings.Contains(markdown.Quotable(req.Text), quote) || !strings.Contains(req.Quotable, quote)):
-		r.Quote, r.Unfound = "", markdown.Normalize(a.Quote)
+		r.Quote, r.Unfound = "", unfound(a.Quote, quote, cut)
 		if a.Verdict != Unknown {
 			r.Verdict, r.Demoted = Unknown, DemotedNotFound
 		}
 	}
 	return r, nil
+}
+
+// cutQuote returns quote cut to at most MaxQuote characters, at the last word
+// boundary at or under the limit, and the length before the cut; the length is
+// 0 when nothing was cut. A quote with no space in its first MaxQuote
+// characters is cut at MaxQuote. The cut is a prefix of the quote with its
+// trailing space dropped.
+//
+// A prefix is safe to check in place of the whole. A quote that is a substring
+// of a text has every prefix a substring of it, so a quote found whole is found
+// cut, on this read and every later one. A cut quote that is found stores text
+// that is in the document, never the invented tail. The one thing a cut changes
+// is that a quote whose first MaxQuote characters are real and whose rest is not
+// is now found, and what is stored is the real part.
+func cutQuote(quote string) (cut string, was int) {
+	n := utf8.RuneCountInString(quote)
+	if n <= MaxQuote {
+		return quote, 0
+	}
+	r := []rune(quote)
+	end := MaxQuote
+	if r[MaxQuote] != ' ' {
+		// The limit falls inside a word: back up to the space before it.
+		for end > 0 && r[end-1] != ' ' {
+			end--
+		}
+		if end == 0 {
+			end = MaxQuote
+		}
+	}
+	return strings.TrimRight(string(r[:end]), " "), n
+}
+
+// unfound is the quote a result prints as not found: the quote as given after
+// markdown.Normalize, or, when it was cut, the cut quote, which is the text
+// that was looked for.
+func unfound(given, quote string, cut int) string {
+	if cut > 0 {
+		return quote
+	}
+	return markdown.Normalize(given)
 }
 
 // Key is the key the verdict is stored under:
