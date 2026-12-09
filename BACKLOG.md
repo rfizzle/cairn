@@ -28,7 +28,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 1: `markdown` scanner and normalisation; `hash` functions and vectors
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 0
 - Parallel with: 2, 3, 4
 - Touches: `internal/markdown`, `internal/hash`, `testdata/hashes.json`, `testdata/markdown/*.md` (planned)
