@@ -19,6 +19,7 @@ import (
 	"io/fs"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -143,8 +144,19 @@ type Judge struct {
 // writes a response on stdout.
 type JudgeExec struct {
 	Command []string
-	Model   string // the pinned model, when the command wraps one
+	Model   string // the pinned judge, name@version, when the command wraps one
+	// Env names the environment variables passed through to the command,
+	// beside a minimal base. Names only: the values are read when it runs.
+	Env []string
+	// Timeout bounds one call; DefaultJudgeTimeout when the file gives none.
+	Timeout time.Duration
 }
+
+// DefaultJudgeTimeout bounds one call of an exec judge whose table names no
+// timeout. A model call is slower than a script.
+//
+// See docs/architecture.md#the-exec-judge.
+const DefaultJudgeTimeout = 120 * time.Second
 
 // JudgeLLM is [judge.llm]: a provider and the pinned model.
 type JudgeLLM struct {

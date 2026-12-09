@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func fsOf(toml string) fstest.MapFS {
@@ -154,6 +155,19 @@ func TestLoadFullModel(t *testing.T) {
 	if m.Judge.Exec == nil || m.Judge.Exec.Model != "m-1" || m.Judge.LLM == nil || m.Judge.LLM.Provider != "anthropic" {
 		t.Errorf("judge = %+v", m.Judge)
 	}
+	if m.Judge.Exec.Timeout != DefaultJudgeTimeout || m.Judge.Exec.Env != nil {
+		t.Errorf("exec defaults: timeout %s, env %v", m.Judge.Exec.Timeout, m.Judge.Exec.Env)
+	}
+}
+
+func TestLoadJudgeExecEnvAndTimeout(t *testing.T) {
+	m, err := Load(fsOf("[judge.exec]\ncommand = [\"./judge.sh\"]\nenv = [\"HOME\", \"JUDGE_KEY_FILE\"]\ntimeout = \"45s\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := m.Judge.Exec; e.Timeout != 45*time.Second || !reflect.DeepEqual(e.Env, []string{"HOME", "JUDGE_KEY_FILE"}) {
+		t.Errorf("exec = %+v", e)
+	}
 }
 
 func TestLoadErrors(t *testing.T) {
@@ -217,6 +231,10 @@ match = { directory = "A" }
 		{"version without field", "[lifecycle]\nversion = {}\n", []string{"lifecycle.version.field"}},
 		{"exec without command", "[judge.exec]\nmodel = \"m\"\n", []string{File + ":1:", "judge.exec.command", "required"}},
 		{"llm without model", "[judge.llm]\nprovider = \"p\"\n", []string{"judge.llm.model", "required"}},
+		{"exec env value", "[judge.exec]\ncommand = [\"j\"]\nenv = [\"TOKEN=abc\"]\n", []string{File + ":3:", "judge.exec.env", `"TOKEN=abc" is not an environment variable name`}},
+		{"exec env twice", "[judge.exec]\ncommand = [\"j\"]\nenv = [\"HOME\", \"HOME\"]\n", []string{"judge.exec.env", `"HOME" is listed twice`}},
+		{"exec timeout bad", "[judge.exec]\ncommand = [\"j\"]\ntimeout = \"soon\"\n", []string{File + ":3:", "judge.exec.timeout", "positive duration"}},
+		{"exec timeout zero", "[judge.exec]\ncommand = [\"j\"]\ntimeout = \"0s\"\n", []string{"judge.exec.timeout", "positive duration"}},
 		{"llm without provider", "[judge.llm]\nmodel = \"m\"\n", []string{"judge.llm.provider", "required"}},
 	}
 	for _, tc := range cases {

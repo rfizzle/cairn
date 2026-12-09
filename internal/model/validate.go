@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -79,6 +80,8 @@ type rawJudge struct {
 	Exec *struct {
 		Command []string `toml:"command"`
 		Model   string   `toml:"model"`
+		Env     []string `toml:"env"`
+		Timeout *string  `toml:"timeout"`
 	} `toml:"exec"`
 	LLM *struct {
 		Provider string `toml:"provider"`
@@ -89,6 +92,7 @@ type rawJudge struct {
 var (
 	nameRE    = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 	versionRE = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 // fallbackType is the type of a document no match table claims; a model may
@@ -446,7 +450,27 @@ func (v *validator) judge(m *Model, r rawJudge) {
 		} else if e.Command[0] == "" {
 			v.errf(append(key, "command"), "the program may not be empty")
 		}
-		m.Judge.Exec = &JudgeExec{Command: append([]string{}, e.Command...), Model: e.Model}
+		j := &JudgeExec{Command: append([]string{}, e.Command...), Model: e.Model, Timeout: DefaultJudgeTimeout}
+		seen := map[string]bool{}
+		for _, name := range e.Env {
+			switch {
+			case !envNameRE.MatchString(name):
+				v.errf(append(key, "env"), "%q is not an environment variable name: letters, digits and _, not starting with a digit; give names only, never values", name)
+			case seen[name]:
+				v.errf(append(key, "env"), "%q is listed twice", name)
+			}
+			seen[name] = true
+			j.Env = append(j.Env, name)
+		}
+		if e.Timeout != nil {
+			d, err := time.ParseDuration(*e.Timeout)
+			if err != nil || d <= 0 {
+				v.errf(append(key, "timeout"), "%q is not a positive duration such as \"120s\"", *e.Timeout)
+			} else {
+				j.Timeout = d
+			}
+		}
+		m.Judge.Exec = j
 	}
 	if l := r.LLM; l != nil {
 		key := []string{"judge", "llm"}

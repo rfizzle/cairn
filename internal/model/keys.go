@@ -112,7 +112,9 @@ version = { field = "version" }
 
 [judge.exec]
 command = ["./judge.sh"]
-model   = "pinned-model-name"
+model   = "example-judge@2026-12"
+env     = ["HOME"]
+timeout = "120s"
 `
 
 // Keys is the table of every key the model file takes. It is the source of
@@ -224,13 +226,19 @@ var Keys = []keys.Key{
 		Error:       "is required and may not be empty",
 		Description: "The metadata field that holds the version.", Example: "\"version\""},
 
-	{Path: "judge", Type: keys.Table, Description: "Programs and models `cairn grade` can run to grade a pass/fail criterion. Optional: the usual grader is a fresh subagent and needs no configuration here. Give `judge.exec` or `judge.llm`."},
-	{Path: "judge.exec", Type: keys.Table, Description: "A program that reads a grading request on stdin and writes a response on stdout."},
+	{Path: "judge", Type: keys.Table, Description: "Programs and models `cairn grade` can run to grade a pass/fail criterion. Optional: only `cairn grade` reads it, and no other command runs a judge. `cairn grade` runs `judge.exec`; `judge.llm` is read and not used yet."},
+	{Path: "judge.exec", Type: keys.Table, Description: "A program that reads one grading request on stdin and writes one response on stdout, once per criterion. It runs from the repository root without a shell."},
 	{Path: "judge.exec.command", Type: "list of string", Default: "none", Required: "yes, when `[judge.exec]` is given", Allowed: "the program, then its arguments; the program is not empty",
 		Error:       "is required: the program and its arguments, as a list\nthe program may not be empty",
-		Description: "The command to run.", Example: "[\"./judge.sh\"]"},
-	{Path: "judge.exec.model", Type: "string", Default: "none", Required: "no", Allowed: "any text",
-		Description: "The pinned model, when the command wraps one.", Example: "\"pinned-model-name\""},
+		Description: "The command to run, as a list: no shell reads it. A program with a `/` and not absolute is read from the repository root.", Example: "[\"./judge.sh\"]"},
+	{Path: "judge.exec.model", Type: "string", Default: "none", Required: "no", Allowed: "`name@version`, as the command's responses name the judge",
+		Description: "The pinned judge. When it is set, a response that names any other judge is rejected and nothing is stored; `cairn grade` refuses a value without `@`.", Example: "\"example-judge@2026-12\""},
+	{Path: "judge.exec.env", Type: "list of string", Default: "[]", Required: "no", Allowed: "environment variable names: letters, digits and `_`, not starting with a digit; each once",
+		Error:       "\"x\" is not an environment variable name: letters, digits and _, not starting with a digit; give names only, never values\n\"x\" is listed twice",
+		Description: "The environment variables passed through to the command, by name. The command gets these and `PATH` (and `SYSTEMROOT` on Windows), nothing else. Write names only: the values are read when it runs and never written anywhere.", Example: "[\"HOME\"]"},
+	{Path: "judge.exec.timeout", Type: "string", Default: "\"120s\"", Required: "no", Allowed: "a positive Go duration",
+		Error:       "\"x\" is not a positive duration such as \"120s\"",
+		Description: "How long one call may take. A call that takes longer is stopped and rejected.", Example: "\"120s\""},
 	{Path: "judge.llm", Type: keys.Table, Description: "A provider and a pinned model."},
 	{Path: "judge.llm.provider", Type: "string", Default: "none", Required: "yes, when `[judge.llm]` is given", Allowed: "a provider name",
 		Error:       "is required",

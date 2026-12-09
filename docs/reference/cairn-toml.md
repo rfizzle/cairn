@@ -129,16 +129,18 @@ Which metadata field holds the document's version.
 
 ### `[judge]`
 
-Programs and models `cairn grade` can run to grade a pass/fail criterion. Optional: the usual grader is a fresh subagent and needs no configuration here. Give `judge.exec` or `judge.llm`.
+Programs and models `cairn grade` can run to grade a pass/fail criterion. Optional: only `cairn grade` reads it, and no other command runs a judge. `cairn grade` runs `judge.exec`; `judge.llm` is read and not used yet.
 
 ### `[judge.exec]`
 
-A program that reads a grading request on stdin and writes a response on stdout.
+A program that reads one grading request on stdin and writes one response on stdout, once per criterion. It runs from the repository root without a shell.
 
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
-| `judge.exec.command` | list of string | none | yes, when `[judge.exec]` is given | the program, then its arguments; the program is not empty | The command to run. Example: `["./judge.sh"]`. |
-| `judge.exec.model` | string | none | no | any text | The pinned model, when the command wraps one. Example: `"pinned-model-name"`. |
+| `judge.exec.command` | list of string | none | yes, when `[judge.exec]` is given | the program, then its arguments; the program is not empty | The command to run, as a list: no shell reads it. A program with a `/` and not absolute is read from the repository root. Example: `["./judge.sh"]`. |
+| `judge.exec.model` | string | none | no | `name@version`, as the command's responses name the judge | The pinned judge. When it is set, a response that names any other judge is rejected and nothing is stored; `cairn grade` refuses a value without `@`. Example: `"example-judge@2026-12"`. |
+| `judge.exec.env` | list of string | [] | no | environment variable names: letters, digits and `_`, not starting with a digit; each once | The environment variables passed through to the command, by name. The command gets these and `PATH` (and `SYSTEMROOT` on Windows), nothing else. Write names only: the values are read when it runs and never written anywhere. Example: `["HOME"]`. |
+| `judge.exec.timeout` | string | "120s" | no | a positive Go duration | How long one call may take. A call that takes longer is stopped and rejected. Example: `"120s"`. |
 
 ### `[judge.llm]`
 
@@ -185,6 +187,8 @@ The message each key gives when its value is wrong. `validate` prints it as `fil
 | `lifecycle.retired.values` | is required and must list at least one value<br>a value may not be empty |
 | `lifecycle.version.field` | is required and may not be empty |
 | `judge.exec.command` | is required: the program and its arguments, as a list<br>the program may not be empty |
+| `judge.exec.env` | "x" is not an environment variable name: letters, digits and _, not starting with a digit; give names only, never values<br>"x" is listed twice |
+| `judge.exec.timeout` | "x" is not a positive duration such as "120s" |
 | `judge.llm.provider` | is required |
 | `judge.llm.model` | is required: the pinned model |
 
@@ -270,5 +274,7 @@ version = { field = "version" }
 
 [judge.exec]
 command = ["./judge.sh"]
-model   = "pinned-model-name"
+model   = "example-judge@2026-12"
+env     = ["HOME"]
+timeout = "120s"
 ```
