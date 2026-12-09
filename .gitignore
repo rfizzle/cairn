@@ -1,0 +1,11 @@
+.idea
+.cache
+.claude/*
+!.claude/skills
+
+# Binary
+/bin
+
+# A local workspace file joins this module to another while a change spans both.
+go.work
+go.work.sum

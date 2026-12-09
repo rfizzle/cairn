@@ -1,0 +1,41 @@
+# The model of the fixture corpus: a neutral engineering handbook. Contracts
+# and the handbook pack arrive with the items that read them.
+[corpus]
+name    = "engineering-handbook"
+include = ["**/*.md"]
+exclude = ["README.md", "Drafts/**"]
+
+[bars]
+order = ["structure", "substance"]
+
+[tiers]
+order      = ["foundational", "canonical", "applied"]
+orthogonal = ["glossary"]
+
+[types.value]
+tier  = "foundational"
+match = { directory = "Values" }
+
+[types.standard]
+tier           = "canonical"
+match          = { directory = "Standards" }
+must_reference = ["value"]
+
+[types.proposal]
+tier           = "applied"
+match          = { directory = "Proposals" }
+must_reference = ["standard"]
+
+[types.decision]
+tier           = "applied"
+match          = { directory = "Decisions" }
+must_reference = ["standard | value"]
+
+[types.runbook]
+tier           = "applied"
+match          = { directory = "Runbooks" }
+must_reference = ["standard"]
+
+[types.glossary]
+tier  = "glossary"
+match = { directory = "Glossary" }
