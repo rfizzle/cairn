@@ -750,7 +750,7 @@ func (p *gradePlan) readBack(st *state.Doc) {
 	for _, c := range p.calls {
 		items = append(items, c.item)
 	}
-	grades := bar.Grades(st, p.doc.ContentHash, markdown.Normalize(p.doc.Text), items)
+	grades := bar.Grades(st, p.doc.ContentHash, quotable(p.doc.Text), items)
 	for i := range p.calls {
 		p.calls[i].read, p.calls[i].hasRead = grades[p.calls[i].item.ID]
 	}
@@ -1423,9 +1423,11 @@ func writeFix(b *strings.Builder, d *corpus.Document, id, verdict string) {
 	fmt.Fprintf(b, "%sfix:    edit the document, then run cairn grade %q; or record an override: cairn grade %q --override %s=<pass|fail> --reason WHY\n", detailIndent, d.Path, d.Path, id)
 }
 
-// anchorEcho names the anchor, "pass" or "fail", that quote repeats after
-// normalising, "" when it repeats neither. The verdict stands; the note
-// tells a reviewer the passage may have been written to the anchor.
+// anchorEcho names the anchor, "pass" or "fail", that quote repeats, "" when
+// it repeats neither. The anchor is compared in both forms a quote is stored
+// in, after markdown.Quotable and after markdown.Normalize. The verdict
+// stands; the note tells a reviewer the passage may have been written to the
+// anchor.
 //
 // See docs/architecture.md#unknown-flips-overrides-and-bias.
 func anchorEcho(it contract.Item, quote string) string {
@@ -1433,7 +1435,7 @@ func anchorEcho(it contract.Item, quote string) string {
 		return ""
 	}
 	for _, k := range []string{"pass", "fail"} {
-		if a, _ := it.Fields[k+"_anchor"].(string); a != "" && markdown.Normalize(a) == quote {
+		if a, _ := it.Fields[k+"_anchor"].(string); a != "" && (markdown.Quotable(a) == quote || markdown.Normalize(a) == quote) {
 			return k
 		}
 	}

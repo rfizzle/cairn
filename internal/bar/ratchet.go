@@ -80,9 +80,10 @@ type Subject struct {
 	Bars []string
 	// ContentHash is hash.Content of the document now.
 	ContentHash string
-	// Normalized is the document's text now after markdown.Normalize: every
-	// stored quote is checked against it. Empty, no pass can be read.
-	Normalized string
+	// Quotable is the text every stored quote of the document now is
+	// searched in, as the caller prepares it (see Grades). Empty, no pass can
+	// be read.
+	Quotable string
 	// Head is the state now, with a followed move applied; nil when none.
 	Head *state.Doc
 	// HeadError says why the state file now cannot be read; "" when it can
@@ -210,7 +211,7 @@ func classify(s Subject) []finding.Finding {
 		out = append(out, f)
 	}
 
-	grades := Grades(s.Head, s.ContentHash, s.Normalized, s.Items)
+	grades := Grades(s.Head, s.ContentHash, s.Quotable, s.Items)
 	for _, f := range criteria(Input{Doc: doc, Bars: s.Bars, Bar: at, Items: s.Items, Grades: grades}) {
 		switch {
 		case met == "":
@@ -579,7 +580,7 @@ func heldBelowPass(r record, s Subject, items map[string]string) bool {
 		return r.ovr.ContentHash == s.ContentHash && vocabulary(r.ovr.Verdict) != GradePass
 	}
 	parts, ok := splitKey(r.key)
-	return ok && parts[0] == s.ContentHash && parts[1] == item && quoted(r.grade, s.Normalized).verdict != GradePass
+	return ok && parts[0] == s.ContentHash && parts[1] == item && quoted(r.grade, s.Quotable).verdict != GradePass
 }
 
 // hasEvent says whether events hold the event that records r: an override
@@ -705,9 +706,8 @@ func Removed(doc, met string) []finding.Finding {
 type Report struct {
 	Doc         string
 	ContentHash string
-	// Normalized is the document's text after markdown.Normalize, as in
-	// Subject.
-	Normalized string
+	// Quotable is the text a stored quote is searched in, as in Subject.
+	Quotable   string
 	State      *state.Doc
 	Met        string
 	Head, Base Side
@@ -735,7 +735,7 @@ func ContractChange(r Report) []finding.Finding {
 			return nil
 		}
 		in := Input{Doc: r.Doc, Bars: sd.Bars, Bar: r.Met, Findings: sd.Findings, Items: sd.Items,
-			Grades: Grades(r.State, r.ContentHash, r.Normalized, sd.Items)}
+			Grades: Grades(r.State, r.ContentHash, r.Quotable, sd.Items)}
 		if r.State != nil {
 			in.Tolerated = r.State.Bars.Level[r.Met].Tolerated
 		}
@@ -788,8 +788,8 @@ type Grade struct {
 
 // MinQuote is the fewest characters a stored pass's quote must have, after
 // its whitespace collapses, to be read as a pass. It is the minimum the judge
-// package holds a new pass to; bar may not import it, so a test outside both
-// packages keeps the two equal.
+// package holds a new pass to, counted on the quote as judge stores it; bar
+// may not import it, so a test outside both packages keeps the two equal.
 const MinQuote = 12
 
 // message is the finding message of a grade that does not pass.
@@ -814,10 +814,14 @@ func (g Grade) message() string {
 // compared with anything, so the answer does not change with the binary's
 // prompt: grade alone re-asks when they differ.
 //
-// normalized is the document's text after markdown.Normalize. A stored pass
-// whose quote, with its whitespace collapsed, is shorter than MinQuote or not
-// in it reads as GradeUnknown, and so does a fail that quotes something not
-// in it; a fail with no quote stands, since an absence has nothing to quote.
+// quotable is the text a stored quote is searched in: the forms of the
+// document's text a quote may be stored in, one per line, which the caller
+// prepares; bar knows no Markdown. A stored quote has its whitespace
+// collapsed before the search, so it holds no line break and is found only
+// within one form. A stored pass whose quote, so collapsed, is shorter than
+// MinQuote or not in it reads as GradeUnknown, and so does a fail that
+// quotes something not in it; a fail with no quote stands, since an absence
+// has nothing to quote.
 // An override needs no quote. A verdict or an override outside the
 // vocabulary reads as GradeUnknown. A key not of the shape
 // <content>/<item>/<prompt>/<judge>/<run> is ignored. A criterion with
@@ -825,7 +829,7 @@ func (g Grade) message() string {
 // another hash version has no usable grade.
 //
 // See docs/architecture.md#bar-verdict and docs/architecture.md#cache.
-func Grades(st *state.Doc, contentHash, normalized string, items []contract.Item) map[string]Grade {
+func Grades(st *state.Doc, contentHash, quotable string, items []contract.Item) map[string]Grade {
 	if st == nil || st.HashVersion != hash.HashVersion || contentHash == "" {
 		return nil
 	}
@@ -838,7 +842,7 @@ func Grades(st *state.Doc, contentHash, normalized string, items []contract.Item
 			out[it.ID] = Grade{Verdict: vocabulary(o.Verdict), Date: o.Date, Override: true, By: o.By, Note: o.Note}
 			continue
 		}
-		if g, ok := stored(st.Grades[it.ID], contentHash, it.Hash, normalized); ok {
+		if g, ok := stored(st.Grades[it.ID], contentHash, it.Hash, quotable); ok {
 			out[it.ID] = g
 		}
 	}
@@ -869,7 +873,7 @@ type group struct {
 
 // stored reads the verdicts of one criterion for content and item; false when
 // there is none.
-func stored(byKey map[string]state.Verdict, content, item, normalized string) (Grade, bool) {
+func stored(byKey map[string]state.Verdict, content, item, quotable string) (Grade, bool) {
 	groups := map[string]*group{}
 	// In key order, so the quote a grade names does not depend on map order.
 	for _, k := range sortedKeys(byKey) {
@@ -886,7 +890,7 @@ func stored(byKey map[string]state.Verdict, content, item, normalized string) (G
 		}
 		g.date = max(g.date, v.Date)
 		g.last = max(g.last, k)
-		g.runs = append(g.runs, quoted(v, normalized))
+		g.runs = append(g.runs, quoted(v, quotable))
 	}
 	var pick *group
 	for _, g := range groups {
@@ -930,10 +934,10 @@ func validJudge(j string) bool {
 // quoted is a stored verdict checked against the document now: a pass whose
 // quote is shorter than MinQuote, and a pass or a fail that quotes whose
 // quote is not found, read as unknown.
-func quoted(v state.Verdict, normalized string) run {
+func quoted(v state.Verdict, quotable string) run {
 	verdict := vocabulary(v.Verdict)
 	q := strings.Join(strings.Fields(v.Evidence), " ")
-	found := q != "" && strings.Contains(normalized, q)
+	found := q != "" && strings.Contains(quotable, q)
 	switch {
 	case verdict == GradePass && q != "" && utf8.RuneCountInString(q) < MinQuote:
 		return run{verdict: GradeUnknown, unquoted: verdict, short: true}

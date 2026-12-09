@@ -89,7 +89,7 @@ One verdict, one line. `<key>` is `<content_hash>/<item_hash>/<prompt_hash>/<jud
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
 | `grades.<criterion>.<key>.verdict` | string | none | always written | pass, fail or unknown | The grader's answer. Any other value reads as `unknown`. Example: `"pass"`. |
-| `grades.<criterion>.<key>.evidence` | string | none | always written | a quote from the document, as normalised text | The passage the grader quoted. Every command checks it again on read, after collapsing its whitespace: a `pass` whose quote is not in the current text reads as `unknown`, and so does a `fail` that quotes text not there. Example: `"Each requirement links its value."`. |
+| `grades.<criterion>.<key>.evidence` | string | none | always written | a quote from the document, with comments and inline markup removed | The passage the grader quoted, without its Markdown markup. Every command checks it again on read, after collapsing its whitespace: a `pass` whose quote is not in the current text reads as `unknown`, and so does a `fail` that quotes text not there. A quote written in the earlier normalised form, with its markup, is found too. Example: `"Each requirement links its value."`. |
 | `grades.<criterion>.<key>.note` | string | "" | always written | one line, at most 300 characters | The grader's reason. Example: `"Every requirement names the value it serves."`. |
 | `grades.<criterion>.<key>.transport` | string | none | always written | the name of the way the grade was made | How the grade reached Cairn. Example: `"exec"`. |
 | `grades.<criterion>.<key>.date` | string | none | always written | YYYY-MM-DD | The day of the grade. Example: `"2026-12-09"`. |

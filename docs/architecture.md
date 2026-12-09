@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.17 | Draft | 2026-12-09 |
+| 0.18 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -464,7 +464,7 @@ Criteria are not run by `check`. `check` reads the committed grade for the curre
 | A `pass` whose quote is not in the document now, or a `fail` that quotes text not in it | `unknown` | `graded <verdict> but the quote is not in the document` |
 | A `pass` whose quote, with its whitespace collapsed, is shorter than the 12 characters `grade` requires of a new one | `unknown` | `graded pass but the quote is too short to support a pass` |
 
-The quote is compared with the document's text after normalisation (comments removed, links reduced to their text, whitespace collapsed), so a quote taken from an HTML comment is never found. `unknown` never passes a bar. The prompt and judge of a stored verdict are not compared with the present ones on read, so a new binary does not change what `check` or `ci` answers.
+The quote is compared with the document's text in the quotable form (comments and inline markup removed, whitespace collapsed; see [The request and the response](#the-request-and-the-response)), and a quote stored in the earlier normalised form with the text in that form, so a quote taken from an HTML comment is never found. `unknown` never passes a bar. The prompt and judge of a stored verdict are not compared with the present ones on read, so a new binary does not change what `check` or `ci` answers.
 
 ### Attestation
 
@@ -691,9 +691,34 @@ A response is checked mechanically, in this order, and rejected at the first fai
 | Usage | A token count is negative, or the cost is not a decimal |
 | Answer | The answer is not one JSON object with the three keys, each a string, none repeated |
 | Verdict | The verdict is not `pass`, `fail` or `unknown` |
-| Quote length | The quote, normalised, is longer than 600 characters |
+| Quote length | The quote, in its quotable form, is longer than 600 characters |
 
-A response that passes is then read, never rejected. The quote is normalised as drift is (comments removed, links reduced to their text, whitespace collapsed) and must be found both in the normalised text the prompt carried and in the normalised document that `check` and `ci` search, so a quote stored as found is found again on every read. A `pass` with no quote, a `pass` whose normalised quote is shorter than 12 characters (a word or two is found in almost any document and shows nothing), and a `pass` or `fail` whose quote is not found, is stored as `unknown`, never as `pass`; a `fail` with no quote stands, as an absence has nothing to quote. The stored quote is the normalised one, the form `check` and `ci` look for again on every read. The reason is stored as one line of at most 300 characters and printed whole. Each checked verdict names its criterion, everything its key is made of, and the transport that carried it.
+A response that passes is then read, never rejected. The quote is compared with the text in one quotable form, what a reader sees rather than the Markdown, so a quote that drops or keeps inline markup is found either way: a model often quotes a bold lead sentence without its asterisks. Both the quote and the text are reduced to it:
+
+| Source | Quotable form |
+|--------|---------------|
+| Emphasis: `**bold**`, `*italic*`, `__bold__`, `_italic_` | The words. A run of `*` and `_` that touches a word on one side only is dropped; one between two words (`snake_case`, `2*3`) or between two spaces (a list bullet, `2 * 3`) stays |
+| Inline code | Its text: every backtick is dropped |
+| An inline link or image, a reference link, a wikilink | The link text, the alt text, or the alias (else the target). The link target, the reference label and every square bracket are dropped |
+| A heading's `#` run and closing `#` run, a list bullet or number, a block quote's `>` | Dropped at the start of a line, when whitespace or the line's end follows the marker |
+| Curly quotation marks; a non-breaking space | Straight quotation marks; a space |
+| HTML comments; reference definition lines | Dropped |
+| Table pipes, a backslash escape, the text of a fenced block | Kept as written |
+| Runs of whitespace, line and paragraph breaks among them | One space |
+
+The form drops only markup, link targets and comments, so no words are removed from between two others. A paragraph break reads as one space, as it always has. A quote that runs on from the end of one paragraph into the next is found, because its words stand in that order. A quote that skips words is not found. A quote of fragments joined by an ellipsis is not accepted.
+
+The rules on the quote, all applied in the quotable form:
+
+- It must be found both in the text the prompt carried and in the document that `check` and `ci` search, so a quote stored as found is found again on every read.
+- A `pass` with no quote is stored as `unknown`.
+- A `pass` whose quote is shorter than 12 characters is stored as `unknown`: a word or two is found in almost any document and shows nothing.
+- A `pass` or `fail` whose quote is not found is stored as `unknown`, never as `pass`. A `fail` with no quote stands, as an absence has nothing to quote.
+- The stored quote is in the quotable form, the form `check` and `ci` look for again on every read.
+
+A quote stored before this form existed is in the earlier normalised form: comments removed, links reduced to their bracketed text, whitespace collapsed. `check` and `ci` look for it in the document in that form as well, so no stored verdict changes on read. Neither form enters the content hash or the prompt, so no stored grade is asked again.
+
+The reason is stored as one line of at most 300 characters and printed whole. Each checked verdict names its criterion, everything its key is made of, and the transport that carried it.
 
 ### The prompt
 
@@ -703,7 +728,7 @@ The document is sent with its HTML comments removed, so a comment can never be q
 
 The prompt hash is the hash of the template alone, markers included. It changes when any word of the instructions or the way the document is placed changes, and not with the document, the criterion or the run: those are in a verdict's key as the content hash and the item hash. The rendered prompt is never hashed or stored.
 
-A criterion may name one section with `section = "<id>"`, the id of a `[[section]]` item, as `scope = "sections:<id>"` does for a pattern rule. `grade` then sends that section's heading (as an H2 line) and body only, with comments removed, and the quote is looked for in that text alone, so a sentence elsewhere in the document cannot support a pass and reads `unknown`. `check` and `ci` read the verdict as for any other, with the whole normalised document, in which a quote from the section is found.
+A criterion may name one section with `section = "<id>"`, the id of a `[[section]]` item, as `scope = "sections:<id>"` does for a pattern rule. `grade` then sends that section's heading (as an H2 line) and body only, with comments removed, and the quote is looked for in that text alone, so a sentence elsewhere in the document cannot support a pass and reads `unknown`. `check` and `ci` read the verdict as for any other, with the whole document in the quotable form, in which a quote from the section is found.
 
 The prompt for a section is a second template: the whole-document template with one paragraph added after the role, which says that only one section is given and quotes its heading. The two share every other byte and each has its own prompt hash, so a verdict for a section is keyed by the section prompt hash, a change to the note asks only the criteria that name a section, and the whole-document template is as it was before sections existed.
 
@@ -739,7 +764,7 @@ The rerun rule is enforced by `grade`: before any call, for each type it would a
 |------|----------|
 | `unknown` | Never passes. Fix hint: "the document does not give enough to decide; add the evidence". |
 | Override | `cairn grade <doc> --override <criterion>=<pass\|fail\|unknown> --reason "…" [--by "Name"]` records a named override in the state file for the document's content now, and a history event `override` naming who, when, which criterion and why. After an edit the criterion is not graded again. `--override <criterion>=none` removes it, with the same event. `--by` defaults to the git user name. It prints the calibration `[[example]]` block for the content, to paste into the type's labelled set. Cairn applies no permission rule to who may override; it records who did. |
-| Anchor echo | When a quote, normalised, is a criterion's pass or fail anchor word for word, `grade` prints a note. The verdict stands; a reviewer decides whether the passage was written to the anchor. |
+| Anchor echo | When a quote, in the form it is stored in, is a criterion's pass or fail anchor in that form word for word, `grade` prints a note. The verdict stands; a reviewer decides whether the passage was written to the anchor. |
 | Flip on identical input | The cache serves the first verdict. `--fresh` keeps both runs; `calibrate --runs 2` counts the examples that flip, and stores nothing. A criterion that flips often has weak anchors, and the fix is in the contract. |
 | Bias | A fresh subagent removes self-enhancement from the drafting transcript: the judge has not seen the author's reasoning or been asked to defend the text. It does not remove model-level leniency toward model-written prose, nor style bias. The calibration set is the only measure of that, and it is small. Treat a pass as "no criterion failed", not as proof of quality. |
 

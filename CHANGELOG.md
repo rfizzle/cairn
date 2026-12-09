@@ -28,6 +28,7 @@ Commands:
 - `cairn grade`: refuses, with exit 2, a type whose `calibrated_with` names another judge or prompt hash than the run would use; `--uncalibrated` grades it and records that on each `grade` event. A type with no calibration file is graded with a warning.
 - `cairn grade --request <dir>`: write each request a run would send to a file of its own, for a grader with a fresh context, and print them; it runs no judge and writes no state. `cairn grade <doc> --accept <file>...` matches each response file to a request built again from the document now, checks it as a response from the judge command, and stores it with `transport = "file"`; a response for another content, criterion, prompt or run is refused and stores nothing. The tool cannot tell who wrote a response file.
 - `cairn grade`: `--runs` above 1 and `--fresh` need `judge.exec.model`, since runs by different judges never make one majority.
+- `cairn grade`: a quote is found whether or not it keeps the inline markup of its passage (emphasis, code ticks, link syntax, a heading's `#`, curly quotation marks); every reading command searches the same form, and a quote stored before is still found.
 - `cairn version`: print the version, the revision and the hash version.
 
 Configuration:

@@ -104,9 +104,9 @@ func TestValidateRejects(t *testing.T) {
 	}
 }
 
-// The quote is read after markdown.Normalize, and stored in that form: the
+// The quote is read after markdown.Quotable, and stored in that form: the
 // form the reading commands look for.
-func TestValidateStoresTheNormalisedQuote(t *testing.T) {
+func TestValidateStoresTheQuotableQuote(t *testing.T) {
 	req := rotaRequest(t)
 	given := "[[Code Review]] asks for a first   response\nwithin hours"
 	r, err := Validate(req, answer(req, Answer{Quote: given, Reason: "Names the problem.", Verdict: Pass}), "fake-judge@1")
@@ -115,13 +115,69 @@ func TestValidateStoresTheNormalisedQuote(t *testing.T) {
 	}
 	want := Result{
 		Criterion: motivation.ID, ContentHash: rotaDoc.ContentHash, ItemHash: motivation.ItemHash, PromptHash: PromptHash(), Run: 1, Transport: "exec",
-		Judge: "fake-judge@1", Verdict: Pass, Answered: Pass, Quote: "[Code Review] asks for a first response within hours", Reason: "Names the problem.", Note: "Names the problem.",
+		Judge: "fake-judge@1", Verdict: Pass, Answered: Pass, Quote: "Code Review asks for a first response within hours", Reason: "Names the problem.", Note: "Names the problem.",
 	}
 	if r != want {
 		t.Errorf("result %+v, want %+v", r, want)
 	}
 	if k := r.Key(); k != rotaDoc.ContentHash+"/"+motivation.ItemHash+"/"+PromptHash()+"/fake-judge@1/1" {
 		t.Errorf("key %s", k)
+	}
+}
+
+// markupDoc is a document whose passages carry inline markup.
+const markupDoc = "# Access\n\n## Defaults are *denials*\n\n" +
+	"**Permissive defaults convert omission into access.** When a system defaults to " +
+	"\"allow unless explicitly denied,\" every resource is exposed.\n\n" +
+	"A _deny_ rule needs `deny_all` and a [policy file](https://example.com/p_1) to hold.\n\n" +
+	"The second paragraph starts here.\n\n<!-- The hidden note is never quotable. -->\n"
+
+// A quote that leaves out, or keeps, the inline markup of its passage is
+// found; one with words the passage does not have in that order is not.
+func TestValidateFindsAQuoteWithoutItsMarkup(t *testing.T) {
+	cases := []struct {
+		name, quote string
+		want        Verdict
+	}{
+		{"bold lead without its asterisks", "Permissive defaults convert omission into access. When a system defaults to \"allow unless explicitly denied,\" every resource", Pass},
+		{"bold lead with its asterisks", "**Permissive defaults convert omission into access.** When a system", Pass},
+		{"curly quotation marks", "defaults to “allow unless explicitly denied,” every resource", Pass},
+		{"italic", "A deny rule needs", Pass},
+		{"code ticks", "rule needs deny_all and a", Pass},
+		{"link text", "and a policy file to hold.", Pass},
+		{"link as written", "and a [policy file](https://example.com/p_1) to hold.", Pass},
+		{"heading without its marker", "Defaults are denials Permissive defaults", Pass},
+		{"heading with its marker", "## Defaults are *denials*", Pass},
+		{"across a paragraph break", "to hold. The second paragraph", Pass},
+		{"words deleted between two fragments", "Permissive defaults convert every resource is exposed.", Unknown},
+		{"a paragraph's end skipped", "a policy file The second paragraph starts", Unknown},
+		{"a link target", "https://example.com/p_1", Unknown},
+		{"text of a comment", "The hidden note is never quotable.", Unknown},
+		{"invented", "Permissive defaults are always safe.", Unknown},
+	}
+	whole, err := NewRequest(rotaDoc, markupDoc, motivation, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec, err := NewSectionRequest(rotaDoc, "Defaults are *denials*", strings.SplitN(markupDoc, "*denials*\n", 2)[1], motivation, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		for what, req := range map[string]Request{"document": whole, "section": sec} {
+			t.Run(c.name+" in the "+what, func(t *testing.T) {
+				r, err := Validate(req, answer(req, Answer{Quote: c.quote, Reason: "r", Verdict: Pass}), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if r.Verdict != c.want {
+					t.Errorf("verdict %s (demoted %q), want %s", r.Verdict, r.Demoted, c.want)
+				}
+				if c.want == Pass && r.Quote != markdown.Quotable(c.quote) {
+					t.Errorf("stored quote %q, want it after markdown.Quotable", r.Quote)
+				}
+			})
+		}
 	}
 }
 
@@ -189,20 +245,22 @@ func TestValidateFindsNothingTheRequestDidNotSend(t *testing.T) {
 	if err != nil || r.Verdict != Unknown || r.Quote != "" {
 		t.Errorf("a quote from a comment: %+v, %v", r, err)
 	}
-	// A comment that a first removal leaves behind: the judge saw
-	// "A <!-- y --> B", and so do the reading commands; a second removal
-	// would make "A B". A quote found only after that is not found.
-	nested := "# P\n\nA <!-<!-- x -->- y --> B\n"
+	// A comment that a first removal leaves behind: the prompt carried
+	// "A <!-- the hidden words --> B", and its words are no more quotable
+	// than any other comment's.
+	nested := "# P\n\nA <!-<!-- x -->- the hidden words --> B\n"
 	nreq, err := NewRequest(rotaDoc, nested, motivation, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err = Validate(nreq, answer(nreq, Answer{Quote: "A <!-- y --> B", Reason: "r", Verdict: Pass}), "")
-	if err != nil || r.Verdict != Unknown || r.Quote != "" {
-		t.Errorf("a quote the reader cannot find again: %+v, %v", r, err)
-	}
-	if !strings.Contains(markdown.Normalize(nested), "A <!-- y --> B") {
+	if !strings.Contains(nreq.Text, "A <!-- the hidden words --> B") {
 		t.Error("the fixture no longer leaves a comment behind")
+	}
+	for _, q := range []string{"the hidden words", "A <!-- the hidden words --> B"} {
+		r, err = Validate(nreq, answer(nreq, Answer{Quote: q, Reason: "r", Verdict: Pass}), "")
+		if err != nil || r.Verdict != Unknown || r.Quote != "" {
+			t.Errorf("a quote of %q from a comment left behind: %+v, %v", q, r, err)
+		}
 	}
 	// A request read back without its text finds no quote at all.
 	req.Text = ""

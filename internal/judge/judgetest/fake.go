@@ -50,10 +50,9 @@ func (f Fabricating) Grade(ctx context.Context, req judge.Request) (judge.Respon
 	return respond(ctx, req, f.Judge, a, nil)
 }
 
-// Invented is a sentence that, after markdown.Normalize, is not in the
-// normalised text.
+// Invented is a sentence that is not in text, both after markdown.Quotable.
 func Invented(text string) string {
-	norm := markdown.Normalize(text)
+	norm := markdown.Quotable(text)
 	q := "The document proves this criterion is met."
 	for strings.Contains(norm, q) {
 		q += " Again."

@@ -79,10 +79,10 @@ type Request struct {
 	// is never sent apart from the prompt and never written: a quote is found
 	// in it or not at all, so a Request without it finds no quote.
 	Text string `json:"-"`
-	// Quotable is the document as read after markdown.Normalize: the text
-	// check and ci look for a stored quote in. A quote must be found in it
-	// as well as in the normalised Text, so a verdict stored as found is
-	// found again on every read. Never written.
+	// Quotable is the text graded after markdown.Quotable: the form of the
+	// text check and ci look for a stored quote in. A quote must be found in
+	// it as well as in Text after markdown.Quotable, so a verdict stored as
+	// found is found again on every read. Never written.
 	Quotable string `json:"-"`
 }
 
@@ -104,7 +104,7 @@ func NewRequest(doc Doc, text string, c Criterion, run int) (Request, error) {
 		Run:        run,
 		Prompt:     prompt,
 		Text:       sent,
-		Quotable:   markdown.Normalize(text),
+		Quotable:   markdown.Quotable(text),
 	}, nil
 }
 
@@ -129,7 +129,7 @@ func NewSectionRequest(doc Doc, heading, body string, c Criterion, run int) (Req
 		Run:        run,
 		Prompt:     prompt,
 		Text:       sent,
-		Quotable:   markdown.Normalize(text),
+		Quotable:   markdown.Quotable(text),
 	}, nil
 }
 

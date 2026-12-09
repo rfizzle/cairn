@@ -562,7 +562,7 @@ Later, not in this increment: a per-criterion `n/a` count in the library report,
 ## Item 41a: the quote check tolerates inline markup
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: none
 - Touches: `internal/markdown/normalize.go`, `internal/judge/validate.go`, `internal/bar/ratchet.go`, `internal/cli/grade.go`, `docs/architecture.md` (8)
 - Acceptance: A quote that differs from the source only by inline Markdown markup is found. In a trial 14 of 366 answers were real passes read as `unknown` because the source had a bold lead sentence (`**Lead.** Rest`) and the model quoted the words without the asterisks. The text a quote is searched in drops emphasis markers, code ticks and link syntax (keeping the link text), in `judge` and wherever a stored quote is checked again, and the stored quote is in that form; a test holds the readers to one rule. A stored quote written before the change is still found. The document's content hash and the prompt hash do not change.

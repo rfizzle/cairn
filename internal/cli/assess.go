@@ -60,11 +60,23 @@ func (w *workspace) assess(ctx context.Context, d *corpus.Document) (assessment,
 }
 
 // gradesOf reads the stored grades of d's criteria for its content now, each
-// quote checked against its normalised text. It reads; it never asks a judge.
+// quote checked against its quotable text. It reads; it never asks a judge.
 //
 // See docs/architecture.md#bar-verdict.
 func gradesOf(st *state.Doc, d *corpus.Document, items []contract.Item) map[string]bar.Grade {
-	return bar.Grades(st, d.ContentHash, markdown.Normalize(d.Text), items)
+	return bar.Grades(st, d.ContentHash, quotable(d.Text), items)
+}
+
+// quotable is the text bar searches a stored quote in: the document after
+// markdown.Quotable, the form a quote is stored in, then on a line of its
+// own the document after markdown.Normalize, the form a quote was stored in
+// before inline markup was removed, so a verdict stored then is found still.
+// bar collapses a stored quote's whitespace, so it never matches across the
+// two.
+//
+// See docs/architecture.md#bar-verdict.
+func quotable(text string) string {
+	return markdown.Quotable(text) + "\n" + markdown.Normalize(text)
 }
 
 // included says whether a rule's findings count at the bar of index limit: an

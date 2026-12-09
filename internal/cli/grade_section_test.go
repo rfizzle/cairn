@@ -12,7 +12,6 @@ import (
 	"github.com/rfizzle/cairn/internal/bar"
 	"github.com/rfizzle/cairn/internal/contract"
 	"github.com/rfizzle/cairn/internal/judge"
-	"github.com/rfizzle/cairn/internal/markdown"
 	"github.com/rfizzle/cairn/internal/state"
 )
 
@@ -133,7 +132,7 @@ func readGrade(t *testing.T, root, id string) (bar.Grade, bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, ok := bar.Grades(st, content, markdown.Normalize(string(text)), []contract.Item{items[id]})[id]
+	g, ok := bar.Grades(st, content, quotable(string(text)), []contract.Item{items[id]})[id]
 	return g, ok
 }
 

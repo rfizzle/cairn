@@ -34,7 +34,7 @@ const (
 	DemotedShort    = "the quote is too short to support a pass"
 )
 
-// MinQuote is the fewest characters, after markdown.Normalize, a quote must
+// MinQuote is the fewest characters, after markdown.Quotable, a quote must
 // have to support a pass. A shorter one ("yes", a heading word) is found in
 // almost any document and shows nothing, so for a pass it is treated as not
 // found. A fail is not held to it: an absence has little to quote.
@@ -74,8 +74,8 @@ type Result struct {
 	Verdict     Verdict // after the quote check: what is stored
 	Answered    Verdict // as the judge gave it
 	Demoted     string  // why Verdict is not Answered, one of the Demoted constants; "" when it is
-	Quote       string  // the quote after markdown.Normalize, found in the text sent; "" when none was found
-	Unfound     string  // the normalised quote that was not found in the text sent, for printing only
+	Quote       string  // the quote after markdown.Quotable, found in the text sent; "" when none was found
+	Unfound     string  // the quote that was not found, after markdown.Normalize so it prints as given, for printing only
 	Reason      string  // as the judge gave it, printed whole
 	Note        string  // Reason as stored: one line, at most MaxReason characters
 	Usage       Usage
@@ -96,12 +96,13 @@ type Result struct {
 //  6. the answer is one JSON object, alone or in one Markdown code fence,
 //     whose keys are exactly quote, reason and verdict, each a string;
 //  7. the verdict is pass, fail or unknown;
-//  8. the quote, after markdown.Normalize, is at most MaxQuote characters.
+//  8. the quote, after markdown.Quotable, is at most MaxQuote characters.
 //
-// Then the quote is looked for, after markdown.Normalize, both in the
-// normalised text the request sent and in req.Quotable, the text the reading
-// commands search: found means found in both, so the judge saw it and every
-// later read finds it again. A pass with no quote, a pass whose quote is
+// Then the quote is looked for, after markdown.Quotable, both in the text
+// the request sent, after markdown.Quotable, and in req.Quotable, the text
+// the reading commands search: found means found in both, so the judge saw
+// it and every later read finds it again. Inline markup the quote leaves out
+// or keeps (emphasis, code ticks, a link's syntax) does not decide it. A pass with no quote, a pass whose quote is
 // shorter than MinQuote, and a pass or fail whose quote is not found, is read
 // as Unknown, never as pass; a fail with no quote
 // stands, as an absence has nothing to quote. Text the prompt did not carry,
@@ -148,7 +149,7 @@ func Validate(req Request, resp Response, pin string) (Result, error) {
 	default:
 		return Result{}, reject(CheckVerdict, "verdict %s is not pass, fail or unknown", clip(string(a.Verdict)))
 	}
-	quote := markdown.Normalize(a.Quote)
+	quote := markdown.Quotable(a.Quote)
 	if n := utf8.RuneCountInString(quote); n > MaxQuote {
 		return Result{}, reject(CheckQuote, "the quote is %d characters, more than %d", n, MaxQuote)
 	}
@@ -160,10 +161,10 @@ func Validate(req Request, resp Response, pin string) (Result, error) {
 	case quote == "" && a.Verdict == Pass:
 		r.Verdict, r.Demoted = Unknown, DemotedNoQuote
 	case a.Verdict == Pass && utf8.RuneCountInString(quote) < MinQuote:
-		r.Quote, r.Unfound = "", quote
+		r.Quote, r.Unfound = "", markdown.Normalize(a.Quote)
 		r.Verdict, r.Demoted = Unknown, DemotedShort
-	case quote != "" && (!strings.Contains(markdown.Normalize(req.Text), quote) || !strings.Contains(req.Quotable, quote)):
-		r.Quote, r.Unfound = "", quote
+	case quote != "" && (!strings.Contains(markdown.Quotable(req.Text), quote) || !strings.Contains(req.Quotable, quote)):
+		r.Quote, r.Unfound = "", markdown.Normalize(a.Quote)
 		if a.Verdict != Unknown {
 			r.Verdict, r.Demoted = Unknown, DemotedNotFound
 		}

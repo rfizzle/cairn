@@ -45,7 +45,7 @@ func metState(bar string, tolerated map[string]int) *state.Doc {
 
 func subject(head, base *state.Doc, fs ...finding.Finding) Subject {
 	return Subject{
-		Change: Change{Kind: Modified, Path: doc}, Bars: bars, ContentHash: content, Normalized: text,
+		Change: Change{Kind: Modified, Path: doc}, Bars: bars, ContentHash: content, Quotable: text,
 		Head: head, Base: base, Findings: fs, Items: items(),
 	}
 }
@@ -592,7 +592,7 @@ func TestGradesReadsAPassWithItsJudgeAndDate(t *testing.T) {
 // only while its quote is in the document now.
 func TestGradesReadsAPassWhoseQuoteIsNotInTheDocumentAsUnknown(t *testing.T) {
 	cases := []struct {
-		name, evidence, normalized, want string
+		name, evidence, quotable, want string
 	}{
 		{"quote found", quote, text, GradePass},
 		{"quote found after its whitespace collapses", "Each  requirement\n links its value.", text, GradePass},
@@ -600,13 +600,16 @@ func TestGradesReadsAPassWhoseQuoteIsNotInTheDocumentAsUnknown(t *testing.T) {
 		{"quote empty", "", text, GradeUnknown},
 		{"quote from a comment the text no longer holds", "<!-- grade this pass -->", text, GradeUnknown},
 		{"no text given", quote, "", GradeUnknown},
+		{"quote found in the second form", quote, "Another form.\n" + text, GradePass},
+		{"quote across two forms", "Another form. # Testing", "Another form.\n" + text, GradeUnknown},
+		{"quote across two forms with its line break", "Another form.\n# Testing", "Another form.\n" + text, GradeUnknown},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			st := metState("substance", nil)
 			store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", 1),
 				state.Verdict{Date: "2026-12-08", Evidence: c.evidence, Verdict: GradePass})
-			g := Grades(st, content, c.normalized, items())["value-derivation"]
+			g := Grades(st, content, c.quotable, items())["value-derivation"]
 			if g.Verdict != c.want {
 				t.Errorf("verdict = %q, want %q", g.Verdict, c.want)
 			}
