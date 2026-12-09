@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +32,23 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 		pos = append(pos, rest[0])
 		args = rest[1:]
 	}
+}
+
+// listFlag collects a flag that may be given more than once, in order, each
+// value once.
+type listFlag []string
+
+func (l *listFlag) String() string { return strings.Join(*l, ",") }
+
+func (l *listFlag) Set(v string) error {
+	switch {
+	case v == "":
+		return errors.New("want a value")
+	case slices.Contains(*l, v):
+		return fmt.Errorf("%s is given twice", v)
+	}
+	*l = append(*l, v)
+	return nil
 }
 
 // tolerateFlag collects --tolerate rule=n, which may be given more than once.

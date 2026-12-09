@@ -7,7 +7,7 @@ What was decided, when, and why. Ids are permanent and never reused; a supersede
 | D1 | What language is Cairn written in? | accepted |
 | D2 | How does a pack add repository-specific rules? | accepted |
 | D3 | Which libraries does Cairn depend on? | accepted |
-| D4 | How does a judge reach Cairn, and does the `llm` library ship now? | accepted |
+| D4 | How does a judge reach Cairn, and does the `llm` library ship now? | superseded in part by D13 |
 | D5 | Does Cairn use a Markdown library? | accepted |
 | D6 | Which JSON encoder writes state? | accepted |
 | D7 | Under which licence is Cairn released? | accepted |
@@ -16,6 +16,7 @@ What was decided, when, and why. Ids are permanent and never reused; a supersede
 | D10 | Does a "contract moved" warning ever become a block? | accepted |
 | D11 | Implementation follows package independence where the design conflicted | accepted |
 | D12 | Does `model.Parse` return a partial model on error? | accepted |
+| D13 | Which judge transport is built first? | accepted |
 
 ## D1: What language is Cairn written in?
 
@@ -59,7 +60,7 @@ What was decided, when, and why. Ids are permanent and never reused; a supersede
 ## D4: How does a judge reach Cairn, and does the `llm` library ship now?
 
 - Date: 2026-12-09
-- Status: accepted
+- Status: superseded in part by D13: the order of the transports, and the registry
 
 **Context.** Most authors run Cairn from an agent session and have no API key. The owner's `llm` library can call several providers, but it is pre-1.0 and its Anthropic backend links dozens of packages.
 
@@ -191,3 +192,16 @@ Corpus behaviour settled in implementation:
 **Why.** Reading the pack folders by directory listing instead would validate a pack the model does not list. One extra return value of a function that already built the model costs nothing and changes no caller that checks the error first.
 
 **Consequences.** The three error types stay as they are; `validate` reads them through one adapter in `cli`. A caller must never use the model when the error is not nil, except to say more about the error.
+
+## D13: Which judge transport is built first?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** D4 named two transports, `file` for a fresh-context subagent and `exec` for a command in `cairn.toml`, behind a registry, and the architecture listed the subagent first. Grading asks one criterion per call. Repeat runs and a labelled calibration set rerun on every change are loops of ten to a hundred calls. Under the file transport an agent would have to spawn that many subagents by hand and feed each answer back.
+
+**Decision.** `exec` is built first and the file transport second, on the same request and response. There is no built-in HTTPS client. A registry of transports is added when the second one lands, not before. `[judge.exec]` gains `env`, a list of environment variable names passed through to the command (names, never values), and `timeout`, default `120s`. A verdict stores its quote and a reason of one line. Each criterion is asked once.
+
+**Why.** Under `exec` the tool runs the loop, bounds the time, records the usage, and one wrapper of a few lines serves authors, reviewers and calibration. A built-in client would name vendors and move credentials into the core, for nothing a wrapper does not already give.
+
+**Consequences.** What changes from D4: the order of the transports, and the registry, which is deferred. D4's decision on the `llm` transport stands. Under every transport the judge's identity is self-reported: `exec` checks it against `judge.exec.model` and cannot prove that the command called that model. The wrapper is a repository file, reviewed like any other.

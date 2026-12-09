@@ -22,12 +22,14 @@ Commands:
 - `cairn report`: print the whole standing of one document, with its score and how to raise it.
 - `cairn grade --override`: record, or remove, a named verdict for one criterion of a document's current content. `check`, `attest`, `adopt`, `report` and `ci` read the grades stored for the current content; a quote no longer in the document, or runs that disagree, read as `unknown`, which never passes a bar.
 - `cairn ci`: block a grade or override written into a state file with no `grade` or `override` event, and list each grade and override a change records.
+- `cairn grade`: grade each criterion of a document through the command in `[judge.exec]`, one call per criterion. The command runs without a shell, with a timeout, a cap on its output and only the environment variables named. Each verdict that passes the mechanical checks is stored with a `grade` event of its own. A verdict for the current content, criterion, prompt and judge is reused. `--criterion`, `--bar` and `--dry-run` bound the run. A pass whose quote is shorter than 12 characters reads as `unknown`.
 - `cairn version`: print the version, the revision and the hash version.
 
 Configuration:
 
 - Target bars: the bar each type of document is held to.
 - Required documents: the documents a handbook must contain.
+- `judge.exec.env` and `judge.exec.timeout`: the environment variables a judge command gets, by name, and how long one call may take.
 
 Reference pages:
 
@@ -36,3 +38,4 @@ Reference pages:
 Examples:
 
 - Two complete handbooks to copy: an engineering handbook and a security architecture handbook.
+- A judge wrapper that shows the exec protocol, with a placeholder for the model call.

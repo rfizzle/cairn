@@ -77,8 +77,8 @@ type Override struct {
 	ContentHash string `json:"content_hash,omitempty"`
 }
 
-// The history events of grading: one grade event for each run of the judge,
-// and one override event for each override recorded or removed.
+// The history events of grading: one grade event for each criterion a judge
+// graded, and one override event for each override recorded or removed.
 const (
 	EventGrade    = "grade"
 	EventOverride = "override"

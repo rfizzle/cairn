@@ -1,0 +1,26 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+
+universal
+  REJECTED single-purpose
+           why:    judge response rejected (pin): judge "other-judge@1", but the model file pins fake-judge@1
+           fix:    correct the judge command or its pin, then run cairn grade "Standards/Code Review.md" again; nothing was stored for single-purpose
+
+tier: canonical
+  REJECTED reusable
+           why:    judge response rejected (pin): judge "other-judge@1", but the model file pins fake-judge@1
+           fix:    correct the judge command or its pin, then run cairn grade "Standards/Code Review.md" again; nothing was stored for reusable
+
+type: standard
+  REJECTED value-derivation
+           why:    judge response rejected (pin): judge "other-judge@1", but the model file pins fake-judge@1
+           fix:    correct the judge command or its pin, then run cairn grade "Standards/Code Review.md" again; nothing was stored for value-derivation
+  REJECTED prescriptive-precision
+           why:    judge response rejected (pin): judge "other-judge@1", but the model file pins fake-judge@1
+           fix:    correct the judge command or its pin, then run cairn grade "Standards/Code Review.md" again; nothing was stored for prescriptive-precision
+
+graded 0 criteria: 0 pass, 0 fail, 0 unknown; 4 calls, 0 reused, 4 rejected
+structure: PASS (1 advisory)      substance: FAIL (4 criteria)

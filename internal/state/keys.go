@@ -14,7 +14,7 @@ var Reference = keys.Page{
 		"There is one JSON file for each attested or pinned document, at `" + Dir + "/<document path>.json`, so the files mirror the document tree. " +
 		"`.json` is added to the whole name: `a.md` has `a.md.json`.",
 	Rules: []string{
-		"Only Cairn's own commands write a file: `attest`, `adopt`, `grade --override`, and the follow of a document that moved. To change a state, run the command that does it. A hand edit that lowers `bars.met` or removes an attestation without a `history` entry is blocked by `ci`.",
+		"Only Cairn's own commands write a file: `attest`, `adopt`, `grade`, and the follow of a document that moved. To change a state, run the command that does it. A hand edit that lowers `bars.met` or removes an attestation without a `history` entry is blocked by `ci`.",
 		"A verdict counts only for the content and the criterion it was made on. `check`, `attest`, `report` and `ci` read the verdicts whose key starts with the current content hash and the criterion's current item hash, and ignore the rest. Of those, the latest prompt and judge are read, and the majority of their runs decides: a tie is `unknown`. A stored `pass` whose quote is not found in the current text of the document reads as `unknown`, and so does a `fail` that quotes text not found there; `unknown` never passes a bar. An override for the current content decides before any verdict.",
 		"The layout is fixed: UTF-8, LF line ends, two-space indent, keys sorted at every level, a trailing newline. Each record (an attestation, a pin, a verdict, an override, a history event) is one compact line with its keys sorted, so two branches that touch different records change different lines.",
 		"Empty optional keys are left out of the file. A key the format does not define is an error that names its line: `unknown key`. A value of the wrong type is an error: `expected a string`, `expected an integer`, `expected an object` or `expected an array`.",
@@ -64,7 +64,7 @@ const largeExample = `{
   "hash_version": 1,
   "history": [
     {"bar":"structure","by":"adoption","date":"2026-11-27","event":"attest","reason":"legacy"},
-    {"by":"Platform Team","completion_tokens":80,"cost_usd":"0.0123","date":"2026-12-09","event":"grade","judge":"example-judge@2026-12","prompt_tokens":1200},
+    {"by":"Platform Team","completion_tokens":80,"cost_usd":"0.0123","criterion":"value-derivation","date":"2026-12-09","event":"grade","judge":"example-judge@2026-12","prompt_tokens":1200},
     {"by":"Platform Team","criterion":"single-purpose","date":"2026-12-09","event":"override","reason":"a standard's scope is its purpose"},
     {"bar":"substance","by":"Platform Team","date":"2026-12-09","event":"attest"}
   ],
@@ -162,7 +162,7 @@ var Keys = []keys.Key{
 	{Path: "history[].bar", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "a bar name",
 		Error: "expected a string", Description: "The bar the event is about.", Example: "\"structure\""},
 	{Path: "history[].criterion", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "a criterion id",
-		Error: "expected a string", Description: "The criterion of an `override` event, recorded or removed.", Example: "\"single-purpose\""},
+		Error: "expected a string", Description: "The criterion of an `override` event, recorded or removed, and of a `grade` event: `grade` writes one event for each criterion it stores a verdict for.", Example: "\"single-purpose\""},
 	{Path: "history[].by", Type: "string", Default: "none", Required: "always written", Allowed: "a name",
 		Error: "expected a string", Description: "Who did it.", Example: "\"Platform Team\""},
 	{Path: "history[].reason", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "any text",

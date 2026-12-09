@@ -18,4 +18,14 @@ The engineering handbook under `testdata/handbook/` is a test fixture with delib
 3. Delete the sample documents or replace them with your own, and edit `.cairn/cairn.toml` to match your directories.
 4. Run `cairn types` to see which type each document got, then `cairn check` on a document and `cairn check --library` for the whole library.
 
+## Add a judge
+
+`cairn grade` asks a judge command one criterion at a time. [`judge-wrapper.sh`](judge-wrapper.sh) is a neutral example of that command. It reads one request on stdin, sends the request's `prompt` to a model, and writes one response on stdout. The response echoes the criterion and the content hash, names the judge as `name` and `version`, and carries the model's text in `answer`. It names no vendor: replace the one marked line with the call to your model tool, pinned to one model.
+
+1. Copy it into your repository, for example to `scripts/judge.sh`, and make it executable.
+2. Add `[judge.exec]` to `.cairn/cairn.toml`. Set `command`, set `model` to the `name@version` the script answers as, and list in `env` the names of the variables your model tool needs.
+3. Run `cairn grade <document> --dry-run` to see what would be asked, then `cairn grade <document>`.
+
+The keys are in [the model reference](../docs/reference/cairn-toml.md).
+
 The keys of every file are in the reference pages: [the model](../docs/reference/cairn-toml.md), [contracts](../docs/reference/contract.md) (including how to write a criterion and its anchors) and [packs](../docs/reference/pack.md).

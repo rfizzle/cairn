@@ -1,0 +1,27 @@
+{
+  "bars": {
+    "met": ""
+  },
+  "content_hash": "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790",
+  "grades": {
+    "prescriptive-precision": {
+      "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790/sha256:9a9d7fc56bf9eec7b0bdacb563ef58ff2cd75f5d9f88a7910f5270d6e0f7980b/sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e/fake-judge@1/1": {"date":"2026-12-09","evidence":"","note":"The requirements name numbers.","transport":"exec","verdict":"unknown"}
+    },
+    "reusable": {
+      "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790/sha256:923f18d03313e98dd565cc1f28b8f8c4ef9e4ca6e015023de9c69763b7a19989/sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e/fake-judge@1/1": {"date":"2026-12-09","evidence":"It does not cover experiments that are never merged.","note":"The scope names one group's repositories.","transport":"exec","verdict":"fail"}
+    },
+    "single-purpose": {
+      "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790/sha256:96e58b4d21d3e455690eefc105ed8f74804e0576749a65399ae1f9601356b060/sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e/fake-judge@1/1": {"date":"2026-12-09","evidence":"Review exists to keep changes small and reversible.","note":"The opening states what the standard is for.","transport":"exec","verdict":"pass"}
+    },
+    "value-derivation": {
+      "sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790/sha256:7211c9c9ff7e22ccc0b57e8ab461c137b920935f421e1381b784406787e467ee/sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e/fake-judge@1/1": {"date":"2026-12-09","evidence":"","note":"The text does not settle whether every rule traces to a value.","transport":"exec","verdict":"unknown"}
+    }
+  },
+  "hash_version": 1,
+  "history": [
+    {"by":"Platform Team","completion_tokens":20,"cost_usd":"0.0025","criterion":"single-purpose","date":"2026-12-09","event":"grade","judge":"fake-judge@1","prompt_tokens":1000},
+    {"by":"Platform Team","completion_tokens":20,"cost_usd":"0.0025","criterion":"reusable","date":"2026-12-09","event":"grade","judge":"fake-judge@1","prompt_tokens":1000},
+    {"by":"Platform Team","completion_tokens":20,"cost_usd":"0.0025","criterion":"value-derivation","date":"2026-12-09","event":"grade","judge":"fake-judge@1","prompt_tokens":1000},
+    {"by":"Platform Team","completion_tokens":20,"cost_usd":"0.0025","criterion":"prescriptive-precision","date":"2026-12-09","event":"grade","judge":"fake-judge@1","prompt_tokens":1000}
+  ]
+}

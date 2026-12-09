@@ -384,7 +384,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 32c: the exec transport and `cairn grade`
 
 - Size: L
-- Status: todo
+- Status: done
 - Depends on: 32a, 32b
 - Parallel with: none
 - Touches: `internal/judge/execjudge/exec.go` (the transport: argv, timeout, env allowlist, request on stdin, response on stdout, rejection naming stderr's first line), `internal/model/model.go`, `validate.go`, `keys.go` (`judge.exec.env`, `judge.exec.timeout`), `docs/reference/cairn-toml.md` (regenerated), `internal/cli/grade.go` (the run path: `--criterion`, `--bar`, `--dry-run`, `--show-prompt`, `--format`, the anchor-echo note, pruning, the `grade` event, then the check report), `internal/cli/cli.go`, `testdata/golden/grade/*`, `examples/README.md` (the wrapper contract and a five-line skeleton), `docs/architecture.md` (8, 10, 12), `docs/decisions.md` (D13: exec first, file second, no HTTPS), `README.md` (planned)

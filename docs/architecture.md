@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.10 | Draft | 2026-12-09 |
+| 0.11 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -622,12 +622,33 @@ The ratchet reads `cairn.toml` and the contracts from the base ref, not from the
 
 ### A fresh judge
 
-The judge is never the agent that drafted the text. The primary transport is a **fresh-context subagent** that receives only the grading request. The second transport is an `exec` judge: a command named in `cairn.toml` with a pinned model.
+The judge is never the agent that drafted the text. Two transports carry the same request and response. The `exec` judge comes first: a command named in `cairn.toml` that wraps one pinned model, so the tool itself drives the loop of one call per criterion, bounds its time and records its usage. The fresh-context subagent comes second (see D13 in [decisions](decisions.md)). There is no built-in HTTPS client.
 
 | Transport | How |
 |-----------|-----|
-| Fresh subagent (primary) | `cairn grade <doc> --request` writes `request.json`. The authoring skill spawns a subagent with no conversation history whose entire input is that file. The subagent writes `response.json`. `cairn grade <doc> --accept response.json` validates and stores. |
-| `exec` judge (optional) | `cairn grade <doc> --judge exec` runs the command in `[judge.exec]`, request on stdin, response on stdout: a vendor CLI with a pinned model, or a script. For reviewers, batch grading, and calibration. |
+| `exec` judge (built) | `cairn grade <doc>` runs the command in `[judge.exec]` once per criterion, request on stdin, response on stdout: a wrapper of a few lines around a model tool with a pinned model. For authors, reviewers, batch grading and calibration. |
+| Fresh subagent (not built yet) | `cairn grade <doc> --request` writes one request file per criterion. The authoring skill spawns a subagent with no conversation history whose entire input is that file. The subagent writes the response. `cairn grade <doc> --accept <file>` validates and stores it with `transport = "file"`. |
+
+### The exec judge
+
+`cairn grade <doc>...` grades the criteria of each document up to a bar: `--bar`, else the type's target, else the highest bar, advisory criteria included. `--criterion <id>`, repeatable, limits the run to the criteria named, whatever their bar unless `--bar` is given too. A retired or untracked document, and a criterion no named document has, are refused before any call.
+
+| Step | What happens |
+|------|--------------|
+| Reuse | A criterion with a verdict of run 1 for the content, item hash, prompt hash and pinned judge now is not asked again; it is printed as `reused`. With no pin, a verdict of any judge is reused. |
+| Call | The command in `judge.exec.command` runs once per criterion, one at a time, without a shell, from the repository root. A program with a `/` that is not absolute is read from the root. |
+| Environment | The command gets `PATH` (and `SYSTEMROOT` on Windows) and the variables named in `judge.exec.env`, nothing else. The model file holds names only; no value is printed, stored or put in an error. |
+| Bounds | A call is stopped after `judge.exec.timeout` (default `120s`). At most 64 KiB of stdout is read; a command that writes more is rejected. |
+| Rejection | A non-zero exit, a timeout, too much output, output that is not one response, or a response that fails a check below is rejected. It stores nothing and writes no event, and names the first line of stderr. The verdicts of the other calls are kept. |
+| Pin | When `judge.exec.model` is set, a response that names another judge is rejected. A pin that is not `name@version` could match no response, and `grade` refuses it. |
+| Store | Each verdict that passes is stored under its key through the state writer, with a `grade` history event of its own naming the criterion, who ran `grade` (`--by`, default the git user name), the judge and the usage. The criterion's verdicts for the same content under another prompt or judge are dropped, and so are those for a content that is neither the current one nor one an attestation was made on. |
+| Print | One block per criterion, grouped by contract layer: the verdict, the quote, the reason, a note when the verdict was demoted or the quote repeats an anchor, and a fix for one that does not pass. Then the counts, the usage, and the verdict of each bar read back as `check` reads it. Every text that came from the judge is printed with control and format characters escaped, so a model cannot drive the terminal. |
+
+`--dry-run` prints, for each criterion, whether it would be asked or reused and the size of its prompt, then the number of calls. It runs no command and writes nothing; `--show-prompt` adds the first prompt it would send.
+
+Exit codes: 0 when every criterion graded or reused passed; 1 when any is `fail` or `unknown`; 2 for a usage or configuration error, or when any call was rejected.
+
+The command is a repository file. [`examples/judge-wrapper.sh`](../examples/judge-wrapper.sh) is a neutral example of the protocol with a placeholder where the model tool goes.
 
 ### The request and the response
 
@@ -654,7 +675,7 @@ A response is checked mechanically, in this order, and rejected at the first fai
 | Verdict | The verdict is not `pass`, `fail` or `unknown` |
 | Quote length | The quote, normalised, is longer than 600 characters |
 
-A response that passes is then read, never rejected. The quote is normalised as drift is (comments removed, links reduced to their text, whitespace collapsed) and must be found both in the normalised text the prompt carried and in the normalised document that `check` and `ci` search, so a quote stored as found is found again on every read. A `pass` with no quote, and a `pass` or `fail` whose quote is not found, is stored as `unknown`, never as `pass`; a `fail` with no quote stands, as an absence has nothing to quote. The stored quote is the normalised one, the form `check` and `ci` look for again on every read. The reason is stored as one line of at most 300 characters and printed whole. Each checked verdict names its criterion, everything its key is made of, and the transport that carried it.
+A response that passes is then read, never rejected. The quote is normalised as drift is (comments removed, links reduced to their text, whitespace collapsed) and must be found both in the normalised text the prompt carried and in the normalised document that `check` and `ci` search, so a quote stored as found is found again on every read. A `pass` with no quote, a `pass` whose normalised quote is shorter than 12 characters (a word or two is found in almost any document and shows nothing), and a `pass` or `fail` whose quote is not found, is stored as `unknown`, never as `pass`; a `fail` with no quote stands, as an absence has nothing to quote. The stored quote is the normalised one, the form `check` and `ci` look for again on every read. The reason is stored as one line of at most 300 characters and printed whole. Each checked verdict names its criterion, everything its key is made of, and the transport that carried it.
 
 ### The prompt
 
@@ -678,6 +699,7 @@ Verdicts are stored per criterion in the state file, keyed by `<content_hash>/<c
 |------|----------|
 | `unknown` | Never passes. Fix hint: "the document does not give enough to decide; add the evidence". |
 | Override | `cairn grade <doc> --override <criterion>=<pass\|fail\|unknown> --reason "…" [--by "Name"]` records a named override in the state file for the document's content now, and a history event `override` naming who, when, which criterion and why. After an edit the criterion is not graded again. `--override <criterion>=none` removes it, with the same event. `--by` defaults to the git user name. It prints the calibration `[[example]]` block for the content, to paste into the type's labelled set. Cairn applies no permission rule to who may override; it records who did. |
+| Anchor echo | When a quote, normalised, is a criterion's pass or fail anchor word for word, `grade` prints a note. The verdict stands; a reviewer decides whether the passage was written to the anchor. |
 | Flip on identical input | The cache serves the first verdict. `--fresh` and `calibrate` keep both and report the flip rate; a criterion that flips often has weak anchors, and the fix is in the contract. |
 | Bias | A fresh subagent removes self-enhancement from the drafting transcript: the judge has not seen the author's reasoning or been asked to defend the text. It does not remove model-level leniency toward model-written prose, nor style bias. The calibration set is the only measure of that, and it is small. Treat a pass as "no criterion failed", not as proof of quality. |
 
@@ -728,7 +750,8 @@ keywords = ["SemVer", "semantic version"]
 | `cairn check <paths \| --changed> [--bar b] [--type t] [--explain] [--format text\|json\|sarif]` | Rules, drift states, grade lookup, bar verdict. `--explain` adds, for each rule and criterion, the contract layer and file it came from, whether a lower layer replaced or disabled it, and the pattern that resolved the type. `cairn check --library [--format …]` takes no path: it compares the document counts with `[[require]]` and exits 1 on `required-missing` or `required-excess`, else 0 | Nothing |
 | `cairn attest <doc> --bar b [--tolerate rule=n --reason …] [--by …]` | Check, then record the bar met | State file |
 | `cairn attest <doc> --lower-to <b\|none> --by … --reason …` | Record a lowering | State file |
-| `cairn grade <doc> [--request \| --accept f \| --judge x \| --override … \| --fresh]` | Grading request and response handling. Built so far: `--override <criterion>=<pass\|fail\|unknown\|none> --reason … [--by …]` (section 8). Without `--override` it exits 2: grading by a judge is not built yet. A retired or untracked document, or a criterion its contract does not have, is refused with exit 2 | State file |
+| `cairn grade <doc>... [--criterion id]... [--bar b] [--by …] [--dry-run [--show-prompt]]` | Grades each criterion through the `exec` judge, one call per criterion, stores each verdict with a `grade` event, prints each with its quote and reason, then the verdict of each bar (section 8, "The exec judge"). Exit 0 all pass, 1 any `fail` or `unknown`, 2 a usage or configuration error or a rejected call. `--dry-run` runs nothing and writes nothing. A retired or untracked document is refused with exit 2. Not built yet: `--runs`, `--fresh`, `--request`, `--accept`, `--format` | State file |
+| `cairn grade <doc> --override <criterion>=<pass\|fail\|unknown\|none> --reason … [--by …]` | Records, or removes, a named verdict for the content now (section 8). It runs no judge. A retired or untracked document, or a criterion its contract does not have, is refused with exit 2 | State file |
 | `cairn impact <paths> [--depth N] [--format text\|markdown\|json] [--untracked]` | Who cites a document, by section and line, to depth N (default 1). Depth 1 lists every citer with its edge kind; deeper levels follow `derives` edges only, and a `related` citer is shown, not followed. A retired citer is listed and marked. One block per path. Exit 0 when the answer is printed, including "cited by nobody"; 2 for a path that is not a document, a bad flag or a configuration error; never 1. With drift, adds the state of each edge | Nothing |
 | `cairn report [--format text\|markdown\|json] [--untracked]` | The report for the whole library, built from the same assessment of every document: the documents, types and retired count; the score for the library (documents at target of those whose type has a target, the weighted share summed over them, how many documents have every blocking item met, and the criteria left out because they are not graded); a row per type with the documents none, below, at or above the target and the summed share; the required documents, as `check --library` decides them; the direction, the fixes that would raise the score most, ranked by weight and then by documents; the documents short of their target, worst first, each with its top fix; the counts of broken links, ambiguous links and tier-direction findings; and the retired documents, listed and not scored. Text and Markdown print at most ten rows of the direction and of the short documents and say how many more; JSON carries all of them and an empty `suspect` list reserved for drift. While any criterion is not graded the percentage says "of the graded weight". Nothing is stored and no share is an input to a bar, `check`, `ci` or `attest`. Exit 0 for any report, 2 for a bad flag, more than one path or a configuration error | Nothing |
 | `cairn report <path> [--format text\|markdown\|json] [--untracked]` | The whole standing of one document, read from the same assessment `check` renders: identity, the bar met against the target of its type, what stands at every bar, tolerances with their reasons, criteria not graded, what it cites and what cites it, and its history. A type with a `target` also gets a score: the share of its contract items up to the target that it meets, each weighted by level (a blocking item 3, an advisory item 1, fixed in code), and beside it a plain yes or no for whether every blocking item is met. A criterion not graded is left out of the share and counted on its own, and a blocking one counts as not met in the yes or no. The score is printed with its direction, the failing items heaviest first, each with its fix. A type with no target has no score. The score is computed on demand and stored nowhere, and it is never an input to a bar, `check`, `ci` or `attest`. Exit 0 whenever a report is printed; 2 for a bad flag, more than one path, a path that is not a document or a configuration error. JSON carries `"report_version": 1` | Nothing |

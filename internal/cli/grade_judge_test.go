@@ -1,0 +1,482 @@
+package cli
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/rfizzle/cairn/internal/bar"
+	"github.com/rfizzle/cairn/internal/judge"
+	"github.com/rfizzle/cairn/internal/state"
+)
+
+// The quotes the helper judge gives for Code Review: two passages of the
+// document and one sentence it does not hold.
+const (
+	purposeQuote  = "Review exists to keep changes small and reversible."
+	scopeQuote    = "It does not cover experiments that are never merged."
+	inventedQuote = "Every change is approved by two reviewers."
+)
+
+// The variables of the environment test. The values must reach no output,
+// state or error.
+const (
+	listedVar     = "CAIRN_TEST_JUDGE_TOKEN"
+	unlistedVar   = "CAIRN_TEST_OTHER_TOKEN"
+	listedValue   = "listed-value-5d1e9a"
+	unlistedValue = "unlisted-value-0b7c44"
+)
+
+// TestJudgeHelperProcess is the judge command of these tests: the test
+// binary itself, told what to answer by the arguments after "--". It reads
+// the request and answers deterministically; it calls no model. Run without
+// those arguments it is not a test and returns at once.
+func TestJudgeHelperProcess(t *testing.T) {
+	args := flag.Args()
+	if len(args) == 0 {
+		return
+	}
+	var req judge.Request
+	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
+		fmt.Fprintln(os.Stderr, "bad request:", err)
+		os.Exit(4)
+	}
+	name := "fake-judge"
+	a := judge.Answer{Quote: purposeQuote, Reason: "The passage settles it.", Verdict: judge.Pass}
+	id := req.Criterion.ID
+	switch mode, extra := args[0], args[1:]; mode {
+	case "pass": // every criterion passes with the quote given
+		a.Quote = extra[0]
+	case "mixed": // a pass, a fail, an unknown and a pass whose quote is invented
+		switch id {
+		case "single-purpose":
+			a.Reason = "The opening states what the standard is for."
+		case "reusable":
+			a = judge.Answer{Quote: scopeQuote, Reason: "The scope names one group's repositories.", Verdict: judge.Fail}
+		case "value-derivation":
+			a = judge.Answer{Reason: "The text does not settle whether every rule traces to a value.", Verdict: judge.Unknown}
+		case "prescriptive-precision":
+			a = judge.Answer{Quote: inventedQuote, Reason: "The requirements name numbers.", Verdict: judge.Pass}
+		}
+	case "escape": // text that would drive a terminal
+		a = judge.Answer{Quote: "\x1b]0;owned\x07 Review is optional.", Reason: "\x1b[31mred\x1b[0m and \u202Ereversed", Verdict: judge.Fail}
+	case "impostor": // a judge other than the pin
+		name = "other-judge"
+	case "reject-one": // one criterion gets an answer that is not JSON
+		if id == "value-derivation" {
+			writeResponse(req, name, "I think it passes.")
+			os.Exit(0)
+		}
+	case "short": // a pass whose quote is one word of the document
+		a.Quote = "Review"
+	case "count": // records the call in the file named, then passes
+		f, err := os.OpenFile(extra[0], os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err == nil {
+			fmt.Fprintln(f, id)
+			f.Close()
+		}
+	case "env": // names what it sees, never a value; fails on the unlisted one
+		if os.Getenv(unlistedVar) != "" || os.Getenv(listedVar) != listedValue {
+			fmt.Fprintln(os.Stderr, "the environment is not the one listed")
+			os.Exit(3)
+		}
+		if id == "value-derivation" {
+			fmt.Fprintln(os.Stderr, "this criterion fails on purpose; the token is set")
+			os.Exit(3)
+		}
+		var names []string
+		for _, kv := range os.Environ() {
+			n, _, _ := strings.Cut(kv, "=")
+			names = append(names, n)
+		}
+		a.Reason = "saw " + strings.Join(names, " ")
+	}
+	b, _ := json.Marshal(a)
+	writeResponse(req, name, string(b))
+	os.Exit(0)
+}
+
+func writeResponse(req judge.Request, name, answer string) {
+	out, _ := json.Marshal(map[string]any{
+		"schema": judge.ResponseSchema, "criterion": req.Criterion.ID, "content_hash": req.Doc.ContentHash,
+		"judge": map[string]string{"name": name, "version": "1"}, "answer": answer,
+		"usage": map[string]any{"prompt_tokens": 1000, "completion_tokens": 20, "cost_usd": "0.0025"},
+	})
+	if _, err := os.Stdout.Write(out); err != nil {
+		os.Exit(5)
+	}
+}
+
+// withJudge adds a [judge.exec] table to root's model that runs the helper
+// in mode, pinned to fake-judge@1, with the names in env passed through.
+func withJudge(t *testing.T, root string, env []string, mode ...string) {
+	t.Helper()
+	argv := append([]string{os.Args[0], "-test.run=^TestJudgeHelperProcess$", "--"}, mode...)
+	var quoted []string
+	for _, a := range argv {
+		quoted = append(quoted, strconv.Quote(a))
+	}
+	var names []string
+	for _, n := range env {
+		names = append(names, strconv.Quote(n))
+	}
+	b, err := os.ReadFile(filepath.Join(root, ".cairn", "cairn.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := string(b) + "\n[judge.exec]\ncommand = [" + strings.Join(quoted, ", ") + "]\nmodel = \"fake-judge@1\"\nenv = [" + strings.Join(names, ", ") + "]\ntimeout = \"30s\"\n"
+	if err := write(root, ".cairn/cairn.toml", model); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// grade runs cairn grade in root with getenv as the process's environment.
+func grade(t *testing.T, root string, getenv func(string) string, args ...string) (int, string, string) {
+	t.Helper()
+	env, out, errOut := repoEnv(t, root)
+	if getenv != nil {
+		env.Getenv = getenv
+	}
+	code := Run(append([]string{"grade"}, args...), env)
+	return code, out.String(), errOut.String()
+}
+
+func TestGradeStoresAVerdictPerCriterion(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "mixed")
+	code, out, errOut := grade(t, root, nil, codeReview)
+	if code != ExitFail {
+		t.Fatalf("exit %d, want %d\n%s%s", code, ExitFail, out, errOut)
+	}
+	golden(t, "grade/run.txt", []byte(out))
+	golden(t, "grade/run.state.json", readState(t, root, codeReview))
+
+	st, err := state.Load(root, codeReview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, items := criteria(t, root, codeReview)
+	want := map[string]state.Verdict{
+		"single-purpose":         {Date: "2026-12-09", Evidence: purposeQuote, Note: "The opening states what the standard is for.", Transport: "exec", Verdict: bar.GradePass},
+		"reusable":               {Date: "2026-12-09", Evidence: scopeQuote, Note: "The scope names one group's repositories.", Transport: "exec", Verdict: bar.GradeFail},
+		"value-derivation":       {Date: "2026-12-09", Note: "The text does not settle whether every rule traces to a value.", Transport: "exec", Verdict: bar.GradeUnknown},
+		"prescriptive-precision": {Date: "2026-12-09", Note: "The requirements name numbers.", Transport: "exec", Verdict: bar.GradeUnknown},
+	}
+	for id, v := range want {
+		key := content + "/" + items[id].Hash + "/" + judge.PromptHash() + "/fake-judge@1/1"
+		if got := st.Grades[id]; len(got) != 1 || got[key] != v {
+			t.Errorf("%s: grades %v, want %s: %+v", id, got, key, v)
+		}
+	}
+	// One grade event per criterion, with judge and usage.
+	events := map[string]state.Event{}
+	for _, e := range st.History {
+		if e.Event == state.EventGrade {
+			events[e.Criterion] = e
+		}
+	}
+	for id := range want {
+		e := events[id]
+		if e.By != "Platform Team" || e.Judge != "fake-judge@1" || e.PromptTokens != 1000 || e.CompletionTokens != 20 || e.CostUSD != "0.0025" {
+			t.Errorf("%s: event %+v", id, e)
+		}
+	}
+	if len(st.History) != 4 {
+		t.Errorf("history %+v, want four grade events", st.History)
+	}
+
+	// check reads what grade stored.
+	code, out, _ = run(t, root, "check", codeReview, "--bar", "substance")
+	if code != ExitFail || !strings.Contains(out, "FAIL   reusable   graded fail by fake-judge@1 on 2026-12-09") || !strings.Contains(out, "substance: FAIL (3 criteria)") {
+		t.Errorf("check after grade: exit %d\n%s", code, out)
+	}
+}
+
+func TestGradeExitsZeroWhenEveryCriterionPasses(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "pass", purposeQuote)
+	code, out, errOut := grade(t, root, nil, codeReview)
+	if code != ExitOK || !strings.Contains(out, "graded 4 criteria: 4 pass, 0 fail, 0 unknown; 4 calls, 0 reused; 4000 prompt tokens, 80 completion tokens, $0.0100") ||
+		!strings.Contains(out, "structure: PASS (1 advisory)      substance: PASS (1 advisory)") {
+		t.Errorf("exit %d\n%s%s", code, out, errOut)
+	}
+}
+
+// A second run asks nothing: every criterion has a verdict for the content,
+// item, prompt and judge now.
+func TestGradeReusesAndDoesNotCallAgain(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "count", calls)
+	if code, out, errOut := grade(t, root, nil, codeReview); code != ExitOK {
+		t.Fatalf("first run: exit %d\n%s%s", code, out, errOut)
+	}
+	before := readFile(t, calls)
+	if strings.Count(before, "\n") != 4 {
+		t.Fatalf("first run made calls %q, want 4", before)
+	}
+	stateBefore := readState(t, root, codeReview)
+	code, out, errOut := grade(t, root, nil, codeReview)
+	if code != ExitOK || strings.Count(out, "(reused: graded on 2026-12-09 by fake-judge@1)") != 4 || !strings.Contains(out, "0 calls, 4 reused") {
+		t.Errorf("second run: exit %d\n%s%s", code, out, errOut)
+	}
+	if after := readFile(t, calls); after != before {
+		t.Errorf("the second run called the judge: %q", after)
+	}
+	if string(readState(t, root, codeReview)) != string(stateBefore) {
+		t.Error("the second run wrote the state")
+	}
+	// --criterion limits the run; a reused criterion is still not asked.
+	code, out, _ = grade(t, root, nil, codeReview, "--criterion", "reusable")
+	if code != ExitOK || strings.Count(out, "reused:") != 1 || strings.Contains(out, "single-purpose") {
+		t.Errorf("--criterion: exit %d\n%s", code, out)
+	}
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// The pin is enforced: an answer from another judge stores nothing.
+func TestGradeRejectsAJudgeOtherThanThePin(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "impostor")
+	code, out, errOut := grade(t, root, nil, codeReview)
+	if code != ExitUsage {
+		t.Fatalf("exit %d, want %d\n%s%s", code, ExitUsage, out, errOut)
+	}
+	golden(t, "grade/rejected.txt", []byte(out))
+	if !strings.Contains(errOut, `judge response rejected (pin): judge "other-judge@1", but the model file pins fake-judge@1`) {
+		t.Errorf("stderr:\n%s", errOut)
+	}
+	noState(t, root, codeReview)
+}
+
+// A rejected response stores nothing and writes no event, and leaves the
+// other criteria's verdicts as they are.
+func TestGradeRejectionTouchesNoOtherCriterion(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "reject-one")
+	code, out, errOut := grade(t, root, nil, codeReview)
+	if code != ExitUsage || !strings.Contains(out, "REJECTED value-derivation") || !strings.Contains(out, "3 pass, 0 fail, 0 unknown; 4 calls, 0 reused, 1 rejected") {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	st, err := state.Load(root, codeReview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.Grades["value-derivation"]; ok {
+		t.Errorf("a rejected response was stored: %v", st.Grades["value-derivation"])
+	}
+	for _, id := range []string{"single-purpose", "reusable", "prescriptive-precision"} {
+		if len(st.Grades[id]) != 1 {
+			t.Errorf("%s: grades %v", id, st.Grades[id])
+		}
+	}
+	for _, e := range st.History {
+		if e.Criterion == "value-derivation" {
+			t.Errorf("a rejected response wrote an event: %+v", e)
+		}
+	}
+	if len(st.History) != 3 {
+		t.Errorf("history %+v, want three events", st.History)
+	}
+}
+
+// What a model wrote reaches the terminal escaped: no escape sequence or
+// bidirectional override is printed as itself.
+func TestGradeEscapesTheModelsText(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "escape")
+	code, out, errOut := grade(t, root, nil, codeReview)
+	if code != ExitFail {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	for _, bad := range []string{"\x1b", "\x07", "\u202E"} {
+		if strings.Contains(out, bad) || strings.Contains(errOut, bad) {
+			t.Errorf("output holds %q:\n%s%s", bad, out, errOut)
+		}
+	}
+	for _, want := range []string{`reason: \u001b[31mred\u001b[0m and \u202ereversed`, `quote:  "\u001b]0;owned\u0007 Review is optional."   (not counted)`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPrintable(t *testing.T) {
+	cases := map[string]string{
+		"plain text":                   "plain text",
+		"two\nlines\tand  spaces":      "two lines and spaces",
+		"\x1b[2Jclear":                 `\u001b[2Jclear`,
+		"bell\x07":                     `bell\u0007`,
+		"csi\u009b31m":                 `csi\u009b31m`,
+		"rtl \u202Eevil":               `rtl \u202eevil`,
+		"bad \xff byte":                `bad \xff byte`,
+		"[Security Architect] may act": "[Security Architect] may act",
+	}
+	for in, want := range cases {
+		if got := printable(in); got != want {
+			t.Errorf("printable(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A one-word quote cannot support a pass.
+func TestGradeReadsAShortQuoteAsUnknown(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "short")
+	code, out, _ := grade(t, root, nil, codeReview, "--criterion", "single-purpose")
+	if code != ExitFail || !strings.Contains(out, "note:   answered pass, read as unknown: "+judge.DemotedShort) {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
+// The command gets the minimal base and the names listed, nothing else, and
+// no value of either reaches the output, the state or an error.
+func TestGradePassesOnlyTheListedEnvironment(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, []string{listedVar}, "env")
+	values := map[string]string{listedVar: listedValue, unlistedVar: unlistedValue}
+	code, out, errOut := grade(t, root, func(k string) string { return values[k] }, codeReview)
+	if code != ExitUsage {
+		t.Fatalf("exit %d, want %d (one criterion fails on purpose)\n%s%s", code, ExitUsage, out, errOut)
+	}
+	if !strings.Contains(out, "reason: saw "+listedVar) || strings.Contains(out, "saw PATH") {
+		t.Errorf("the command did not see only %s:\n%s", listedVar, out)
+	}
+	if !strings.Contains(errOut, "this criterion fails on purpose; the token is set") {
+		t.Errorf("stderr lacks the command's first line:\n%s", errOut)
+	}
+	st := string(readState(t, root, codeReview))
+	for _, v := range []string{listedValue, unlistedValue} {
+		for where, text := range map[string]string{"stdout": out, "stderr": errOut, "state": st} {
+			if strings.Contains(text, v) {
+				t.Errorf("%s holds the value %q", where, v)
+			}
+		}
+	}
+}
+
+// A dry run says what it would ask and runs nothing.
+func TestGradeDryRunRunsNothing(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "count", calls)
+	storeGrades(t, root, codeReview, reviewQuote, map[string][]string{"reusable": {bar.GradePass}})
+	// The verdict stored above is under another prompt hash: grade it again
+	// for this one, so one criterion is reused.
+	if code, out, errOut := grade(t, root, nil, codeReview, "--criterion", "reusable"); code != ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+	stateBefore := readState(t, root, codeReview)
+	code, out, errOut := grade(t, root, nil, codeReview, "--dry-run")
+	if code != ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	golden(t, "grade/dry-run.txt", []byte(out))
+	if _, err := os.Stat(calls); !os.IsNotExist(err) {
+		t.Errorf("a dry run ran the judge (stat: %v)", err)
+	}
+	if string(readState(t, root, codeReview)) != string(stateBefore) {
+		t.Error("a dry run wrote the state")
+	}
+
+	code, out, _ = grade(t, root, nil, codeReview, "--dry-run", "--show-prompt", "--by", "")
+	if code != ExitOK || !strings.Contains(out, "the prompt for single-purpose of Standards/Code Review.md:") || !strings.Contains(out, "Criterion: single-purpose") {
+		t.Errorf("--show-prompt: exit %d\n%s", code, out)
+	}
+	if _, err := os.Stat(calls); !os.IsNotExist(err) {
+		t.Errorf("--show-prompt ran the judge (stat: %v)", err)
+	}
+}
+
+// A retired or untracked document is refused before any call.
+func TestGradeRefusesARetiredOrUntrackedDocument(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "count", calls)
+	b := readFile(t, filepath.Join(root, filepath.FromSlash(codeReview)))
+	// git is asked before the draft is written, so it does not track it.
+	env, _, errOut := repoEnv(t, root)
+	const draft = "Standards/Draft Standard.md"
+	if err := write(root, draft, b); err != nil {
+		t.Fatal(err)
+	}
+	if code := Run([]string{"grade", codeReview, draft}, env); code != ExitUsage || !strings.Contains(errOut.String(), "an untracked document is never graded") {
+		t.Errorf("untracked: exit %d\n%s", code, errOut)
+	}
+
+	retired := "Standards/Retired Standard.md"
+	if err := write(root, retired, strings.Replace(b, "owner: Platform Team\n", "owner: Platform Team\narchived: true\n", 1)); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut2 := grade(t, root, nil, retired)
+	if code != ExitUsage || !strings.Contains(errOut2, "a retired document is never graded") {
+		t.Errorf("retired: exit %d\n%s", code, errOut2)
+	}
+	if _, err := os.Stat(calls); !os.IsNotExist(err) {
+		t.Errorf("a refused run called the judge (stat: %v)", err)
+	}
+	noState(t, root, codeReview)
+}
+
+func TestGradeUsageErrorsOfTheJudgeRun(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "pass", purposeQuote)
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{codeReview, "--bar", "gold"}, `--bar "gold": not a bar of .cairn/cairn.toml`},
+		{[]string{codeReview, "--criterion", "nope"}, "--criterion nope: not a criterion of the contract of any document named"},
+		{[]string{codeReview, "--criterion", "reusable", "--criterion", "reusable"}, "reusable is given twice"},
+		{[]string{"README.md"}, "README.md"},
+	}
+	for _, c := range cases {
+		code, out, errOut := grade(t, root, nil, c.args...)
+		if code != ExitUsage || !strings.Contains(errOut, c.want) || out != "" {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q, want %q", c.args, code, out, errOut, c.want)
+		}
+	}
+	// A pin a response could never match is refused before any call.
+	b := readFile(t, filepath.Join(root, ".cairn", "cairn.toml"))
+	if err := write(root, ".cairn/cairn.toml", strings.Replace(b, `model = "fake-judge@1"`, `model = "pinned-model-name"`, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := grade(t, root, nil, codeReview); code != ExitUsage || !strings.Contains(errOut, `judge.exec.model "pinned-model-name" is not name@version`) {
+		t.Errorf("bad pin: exit %d\n%s", code, errOut)
+	}
+	noState(t, root, codeReview)
+}
+
+// After grade records verdicts, ci passes its tripwire on the change; with
+// one grade event removed it blocks.
+func TestCIPassesWhatGradeRecorded(t *testing.T) {
+	c := newCIRepo(t)
+	withJudge(t, c.root, nil, "pass", testingQuote)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.commit()
+	c.cairn("grade", testing_)
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitOK, "grade-recorded   single-purpose: pass by fake-judge@1 on 2026-12-09 (exec)")
+	if strings.Contains(out, bar.RuleGradeUnrecorded) || strings.Contains(out, "[block]") {
+		t.Errorf("what grade recorded trips the tripwire:\n%s", out)
+	}
+	c.dropLastEvent(testing_)
+	code, out, errOut = c.ci(nil)
+	wantCode(t, code, out, errOut, ExitFail, "grade-unrecorded", "[block]")
+}

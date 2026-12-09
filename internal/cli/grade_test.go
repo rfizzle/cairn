@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/rfizzle/cairn/internal/bar"
+	"github.com/rfizzle/cairn/internal/judge"
 	"github.com/rfizzle/cairn/internal/state"
 )
 
@@ -119,11 +120,11 @@ func TestGradeOverrideCutsTheStoredReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len([]rune(st.Overrides["single-purpose"].Note)); n != maxReason {
-		t.Errorf("stored reason has %d characters, want %d", n, maxReason)
+	if n := len([]rune(st.Overrides["single-purpose"].Note)); n != judge.MaxReason {
+		t.Errorf("stored reason has %d characters, want %d", n, judge.MaxReason)
 	}
-	if n := len([]rune(st.History[len(st.History)-1].Reason)); n != maxReason {
-		t.Errorf("event reason has %d characters, want %d", n, maxReason)
+	if n := len([]rune(st.History[len(st.History)-1].Reason)); n != judge.MaxReason {
+		t.Errorf("event reason has %d characters, want %d", n, judge.MaxReason)
 	}
 }
 
@@ -133,7 +134,11 @@ func TestGradeUsageErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"grade", codeReview}, "grading by a judge is not built yet"},
+		{[]string{"grade", codeReview}, "no judge is configured: add a [judge.exec] table to .cairn/cairn.toml"},
+		{[]string{"grade", codeReview, "--override", "single-purpose=pass", "--reason", "r", "--dry-run"}, "--override takes no --bar, --criterion, --dry-run or --show-prompt"},
+		{[]string{"grade"}, "name at least one document"},
+		{[]string{"grade", codeReview, "--show-prompt"}, "--show-prompt needs --dry-run"},
+		{[]string{"grade", codeReview, "--reason", "r"}, "--reason goes with --override"},
 		{[]string{"grade", codeReview, "--override", "single-purpose=pass"}, "--override needs --reason"},
 		{[]string{"grade", codeReview, "--override", "single-purpose=maybe", "--reason", "r"}, "the verdict is pass, fail, unknown or none"},
 		{[]string{"grade", codeReview, "--override", "single-purpose", "--reason", "r"}, "want criterion=pass|fail|unknown|none"},

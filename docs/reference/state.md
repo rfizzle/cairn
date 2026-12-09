@@ -6,7 +6,7 @@
 
 ## Rules that belong to no single key
 
-- Only Cairn's own commands write a file: `attest`, `adopt`, `grade --override`, and the follow of a document that moved. To change a state, run the command that does it. A hand edit that lowers `bars.met` or removes an attestation without a `history` entry is blocked by `ci`.
+- Only Cairn's own commands write a file: `attest`, `adopt`, `grade`, and the follow of a document that moved. To change a state, run the command that does it. A hand edit that lowers `bars.met` or removes an attestation without a `history` entry is blocked by `ci`.
 - A verdict counts only for the content and the criterion it was made on. `check`, `attest`, `report` and `ci` read the verdicts whose key starts with the current content hash and the criterion's current item hash, and ignore the rest. Of those, the latest prompt and judge are read, and the majority of their runs decides: a tie is `unknown`. A stored `pass` whose quote is not found in the current text of the document reads as `unknown`, and so does a `fail` that quotes text not found there; `unknown` never passes a bar. An override for the current content decides before any verdict.
 - The layout is fixed: UTF-8, LF line ends, two-space indent, keys sorted at every level, a trailing newline. Each record (an attestation, a pin, a verdict, an override, a history event) is one compact line with its keys sorted, so two branches that touch different records change different lines.
 - Empty optional keys are left out of the file. A key the format does not define is an error that names its line: `unknown key`. A value of the wrong type is an error: `expected a string`, `expected an integer`, `expected an object` or `expected an array`.
@@ -119,7 +119,7 @@ Every change to the file, oldest first, one line each. It is what lets CI tell a
 | `history[].date` | string | none | always written | YYYY-MM-DD | The day of the event. Example: `"2026-12-09"`. |
 | `history[].event` | string | none | always written | attest, lower, tolerate, grade, override, confirm, deviate, adopt or move | What happened. Example: `"attest"`. |
 | `history[].bar` | string | left out | left out when empty | a bar name | The bar the event is about. Example: `"structure"`. |
-| `history[].criterion` | string | left out | left out when empty | a criterion id | The criterion of an `override` event, recorded or removed. Example: `"single-purpose"`. |
+| `history[].criterion` | string | left out | left out when empty | a criterion id | The criterion of an `override` event, recorded or removed, and of a `grade` event: `grade` writes one event for each criterion it stores a verdict for. Example: `"single-purpose"`. |
 | `history[].by` | string | none | always written | a name | Who did it. Example: `"Platform Team"`. |
 | `history[].reason` | string | left out | left out when empty | any text | Why. For a `move`, the old path. Example: `"legacy"`. |
 | `history[].judge` | string | left out | left out when empty | `name@version`, without `/` or whitespace | The judge of a grade event. Example: `"example-judge@2026-12"`. |
@@ -206,7 +206,7 @@ A document that met `structure` by adoption and then `substance`, with one pin, 
   "hash_version": 1,
   "history": [
     {"bar":"structure","by":"adoption","date":"2026-11-27","event":"attest","reason":"legacy"},
-    {"by":"Platform Team","completion_tokens":80,"cost_usd":"0.0123","date":"2026-12-09","event":"grade","judge":"example-judge@2026-12","prompt_tokens":1200},
+    {"by":"Platform Team","completion_tokens":80,"cost_usd":"0.0123","criterion":"value-derivation","date":"2026-12-09","event":"grade","judge":"example-judge@2026-12","prompt_tokens":1200},
     {"by":"Platform Team","criterion":"single-purpose","date":"2026-12-09","event":"override","reason":"a standard's scope is its purpose"},
     {"bar":"substance","by":"Platform Team","date":"2026-12-09","event":"attest"}
   ],
