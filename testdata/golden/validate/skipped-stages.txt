@@ -1,0 +1,2 @@
+.cairn/contracts/note.toml:4: rule.bar: "nope" is not a bar in the model, and not "none"
+cairn validate: 1 error, 0 warnings; rules not checked (fix the errors above, then run again)

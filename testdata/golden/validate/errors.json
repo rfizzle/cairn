@@ -1,0 +1,25 @@
+{
+  "valid": false,
+  "problems": [
+    {
+      "severity": "error",
+      "stage": "model",
+      "file": ".cairn/cairn.toml",
+      "line": 3,
+      "key": "types.note.tier",
+      "message": "is required unless the type is listed in tiers.orthogonal"
+    },
+    {
+      "severity": "error",
+      "stage": "model",
+      "file": ".cairn/cairn.toml",
+      "line": 5,
+      "key": "types.note.must_reference",
+      "message": "type \"charter\" is not defined under [types]"
+    }
+  ],
+  "skipped": [
+    "contract",
+    "rule"
+  ]
+}

@@ -1,0 +1,3 @@
+.cairn/packs/one/pack.toml:5: resolver.lookup: "title" is not path, h1 or metadata:<field>
+.cairn/packs/two/pack.toml:3: pack.bogus: unknown key
+cairn validate: 2 errors, 0 warnings; contracts and rules not checked (fix the errors above, then run again)

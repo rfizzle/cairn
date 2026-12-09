@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.3 | Draft | 2026-12-09 |
+| 0.4 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -61,6 +61,8 @@ A consuming repository holds a `.cairn/` directory with the corpus model, one co
 | Core to state | Bars met, tolerances, pins, grades, deviations, overrides | A copy of document content, scores, trend history |
 
 ## 1. File formats
+
+`cairn validate` reads the whole of `.cairn/` (the model, every pack the model lists, the contracts) and reports every problem in one run (section 10).
 
 ### Decision: TOML for authored config, JSON for machine state
 
@@ -658,6 +660,7 @@ keywords = ["SemVer", "semantic version"]
 | `cairn confirm`, `cairn deviate` | Section 4 | State file |
 | `cairn brief <type\|doc>` | Section 10 | Nothing |
 | `cairn types [patterns]` | List documents with their resolved type and the key that matched | Nothing |
+| `cairn validate [dir] [--format text\|json]` | Check the whole of `.cairn/` and report every problem as `file:line: key: message`. Runs the stages model, packs (all of them), contracts, rules, and names the stages it skipped because an earlier one failed. `dir`, when given, is the root, with no git lookup. Exit 0 with no error, 2 with any; warnings (`pack-unlisted`, `bar-unused`, `type-matches-nothing`, `fallback-documents`) never change the code. The two document warnings read documents and run only when every stage is clean and the root holds a document | Nothing |
 | `cairn fix <doc> [--rule r]` | Apply named, reversible fixes (link syntax, header order). Never body prose | The document, on request |
 | `cairn adopt <patterns>` | For the documents that match the paths or globs given (for example `cairn adopt "Standards/**"`): pins at current, `structure` attestations with legacy tolerances | All of the above |
 | `cairn ci --base <ref>` | Section 5 and 7 | Nothing |
@@ -668,7 +671,7 @@ keywords = ["SemVer", "semantic version"]
 
 | Place | Wiring |
 |-------|--------|
-| Authoring skill | Reads `cairn brief` before drafting; runs `cairn check` after each section; spawns the fresh judge for `grade`; offers `attest` and `confirm` when the author is done |
+| Authoring skill | Runs `cairn validate` after writing or changing `.cairn/`; reads `cairn brief` before drafting; runs `cairn check` after each section; spawns the fresh judge for `grade`; offers `attest` and `confirm` when the author is done |
 | Editor hook (on save of a file that is a document) | `cairn check <file>`; under one second; findings where the author works |
 | CI | `cairn ci` |
 | Scheduled job (one) | `cairn sweep`, monthly, posted where the team reads |

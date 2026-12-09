@@ -104,46 +104,6 @@ func openWorkspaceAt(ctx context.Context, env Env, root string, g gitx.Git, ref 
 	return &workspace{root: root, model: cfg.model, packs: cfg.packs, contracts: cfg.contracts, corpus: c, rules: cfg.rules}, nil
 }
 
-// config is the model, the packs and the contracts of one tree, with the
-// rules prepared from them.
-type config struct {
-	model     model.Model
-	packs     []pack.Pack
-	contracts contract.Set
-	rules     *rule.Set
-}
-
-// loadConfig reads the model, the packs and the contracts from fsys, checks
-// min_version and prepares the rules. Exec commands run in root.
-func loadConfig(fsys fs.FS, root string, env Env) (config, error) {
-	m, err := model.Load(fsys)
-	if err != nil {
-		return config{}, err
-	}
-	if err := checkMinVersion(m.Cairn.MinVersion, binaryVersion(), env.Stderr); err != nil {
-		return config{}, err
-	}
-	packs := make([]pack.Pack, 0, len(m.Corpus.Packs))
-	layers := make([]contract.PackLayer, 0, len(m.Corpus.Packs))
-	for _, name := range m.Corpus.Packs {
-		p, err := pack.Load(fsys, name)
-		if err != nil {
-			return config{}, err
-		}
-		packs = append(packs, p)
-		layers = append(layers, p.Layer())
-	}
-	set, err := contract.Load(fsys, m, layers)
-	if err != nil {
-		return config{}, err
-	}
-	rules, err := rule.Prepare(set, m, rule.Options{Root: root})
-	if err != nil {
-		return config{}, err
-	}
-	return config{model: m, packs: packs, contracts: set, rules: rules}, nil
-}
-
 // barNames are the bars of the model, lowest first.
 func (w *workspace) barNames() []string {
 	out := make([]string, len(w.model.Bars))

@@ -15,6 +15,7 @@ What was decided, when, and why. Ids are permanent and never reused; a supersede
 | D9 | Does adoption attest every existing document on day one? | accepted |
 | D10 | Does a "contract moved" warning ever become a block? | accepted |
 | D11 | Implementation follows package independence where the design conflicted | accepted |
+| D12 | Does `model.Parse` return a partial model on error? | accepted |
 
 ## D1: What language is Cairn written in?
 
@@ -177,3 +178,16 @@ Corpus behaviour settled in implementation:
 **Why.** The layering rule is that the lowest packages import nothing else from the module, so a lower package cannot call a higher one. The design text left the corpus cases open, and the code had to pick one. No other reason was recorded.
 
 **Consequences.** Callers do the normalising before they hash. Reading D6 with this entry: the state writer lays the file out itself so keys stay sorted and each record stays on one line. A change to any row above is a change to a committed format or to a hash input, so it needs a new decision.
+
+## D12: Does `model.Parse` return a partial model on error?
+
+- Date: 2026-12-09
+- Status: accepted
+
+**Context.** `cairn validate` reports every problem it can find in one run. The packs to load are named in the model, so a model with one error would otherwise hide every pack error behind it. `Parse` threw the model away when any error was found, though it held the built part at that point.
+
+**Decision.** `model.Load` and `model.Parse` return the part of the model that could be built next to the error. It is for diagnostics only: a command that runs on a model must still stop when the error is not nil. When the file does not parse as TOML the model is empty.
+
+**Why.** Reading the pack folders by directory listing instead would validate a pack the model does not list. One extra return value of a function that already built the model costs nothing and changes no caller that checks the error first.
+
+**Consequences.** The three error types stay as they are; `validate` reads them through one adapter in `cli`. A caller must never use the model when the error is not nil, except to say more about the error.

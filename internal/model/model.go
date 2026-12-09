@@ -198,6 +198,12 @@ func defaults() Model {
 // Load reads File from fsys. A missing file is not an error: the result is the
 // default model. Any other problem, a syntax error, an unknown key or a value
 // that fails validation, is returned as one error joining every *Error found.
+//
+// When the error is not nil the Model is the part that could be built, for
+// diagnostics only: use it to say more about the error, never to run a
+// command. It is empty when the file does not parse as TOML.
+//
+// See docs/decisions.md#d12-does-modelparse-return-a-partial-model-on-error.
 func Load(fsys fs.FS) (Model, error) {
 	src, err := fs.ReadFile(fsys, File)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -209,7 +215,8 @@ func Load(fsys fs.FS) (Model, error) {
 	return Parse(src)
 }
 
-// Parse reads the text of a model file. See Load.
+// Parse reads the text of a model file. See Load, which also says what the
+// Model is worth when the error is not nil.
 func Parse(src []byte) (Model, error) {
 	var raw rawModel
 	md, err := toml.Decode(string(src), &raw)
@@ -224,7 +231,7 @@ func Parse(src []byte) (Model, error) {
 	m := v.build(raw)
 	v.unknownKeys()
 	if len(v.errs) > 0 {
-		return Model{}, errors.Join(v.errs...)
+		return m, errors.Join(v.errs...)
 	}
 	return m, nil
 }

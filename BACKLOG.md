@@ -194,12 +194,13 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 17: `cairn validate`
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 16, 18, 19
-- Touches: `internal/model/model.go` (partial model on error), `internal/cli/config.go` (stages out of `loadConfig`), `internal/cli/open.go`, `internal/cli/validate.go`, `internal/cli/cli.go` (command table), `testdata/golden/validate/*`, `docs/architecture.md` (10), `docs/decisions.md` (D12), `README.md` (planned)
+- Touches: `internal/model/model.go` (partial model on error), `internal/cli/config.go` (stages out of `loadConfig`), `internal/cli/open.go`, `internal/cli/validate.go`, `internal/cli/cli.go` (command table), `testdata/golden/validate/*`, `docs/architecture.md` (10), `docs/decisions.md` (D12), `README.md`
 - Acceptance: Stages model, packs (all of them), contracts, rules, as in the design, part D'. Text lines are `file:line: key: message`. JSON has `valid`, `problems[]`, `skipped[]`. Exit 0 valid, 2 not. The five warnings are reported and never change the exit code. `loadConfig` behaves as before (all existing goldens unchanged). The fixture validates with no problem.
 - Gate: `make check`
+- Note: four of the five warnings are built (`pack-unlisted`, `bar-unused`, `type-matches-nothing`, `fallback-documents`). `target-without-contract` waits for item 21, which adds `target`. Warnings carry no line yet where the key's line is not exposed by the model package.
 
 ## Item 18: key tables and `docs/reference/cairn-toml.md` (planned)
 

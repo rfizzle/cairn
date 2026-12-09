@@ -9,7 +9,7 @@
 
 Cairn keeps a library of typed Markdown documents up to standard and in agreement with each other. It checks each document against the contract for its type, and when a document changes it tells you which others depend on it.
 
-> **Status: early.** `check`, `types`, `brief`, `attest`, `adopt` and `ci` work. Reports, AI grading and drift tracking are designed in [`docs/`](docs/) and not built yet, so parts of the output below are the planned interface, not a recording.
+> **Status: early.** `check`, `types`, `brief`, `validate`, `attest`, `adopt` and `ci` work. Reports, AI grading and drift tracking are designed in [`docs/`](docs/) and not built yet, so parts of the output below are the planned interface, not a recording.
 
 ## See it work
 
@@ -94,8 +94,9 @@ Cairn fits a repository of Markdown documents where documents have kinds and som
    ```
 
 2. **Write one contract** for a type: its sections, rules, and criteria. Each criterion is one question with a passing and a failing example.
-3. **Check a document** with `cairn check "Standards/Code Review.md"`. Use `cairn brief standard` first to see the contract before writing.
-4. **Hold the line in CI** with `cairn ci --base origin/main`. It fails a change that takes a document below a bar it has met.
+3. **Validate the configuration** with `cairn validate`. It reports every problem in the configuration with its file and line.
+4. **Check a document** with `cairn check "Standards/Code Review.md"`. Use `cairn brief standard` first to see the contract before writing.
+5. **Hold the line in CI** with `cairn ci --base origin/main`. It fails a change that takes a document below a bar it has met.
 
 The [architecture](docs/architecture.md) has the full file formats. The [concept](docs/concept.md) follows one document from first draft to the highest bar.
 

@@ -52,7 +52,8 @@ func commands() []command {
 		{name: "check", summary: "check documents against a bar and print the findings", run: runCheck},
 		{name: "ci", summary: "block a change that takes a document below a bar it has met", run: runCI},
 		{name: "types", summary: "list documents with their type and the key that matched", run: runTypes},
-		{name: "brief", summary: "print the merged contract of a type for an author", run: runBrief},
+		{name: "brief", summary: "print the merged contract of a type, or of a document's type, for an author", run: runBrief},
+		{name: "validate", summary: "check the whole of .cairn/ and report every problem", run: runValidate},
 		{name: "version", summary: "print the version, revision and hash version", run: runVersion},
 	}
 }

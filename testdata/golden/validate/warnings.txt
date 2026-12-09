@@ -1,0 +1,5 @@
+warning: .cairn/cairn.toml: bars.gold: bar-unused: no rule, section, header, metadata rule or criterion is at bar "gold", so nothing can fail it
+warning: .cairn/cairn.toml: types.memo: type-matches-nothing: no document has type "memo" (an earlier type may match first)
+warning: .cairn/cairn.toml: types: fallback-documents: 2 documents match no type and are checked as the fallback type "document"
+warning: .cairn/packs/spare: pack-unlisted: the folder is not in corpus.packs, so it is never read
+cairn validate: 0 errors, 4 warnings

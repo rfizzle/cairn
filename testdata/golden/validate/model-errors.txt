@@ -1,0 +1,4 @@
+.cairn/cairn.toml:3: types.note.tier: is required unless the type is listed in tiers.orthogonal
+.cairn/cairn.toml:5: types.note.must_reference: type "charter" is not defined under [types]
+.cairn/cairn.toml:6: types.note.mystery: unknown key
+cairn validate: 3 errors, 0 warnings; contracts and rules not checked (fix the errors above, then run again)

@@ -98,7 +98,7 @@ internal/
   bar/            bar verdicts, attest, tolerances, the ratchet
   judge/          (planned) grading request and response, validation, registry
   judge/llmjudge/ (planned, behind the build tag llm) the llm-library judge
-  cli/            one file per command (check, types, brief, attest, adopt, ci, version); the only assembler
+  cli/            one file per command (check, types, brief, validate, attest, adopt, ci, version); the only assembler
 testdata/handbook/  the fixture corpus (a neutral engineering handbook)
 scripts/          docscheck and skillscheck (vendored)
 ```
