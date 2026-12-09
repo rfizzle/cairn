@@ -10,9 +10,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/rfizzle/cairn/internal/calibration"
 	"github.com/rfizzle/cairn/internal/contract"
 	"github.com/rfizzle/cairn/internal/corpus"
 	"github.com/rfizzle/cairn/internal/finding"
@@ -32,6 +34,8 @@ const (
 	stageContract = "contract"
 	stageRule     = "rule"
 	stageLibrary  = "library"
+
+	stageCalibration = "calibration"
 )
 
 // problem is one thing wrong, or doubtful, in .cairn/. Its JSON keys are
@@ -147,6 +151,9 @@ func validateTree(fsys fs.FS, root string) validation {
 		return v
 	}
 
+	// Stage 2b: calibration files need the contracts, for their criteria.
+	v.Problems = append(v.Problems, calibrationProblems(fsys, set)...)
+
 	// Stage 3: rules need clean contracts.
 	rules, err := rule.Prepare(set, m, rule.Options{Root: root})
 	if err != nil {
@@ -200,7 +207,10 @@ func diagnose(stage string, err error) []problem {
 	var me *model.Error
 	var pe *pack.Error
 	var ce *contract.Error
+	var cal *calibration.Error
 	switch {
+	case errors.As(err, &cal):
+		p.File, p.Line, p.Key, p.Message = cal.File, cal.Line, cal.Key, cal.Msg
 	case errors.As(err, &me):
 		p.File, p.Line, p.Key, p.Message = me.File, me.Line, me.Key, me.Msg
 	case errors.As(err, &pe):
@@ -218,6 +228,44 @@ func diagnose(stage string, err error) []problem {
 func warning(stage, code, file, key, format string, args ...any) problem {
 	return problem{Severity: severityWarning, Stage: stage, File: file, Key: key,
 		Message: code + ": " + fmt.Sprintf(format, args...)}
+}
+
+// calibrationProblems checks each labelled set under calibration.Dir: the
+// file must name a type, parse, and give each example a criterion of that
+// type's contract. An example whose path does not exist is a warning: the
+// document may be on another branch, and calibrate lists it as stale.
+func calibrationProblems(fsys fs.FS, set contract.Set) []problem {
+	var out []problem
+	for _, typ := range calibration.Types(fsys) {
+		file := calibration.File(typ)
+		if !slices.Contains(set.Types(), typ) {
+			out = append(out, problem{Severity: severityError, Stage: stageCalibration, File: file,
+				Message: fmt.Sprintf("%q is not a type of %s, so the file is never read", typ, model.File)})
+			continue
+		}
+		cs, _, err := calibration.Load(fsys, typ)
+		out = append(out, diagnose(stageCalibration, err)...)
+		var ids []string
+		for _, it := range set.For(typ).Of(contract.KindCriterion) {
+			ids = append(ids, it.ID)
+		}
+		for _, ex := range cs.Examples {
+			if !slices.Contains(ids, ex.Criterion) {
+				out = append(out, problem{Severity: severityError, Stage: stageCalibration, File: file, Line: ex.Line, Key: "example.criterion",
+					Message: fmt.Sprintf("%q is not a criterion of the contract of type %q", ex.Criterion, typ)})
+			}
+			if ex.Path == "" {
+				continue
+			}
+			if _, err := fs.Stat(fsys, ex.Path); err != nil {
+				w := warning(stageCalibration, "calibration-path-missing", file, "example.path",
+					"%s does not exist, so cairn calibrate lists the example as stale", ex.Path)
+				w.Line = ex.Line
+				out = append(out, w)
+			}
+		}
+	}
+	return out
 }
 
 // unlistedPacks warns of a folder under .cairn/packs/ the model does not list:

@@ -1,0 +1,5 @@
+.cairn/calibration/memo.toml: "memo" is not a type of .cairn/cairn.toml, so the file is never read
+.cairn/calibration/standard.toml:3: calibration.colour: unknown key; [calibration] has type and calibrated_with, and each example is an [[example]] table
+.cairn/calibration/standard.toml:5: example.criterion: "no-such-criterion" is not a criterion of the contract of type "standard"
+warning: .cairn/calibration/standard.toml:11: example.path: calibration-path-missing: Standards/Gone.md does not exist, so cairn calibrate lists the example as stale
+cairn validate: 3 errors, 1 warning
