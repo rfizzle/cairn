@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.15 | Draft | 2026-12-09 |
+| 0.16 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -703,7 +703,7 @@ Verdicts are stored per criterion in the state file, keyed by `<content_hash>/<c
 
 A judge is measured before it is trusted, against a labelled set per type: `.cairn/calibration/<type>.toml`, beside `contracts/` and not under it, since the contract loader ignores folders there. A person writes it; Cairn never does. Each `[[example]]` is one criterion, the verdict a person expects (`pass` or `fail`), and either a document bound by `path` to the `content_hash` it was labelled at, or a passage in `text`, for a failure the library does not hold. The keys are in [the calibration reference](reference/calibration.md).
 
-`cairn calibrate <type> [--criterion id]... [--runs n]` sends every case through the same request path as `grade`, so the prompt, the quote rule and the pin are the same:
+`cairn calibrate <type> [--criterion id]... [--runs n] [--dry-run]` sends every case through the same request path as `grade`, so the prompt, the quote rule and the pin are the same:
 
 | Part | What it does |
 |------|--------------|
@@ -711,7 +711,9 @@ A judge is measured before it is trusted, against a labelled set per type: `.cai
 | Labelled set | Per criterion: the labelled counts, the true positives and true negatives, the `unknown` answers (in their class, not agreements) and, with `--runs 2` or more, the flips: examples whose runs disagreed. A class of fewer than five prints the count and "too few to state a rate"; from five a percentage, rounded down, is printed beside it. No interval, no kappa: the data cannot carry them. Each disagreement is listed. |
 | Stale labels | A `path` example whose document is gone or whose content hash differs is listed and skipped, never graded against text nobody labelled. |
 | Overrides | Every `pass` or `fail` override on the current content of a document of the type with no example of the same path, criterion and content hash is listed: an override feeds the set, through the `[[example]]` block `grade --override` prints. |
-| Last line | `calibrated_with = "<judge> <prompt hash>"` to paste into the file, withheld when the anchor check failed or a call was rejected. A type with a criterion that names a section adds the section prompt hash after the first, since such a criterion is graded under that prompt. |
+| Last line | `calibrated_with = "<judge> <prompt hash>"` to paste into the file, withheld when the anchor check failed or a call was rejected, and withheld, with the reason, when `--criterion` limited the run to some of the type's criteria: the value is of the whole type, and a run that measured part of it does not state it. A type with a criterion that names a section adds the section prompt hash after the first, since such a criterion is graded under that prompt. |
+
+`calibrate --dry-run` lists every anchor and example it would send (criterion, which case, whether the text, a document or a section of either is sent, and the run count) and the stale labels, then the number of calls. It makes no call, writes nothing, prints no `calibrated_with` value and exits 0.
 
 `calibrate` stores nothing, neither a rate nor a verdict. It needs `judge.exec.model`, because the value it prints names the judge. Exit 2 for a usage or configuration error or a rejected call.
 
@@ -787,7 +789,7 @@ keywords = ["SemVer", "semantic version"]
 | `cairn adopt <patterns>` | For the documents that match the paths or globs given (for example `cairn adopt "Standards/**"`): pins at current, `structure` attestations with legacy tolerances | All of the above |
 | `cairn ci --base <ref>` | Section 5 and 7 | Nothing |
 | `cairn sweep` | Whole-corpus report: suspect documents by author, retired upstreams, stale attestations, attestations behind the contract, lowerings and tolerances of the period, tolerances that are higher than the current finding count and can be lowered, uses of `confirm --all-upstreams`, age info for zero-upstream documents | Nothing |
-| `cairn calibrate <type> [--criterion id]... [--runs n]` | Grades the anchors and the labelled set of a type through the `exec` judge and prints the anchor check, the agreement per criterion, the stale labels, the overrides with no example and the `calibrated_with` value (section 8, "Calibration"). Exit 0 the anchor check passed, 1 a fail anchor graded pass, 2 a usage or configuration error or a rejected call | Nothing |
+| `cairn calibrate <type> [--criterion id]... [--runs n] [--dry-run]` | Grades the anchors and the labelled set of a type through the `exec` judge and prints the anchor check, the agreement per criterion, the stale labels, the overrides with no example and the `calibrated_with` value, withheld on a run limited by `--criterion` (section 8, "Calibration"). `--dry-run` lists what it would send and calls nothing. Exit 0 the anchor check passed, 1 a fail anchor graded pass, 2 a usage or configuration error or a rejected call | Nothing |
 | `cairn authorities {suggest, pin}` | Section 9 | Registry pins |
 
 ### Where the agent meets it

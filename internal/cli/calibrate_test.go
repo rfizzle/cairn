@@ -281,9 +281,90 @@ func TestCalibrateSendsASectionCriterionAsItsSection(t *testing.T) {
 	if strings.Count(log, judge.SectionPromptHash()) != 2 || strings.Contains(log, judge.PromptHash()) {
 		t.Errorf("the section criterion was not asked under the section prompt:\n%s", log)
 	}
+	// The run was limited, so it states no value; the whole type does.
+	if got := lastLine(out); !strings.HasPrefix(got, "calibrated_with: withheld") {
+		t.Errorf("last line %q, want the value withheld", got)
+	}
+	code, out, errOut = run(t, root, "calibrate", "standard")
+	if code != ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
 	want := "calibrated_with = \"fake-judge@1 " + judge.PromptHash() + " " + judge.SectionPromptHash() + "\""
 	if got := lastLine(out); got != want {
 		t.Errorf("last line %q, want %q", got, want)
+	}
+}
+
+// A run limited with --criterion prints its counts and, in place of the value
+// to paste, says why there is none; naming every criterion is a whole run.
+func TestCalibrateWithholdsTheValueOnAFilteredRun(t *testing.T) {
+	root := handbook(t, true)
+	withTextJudge(t, root, append(anchorRules, exampleRules...)...)
+	code, out, errOut := run(t, root, "calibrate", "standard", "--criterion", "single-purpose")
+	if code != ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	golden(t, "calibrate/filtered.txt", []byte(out))
+	for _, want := range []string{
+		"calibrated 1 criterion: 2 anchors, 2 examples, 0 stale; 4 calls, 0 rejected",
+		"anchor check: PASS",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "calibrated_with =") || !strings.Contains(lastLine(out), "calibrated_with: withheld: this run covered 1 of 4 criteria of standard") {
+		t.Errorf("last line %q", lastLine(out))
+	}
+
+	all := []string{"--criterion", "single-purpose", "--criterion", "reusable", "--criterion", "value-derivation", "--criterion", "prescriptive-precision"}
+	code, out, errOut = run(t, root, append([]string{"calibrate", "standard"}, all...)...)
+	if code != ExitOK || !strings.HasPrefix(lastLine(out), "calibrated_with = ") {
+		t.Errorf("every criterion named: exit %d, last line %q\n%s", code, lastLine(out), errOut)
+	}
+}
+
+// --dry-run lists every anchor and example it would send and the stale ones,
+// asks the judge nothing, writes nothing, states no value and exits 0.
+func TestCalibrateDryRunListsWhatItWouldSend(t *testing.T) {
+	root := handbook(t, true)
+	calls := withTextJudge(t, root, append(anchorRules, exampleRules...)...)
+	before := treeContent(t, root)
+	code, out, errOut := run(t, root, "calibrate", "standard", "--dry-run", "--runs", "2")
+	if code != ExitOK || errOut != "" {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	golden(t, "calibrate/dry-run.txt", []byte(out))
+	if _, err := os.Stat(calls); err == nil {
+		t.Errorf("a dry run called the judge:\n%s", readFile(t, calls))
+	}
+	sameTree(t, before, treeContent(t, root))
+	if strings.Contains(out, "calibrated_with") {
+		t.Errorf("a dry run printed a value:\n%s", out)
+	}
+	for _, want := range []string{
+		"single-purpose           pass anchor   text   2 runs",
+		"reusable                 .cairn/calibration/standard.toml:18   document Standards/Testing.md   2 runs",
+		"Release Process.md: the content changed since it was labelled",
+		"would calibrate 4 criteria: 8 anchors, 4 examples, 1 stale; 24 calls",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// A dry run of a section criterion says that it sends the section.
+func TestCalibrateDryRunNamesTheSectionSent(t *testing.T) {
+	root := handbook(t, true)
+	addSectionCriterion(t, root)
+	calls := withTextJudge(t, root, anchorRules...)
+	code, out, errOut := run(t, root, "calibrate", "standard", "--dry-run", "--criterion", "scope-owner")
+	if code != ExitOK || !strings.Contains(out, `pass anchor   section "Purpose and Scope" of the text   1 run`) {
+		t.Errorf("exit %d\n%s%s", code, out, errOut)
+	}
+	if _, err := os.Stat(calls); err == nil {
+		t.Error("a dry run called the judge")
 	}
 }
 

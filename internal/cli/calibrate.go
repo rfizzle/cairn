@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rfizzle/cairn/internal/bar"
@@ -33,6 +34,7 @@ type calCase struct {
 	label  string // passAnchor, failAnchor, or the example's file:line
 	anchor bool
 	doc    string // the document an example names, "" for text
+	sent   string // what is sent: the text, a document, or a section of either
 	expect string // pass or fail
 	reqs   []judge.Request
 	got    []string // the verdict of each run accepted, in run order
@@ -70,7 +72,9 @@ type staleExample struct {
 // check, the agreement with the labels, the stale labels, the overrides no
 // example records, and last the calibrated_with value to paste. It writes
 // nothing. Exit 0 when the anchor check passes, 1 when a fail anchor was
-// graded pass, 2 for a usage or configuration error or a rejected call.
+// graded pass, 2 for a usage or configuration error or a rejected call. With
+// --criterion the calibrated_with line is withheld, since the value is of the
+// whole type; with --dry-run it lists what would be sent and sends nothing.
 // calibrate is, with grade, the only command that runs a judge.
 //
 // See docs/architecture.md#calibration.
@@ -80,6 +84,7 @@ func runCalibrate(args []string, env Env) int {
 	var criteria listFlag
 	fs.Var(&criteria, "criterion", "calibrate only this criterion `id`; repeatable")
 	runs := fs.Int("runs", 1, fmt.Sprintf("grade each anchor and example `n` times, 1 to %d, and count the examples whose runs disagree", maxRuns))
+	dryRun := fs.Bool("dry-run", false, "list the anchors and examples that would be sent, and the stale ones; send nothing and write nothing")
 	usage := func(format string, args ...any) int {
 		for _, line := range strings.Split(fmt.Sprintf(format, args...), "\n") {
 			fmt.Fprintln(env.Stderr, "cairn calibrate: "+line)
@@ -130,6 +135,7 @@ func runCalibrate(args []string, env Env) int {
 			return usage("--criterion %s: not a criterion of the contract of %s", id, typ)
 		}
 	}
+	total := len(items)
 	if len(criteria) > 0 {
 		items = slices.DeleteFunc(items, func(it contract.Item) bool { return !slices.Contains(criteria, it.ID) })
 	}
@@ -142,6 +148,13 @@ func runCalibrate(args []string, env Env) int {
 	cases, stale, err := calibrationCases(ws, set, ws.contracts.For(typ), items, *runs)
 	if err != nil {
 		return usage("%v", err)
+	}
+	if *dryRun {
+		r := calibrationReport{typ: typ, labelled: labelled, pin: e.Model, runs: *runs, items: items, cases: cases, stale: stale}
+		if _, err := io.WriteString(env.Stdout, r.dryRunString()); err != nil {
+			return ExitUsage
+		}
+		return ExitOK
 	}
 	// State is read before any call, so a state file that cannot be read
 	// costs no call.
@@ -184,7 +197,7 @@ func runCalibrate(args []string, env Env) int {
 	}
 
 	r := calibrationReport{typ: typ, set: set, labelled: labelled, pin: cfg.Model, stamp: calibrationStamp(ws, typ, cfg.Model), runs: *runs,
-		items: items, cases: cases, stale: stale, unlabelled: unlabelled, rejected: rejected}
+		items: items, cases: cases, stale: stale, unlabelled: unlabelled, rejected: rejected, criteriaTotal: total}
 	failed := r.anchorFailures()
 	if _, err := io.WriteString(env.Stdout, r.String()); err != nil {
 		return ExitUsage
@@ -214,6 +227,13 @@ func calibrationCases(ws *workspace, set calibration.Set, ct contract.Contract, 
 	// add asks the text, or the section of heading whose body is text when
 	// heading is set.
 	add := func(c calCase, doc judge.Doc, heading, text string) error {
+		c.sent = "text"
+		if c.doc != "" {
+			c.sent = "document " + c.doc
+		}
+		if heading != "" {
+			c.sent = "section " + strconv.Quote(heading) + " of the " + c.sent
+		}
 		for n := 1; n <= runs; n++ {
 			var req judge.Request
 			var err error
@@ -376,6 +396,47 @@ type calibrationReport struct {
 	stale      []staleExample
 	unlabelled []unlabelledOverride
 	rejected   int
+	// criteriaTotal is the number of criteria of the type; items holds fewer
+	// when --criterion limited the run.
+	criteriaTotal int
+}
+
+// partial is true when the run did not cover every criterion of the type.
+func (r calibrationReport) partial() bool { return len(r.items) < r.criteriaTotal }
+
+// dryRunString is the plan of a dry run: every anchor and example that would
+// be sent, with what is sent of it and how many runs, then the stale labels.
+// It prints no calibrated_with value, since nothing was measured.
+func (r calibrationReport) dryRunString() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%-10s %s\n", "Type", r.typ)
+	fmt.Fprintf(&b, "%-10s %s (%s), prompt %s\n", "Judge", r.pin, execjudge.Transport, shortHash(judge.PromptHash()))
+	fmt.Fprintf(&b, "%-10s %d for each anchor and example\n", "Runs", r.runs)
+	b.WriteString("\ndry run: nothing is sent and nothing is written\n\nwould send:\n")
+	width := 0
+	for _, c := range r.cases {
+		width = max(width, len(c.item.ID))
+	}
+	calls, examples := 0, 0
+	for _, c := range r.cases {
+		calls += len(c.reqs)
+		if !c.anchor {
+			examples++
+		}
+		fmt.Fprintf(&b, "  %-*s   %s   %s   %s\n", width, c.item.ID, c.label, c.sent, counted(len(c.reqs), "run", "runs"))
+	}
+	if r.labelled {
+		b.WriteString("\nstale labels: skipped, never graded against text nobody labelled\n")
+		if len(r.stale) == 0 {
+			b.WriteString("  none\n")
+		}
+		for _, s := range r.stale {
+			fmt.Fprintf(&b, "  %s   %s   %s\n", s.label, s.criterion, s.why)
+		}
+	}
+	fmt.Fprintf(&b, "\nwould calibrate %s: %s, %s, %d stale; %s\n",
+		counted(len(r.items), "criterion", "criteria"), plural(2*len(r.items), "anchor"), plural(examples, "example"), len(r.stale), plural(calls, "call"))
+	return b.String()
 }
 
 // anchorFailures are the criteria whose fail anchor was graded pass in any
@@ -453,6 +514,9 @@ func (r calibrationReport) String() string {
 	}
 	if len(failed) > 0 || r.rejected > 0 {
 		b.WriteString("calibrated_with: withheld until the anchor check passes with no call rejected\n")
+	} else if r.partial() {
+		fmt.Fprintf(&b, "calibrated_with: withheld: this run covered %d of %d criteria of %s, and the value is of the whole type; run without --criterion\n",
+			len(r.items), r.criteriaTotal, r.typ)
 	} else {
 		fmt.Fprintf(&b, "calibrated_with = %s\n", tomlString(r.stamp))
 	}

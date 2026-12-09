@@ -456,7 +456,7 @@ Later, not in this increment: section-scoped reuse (a section hash in the key's 
 ## Item 32j: calibrate states only what it measured
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 32g
 - Parallel with: 32h
 - Touches: `internal/cli/calibrate.go`, `internal/cli/calibrate_test.go`, `testdata/golden/calibrate/`, `docs/architecture.md` (8)
