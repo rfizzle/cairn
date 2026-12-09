@@ -60,6 +60,11 @@ type gradeArgs struct {
 // --accept.
 func (g gradeArgs) file() bool { return g.request != "" || g.accept }
 
+// longDocument is the length in characters from which a document's shared
+// prefix is long enough for a dry run to point at the section key: about 5000
+// tokens, where sending the document once per criterion starts to cost.
+const longDocument = 20_000
+
 // maxRuns is the most runs --runs asks for: each is a call to a model, and
 // a handful settles a majority.
 const maxRuns = 5
@@ -1516,6 +1521,11 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 	var b strings.Builder
 	var calls, reused, skipped, absent, na int
 	var shown *gradeCall
+	// chars is every prompt's length; sent counts the requests that share a
+	// prefix, so the prefix is counted as repeated for all but the first.
+	var chars int
+	sent := map[string]int{}
+	wholeLong := false
 	for i, p := range plans {
 		if i > 0 {
 			b.WriteString("\n")
@@ -1539,6 +1549,13 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 				fmt.Fprintf(&b, "  %-8s %s   %s, graded on %s by %s%s\n", labelReuse, c.item.ID, c.read.Verdict, printable(c.read.Date), printable(c.who), c.runsNote())
 			default:
 				calls += len(c.reqs)
+				for _, q := range c.reqs {
+					chars += utf8.RuneCountInString(q.Prompt)
+					sent[q.SharedPrefix]++
+					if c.section == "" && utf8.RuneCountInString(q.SharedPrefix) >= longDocument {
+						wholeLong = true
+					}
+				}
 				if shown == nil {
 					shown = &c
 				}
@@ -1564,6 +1581,17 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 		fmt.Fprintf(&b, ", %d not applicable", na)
 	}
 	b.WriteString("; a dry run runs nothing and writes nothing\n")
+	if calls > 0 {
+		repeated := 0
+		for prefix, n := range sent {
+			repeated += utf8.RuneCountInString(prefix) * (n - 1)
+		}
+		fmt.Fprintf(&b, "would send %s in %s; %d of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call\n",
+			plural(chars, "character"), plural(calls, "call"), repeated)
+		if wholeLong {
+			b.WriteString("hint: a criterion that names a section in its contract sends only that section, not the whole document\n")
+		}
+	}
 	if r.g.showPrompt && shown != nil {
 		fmt.Fprintf(&b, "\nthe prompt for %s of %s:\n\n", shown.item.ID, shown.reqs[0].Doc.Path)
 		for _, line := range strings.Split(strings.TrimSuffix(shown.reqs[0].Prompt, "\n"), "\n") {

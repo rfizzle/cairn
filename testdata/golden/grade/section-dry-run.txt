@@ -17,3 +17,4 @@ type: standard
   absent   appendix-sources   section appendix not present; not graded
 
 would make 5 calls, 0 reused, 1 not graded; a dry run runs nothing and writes nothing
+would send 37624 characters in 5 calls; 21087 of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call

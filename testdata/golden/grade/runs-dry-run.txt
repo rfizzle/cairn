@@ -15,3 +15,4 @@ type: standard
   ask      prescriptive-precision   whole document, a prompt of 8645 characters, runs 1, 2, 3
 
 would make 10 calls, 0 reused; a dry run runs nothing and writes nothing
+would send 85838 characters in 10 calls; 63261 of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call

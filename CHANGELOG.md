@@ -55,6 +55,10 @@ Reference pages:
 
 - One page each for `cairn.toml`, the contract, the pack, the state file and the calibration file, generated from the key tables.
 
+Grading cost:
+
+- `cairn grade --dry-run`: end with the characters it would send in all, how many of them are the shared prefix repeated (what a provider's prompt cache can serve), and, for a long document sent whole, a hint that a criterion naming a `section` sends only that section.
+
 Examples:
 
 - Two complete handbooks to copy: an engineering handbook and a security architecture handbook.

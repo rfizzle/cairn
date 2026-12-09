@@ -16,3 +16,4 @@ type: standard
   n/a      citation-form   not applicable: nothing in the body matches (?i)\b(PCI[ -]DSS|NIST)\b
 
 would make 4 calls, 0 reused, 1 not applicable; a dry run runs nothing and writes nothing
+would send 34320 characters in 4 calls; 21087 of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call

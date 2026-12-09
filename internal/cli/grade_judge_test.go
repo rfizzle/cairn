@@ -553,6 +553,36 @@ func TestGradeDryRunRunsNothing(t *testing.T) {
 	}
 }
 
+// A dry run totals the characters it would send and how many of them are
+// the shared prefix repeated; a long document with criteria that name no
+// section earns the hint, a short one does not.
+func TestGradeDryRunTotals(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "pass", purposeQuote)
+	code, out, errOut := grade(t, root, nil, codeReview, "--dry-run")
+	if code != ExitOK || errOut != "" {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "would send 34320 characters in 4 calls; 21087 of them are the shared prefix") || strings.Contains(out, "hint:") {
+		t.Errorf("short document:\n%s", out)
+	}
+
+	b := readFile(t, filepath.Join(root, filepath.FromSlash(codeReview)))
+	if err := write(root, codeReview, b+"\n"+strings.Repeat("Reviewers read every line of the change before approving it.\n\n", 400)); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut = grade(t, root, nil, codeReview, "--dry-run")
+	if code != ExitOK || errOut != "" {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, "would send ") || !strings.Contains(out, "hint: a criterion that names a section in its contract sends only that section") {
+		t.Errorf("long document:\n%s", out)
+	}
+	if strings.Index(out, "would send ") > strings.Index(out, "hint:") {
+		t.Errorf("the hint comes after the total:\n%s", out)
+	}
+}
+
 // A retired or untracked document is refused before any call.
 func TestGradeRefusesARetiredOrUntrackedDocument(t *testing.T) {
 	root := handbook(t, true)

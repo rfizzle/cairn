@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.26 | Draft | 2026-12-09 |
+| 0.27 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -654,7 +654,7 @@ The judge is never the agent that drafted the text. Two transports carry the sam
 
 `--runs <n>` (default 1, at most 5; anything else exits 2) asks the judge until each criterion has `n` runs for the current content, item, prompt and judge, storing each under its run number. The majority decides, and a split such as one pass and one fail reads `unknown`, as the reader of the cache says (see "Bar verdict"). `--fresh` adds exactly one run, the next number after the highest stored, even when enough exist: it is the way out of a stored `unknown`, and it cannot be given with `--runs`. A rejected run stores nothing and is not a run: the next `--runs` asks for it again. Neither flag goes with `--override`. Both need `judge.exec.model`, under every transport and with `--dry-run`: runs are counted per judge, so unpinned runs that name different judges would never make one majority, and `grade` refuses them with exit 2.
 
-`--dry-run` prints, for each criterion, whether it would be asked (with the runs) or reused or skipped or `n/a` (with why) and the size of its prompt, then the number of calls. It runs no command and writes nothing; `--show-prompt` adds the first prompt it would send.
+`--dry-run` prints, for each criterion, whether it would be asked (with the runs) or reused or skipped or `n/a` (with why) and the size of its prompt, then the number of calls. A second line gives the total: the characters it would send in all, and how many of them are the shared prefix of a document repeated, which a provider's prompt cache can serve after the first call of that document (the sum, per prefix, of its length times the calls after the first). Characters, not tokens: Cairn has no tokenizer and names no provider. When a document of 20,000 characters or more is sent whole for some criterion, a hint line says that a criterion naming a `section` sends only that section. The total and the hint come last and only when a call would be made. It runs no command and writes nothing; `--show-prompt` adds the first prompt it would send.
 
 Exit codes: 0 when every criterion graded or reused passed (a criterion that does not apply counts as met); 1 when any is `fail` or `unknown`; 2 for a usage or configuration error, or when any call was rejected.
 
@@ -741,6 +741,8 @@ A criterion may name one section with `section = "<id>"`, the id of a `[[section
 The prompt for a section is a second template: the whole-document template with one paragraph added after the role, which says that only one section is given and quotes its heading. The two share every other byte and each has its own prompt hash, so a verdict for a section is keyed by the section prompt hash, a change to the note asks only the criteria that name a section, and the whole-document template is as it was before sections existed.
 
 A document without the section is not graded for that criterion: `grade` prints `section <id> not present; not graded`, makes no call and stores nothing, and the bar reads the criterion as not graded. The `section` rule reports the absence at `structure`. `section` is in the item hash. `--dry-run` shows `section <id>` where it shows `whole document`. Reuse is still keyed on the content hash of the whole document, so an edit anywhere asks the criterion again; keying on the section's own text is a later refinement.
+
+On a long document, naming a section is the cheapest lever there is: a section call sends one section, where a whole-document call sends the document once per criterion. It has two costs. Adding `section` changes the item hash, so the criterion is asked again for every document of the type, and the section prompt hash joins the calibration stamp, so the type is calibrated again once. And a document without the section reads not graded unless the criterion also carries `applies_when = { section = "<id>" }`.
 
 ### Not applicable
 
