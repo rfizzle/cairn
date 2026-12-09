@@ -478,12 +478,59 @@ A trial graded real documents with a real model and compared the results with an
 
 ## Item 34: a criterion can be answered "not applicable"
 
+- Status: split into items 34a to 34e below. The design is `docs/research/2026-12-09-not-applicable-design.md`; read the section an item names before starting it.
+
+## Item 34a: `applies_when` on a criterion, read as `n/a` by every command
+
 - Size: M
 - Status: todo
 - Depends on: none
-- Touches: `internal/judge`, `internal/bar`, `internal/contract`, `internal/cli/grade.go`, `docs/architecture.md` (8) (planned)
-- Acceptance: A criterion may declare an applicability question (`applies_when`, with its own evidence rule); when the judge answers that it does not apply, the verdict is `n/a`, needs no quote, counts as met for the bar and is shown as `n/a` in `check`, `report` and `ci`. A criterion without the key behaves as today. Needs a short design first: `n/a` is a new way to pass without a quote, so say how it is bounded (a reason is required; calibration reports `n/a` separately; the score leaves it out of the share).
+- Parallel with: none
+- Touches: `internal/contract/parse.go` (`criterionKeys` gains `applies_when`; `buildItem` checks the table shape: exactly one of `section` and `find`, `scope` only with `find`, strings only, id shape), `internal/contract/keys.go` (the rows), `internal/rule/build.go` (`checkCriterion`: section ids through `aliases`, `find` compiles, `scope` vocabulary, both anchors match `find`), `internal/rule/applies.go` (new: `Applies`; regions as the pattern rule's, comments stripped) and `applies_test.go`, `internal/hash/funcs.go` (`excludedItemKeys` gains `applies_when`, if open question 1 is decided as recommended), `internal/bar/bar.go` (`GradeNA`; `criteria` treats it as met; `Result.NotApplicable`), `internal/bar/ratchet.go` (`Grades` parameter; `Subject.NotApplicable`, `Report.NotApplicable`; `heldBelowPass`), `internal/bar/bar_test.go`, `ratchet_test.go`, `internal/cli/assess.go` (`gradesOf` evaluates and passes the map), `internal/cli/ci.go` (the three `Subject`/`Report` sites), `internal/cli/check.go` (`verdictPart`, `verdictLine`), `internal/cli/grade.go` (`call`: no requests for an `n/a` criterion; `writeCall` prints the `n/a` label and why; counts), `testdata/golden/check/*`, `testdata/golden/ci/*`, `docs/reference/contract.md` (regenerated), `docs/architecture.md` (5, 8), `docs/decisions.md` (D14) (planned)
+- Acceptance: A criterion with `applies_when = { find = … }` on a document whose visible text does not match reads `n/a`: `check --bar substance` passes with `(1 not applicable)` in the verdict line, `attest` records the bar, `ci` neither blocks nor warns for it on a document that met the bar, and `grade` makes no call and stores nothing for it. The same criterion on a document that matches is `not graded` as today. A subject inside an HTML comment does not make the criterion apply; one inside a code fence does. `applies_when = { section = "x" }` reads `n/a` when the document lacks the section and the same `section = "x"` criterion without it stays `not graded`. An override of `fail` on the current content beats `n/a`; a stored grade record whose verdict is `n/a` reads `unknown`. `validate` reports, with file and line: both `section` and `find`; neither; `scope` without `find`; a non-string; a bad regex; a section id no contract defines; a `find` that an anchor does not match. Adding `applies_when` to a criterion does not change its item hash (or does, per open question 1), with a test. `bar`'s import test still passes; `rule` still imports no `state`. Every golden that did not gain an `n/a` criterion is byte for byte unchanged.
 - Gate: `make check`
+
+## Item 34b: `grade` plans, prints and counts an `n/a` criterion
+
+- Size: S
+- Status: todo
+- Depends on: 34a
+- Parallel with: 34c, 34d, 34e
+- Touches: `internal/cli/grade.go` (`--dry-run` shows `n/a`; `--request` writes no file and counts it in "not asked"; `--fresh` and `--criterion` do not ask it; the exit code ignores it; the summary line), `testdata/golden/grade/*`, `docs/architecture.md` (8: the exec table's Skip row, the file transport)
+- Acceptance: `grade --dry-run` lists the criterion as `n/a` with its reason and excludes it from the call count; `grade --request` writes no file for it and names it among the criteria not asked; `grade --accept` refuses a response file for it as a criterion the run does not ask; `grade --fresh` and `grade --criterion <id>` make no call for it; the summary reads `…, 1 not applicable`; the exit code is 0 when every other criterion passes.
+- Gate: `make check`
+
+## Item 34c: report and score leave `n/a` out of the share
+
+- Size: S
+- Status: todo
+- Depends on: 34a
+- Parallel with: 34b, 34d, 34e
+- Touches: `internal/report/document.go` (`NotApplicable []Criterion`), `internal/report/score.go` (`gradeNA`; `Score.NotApplicable`), `internal/report/text.go`, `markdown.go` (`Not applicable` block; the share line), `internal/cli/report.go` (fills the list with `Status` = why), `internal/report/score_test.go`, `render_test.go`, `testdata/golden/report/*`, `docs/architecture.md` (10, if the score's fields are listed there)
+- Acceptance: A document with one `n/a` criterion shows it under `Not applicable` in text, Markdown and JSON with the reason as its status, not under `Not graded`; the score's `items`, `weight`, `blocking_met` and percentage are those of the remaining items; `not_applicable` is 1; the text says "1 criterion not applicable, left out of the share"; `report_version` is unchanged.
+- Gate: `make check`
+
+## Item 34d: `grade --override <id>=n/a`
+
+- Size: S
+- Status: todo
+- Depends on: 34a
+- Parallel with: 34b, 34c, 34e
+- Touches: `internal/cli/grade.go` (`check` accepts the word; `writeOverride` prints no example for it; the fix line of `writeFix` names `n/a` among the words), `internal/bar/ratchet.go` (override vocabulary accepts `n/a`; grade-record vocabulary does not; one test pins both), `internal/state/keys.go` (`overrides.<criterion>.verdict` allowed words), `docs/reference/state.md` (regenerated), `testdata/golden/grade/override-*.txt`, `testdata/golden/ci/*`, `docs/architecture.md` (8: the override row)
+- Acceptance: `grade <doc> --override x=n/a --reason …` writes the override and its event through `state.Save`, prints the record and no `[[example]]` block; `check` then reads `x` as `n/a` and the bar is met; after an edit the criterion is not graded again; `ci` lists `x: overridden n/a by …` and blocks the same override written without its event; `calibrate` does not list it as unlabelled; a grade record with `"verdict":"n/a"` still reads `unknown`.
+- Gate: `make check`
+
+## Item 34e: `calibrate` lists the cases a criterion does not apply to
+
+- Size: S
+- Status: todo
+- Depends on: 34a
+- Parallel with: 34b, 34c, 34d
+- Touches: `internal/cli/calibrate.go` (`calibrationCases` applies `rule.Applies` to a `path` example's document and the criterion's test to a `text` example's passage; a case that does not apply is listed, not sent), `internal/calibration/calibration.go` (`expect` stays `pass` or `fail`; the error for `n/a` says why), `testdata/golden/calibrate/*`, `docs/architecture.md` (8: calibration table)
+- Acceptance: A `path` example whose document the criterion does not apply to is listed under "not applicable (not sent)" with the reason and makes no call; a `text` example whose passage does not match `find` likewise; `expect = "n/a"` is a `validate` error naming the two words accepted and saying the judge never gives `n/a`; the anchor check and the agreement table count only the cases sent; the `calibrated_with` line is unchanged by the key.
+- Gate: `make check`
+
+Later, not in this increment: a per-criterion `n/a` count in the library report, so a loosened pattern is visible; the `applies_when.question` test (section 7); a `code` sub-key when item 37 lands.
 
 ## Item 37: pattern rules skip fenced code unless told otherwise
 
