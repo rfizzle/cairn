@@ -1,0 +1,193 @@
+{
+  "content": [
+    {
+      "name": "plain",
+      "input": "hello\n",
+      "want": "sha256:be17a9aa8c1bce8a1d8902f52741089c486756d2a0b1015d4509bf9c17e47e50"
+    },
+    {
+      "name": "no trailing newline",
+      "input": "hello",
+      "want": "sha256:be17a9aa8c1bce8a1d8902f52741089c486756d2a0b1015d4509bf9c17e47e50"
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "want": "sha256:bf152eb17b167c1e35345c7fa803311a1ec5727795a44becdd4a28aeb934b321"
+    },
+    {
+      "name": "crlf",
+      "input": "a\r\nb\r\n",
+      "want": "sha256:3b836d7531a7bb788b8a7fdb8fed51639cfa44f0ff67662e2e6fb16ad6bdf7f3"
+    },
+    {
+      "name": "crlf twin of the lf case",
+      "input": "a\nb\n",
+      "want": "sha256:3b836d7531a7bb788b8a7fdb8fed51639cfa44f0ff67662e2e6fb16ad6bdf7f3"
+    },
+    {
+      "name": "bom",
+      "input": "﻿hello\n",
+      "want": "sha256:be17a9aa8c1bce8a1d8902f52741089c486756d2a0b1015d4509bf9c17e47e50"
+    },
+    {
+      "name": "two trailing newlines kept",
+      "input": "hello\n\n",
+      "want": "sha256:20892590b26c69d785361ceb20a23fbca2fbc0a858b8bf85519a2bad9baf93da"
+    },
+    {
+      "name": "lone cr kept",
+      "input": "a\rb\n",
+      "want": "sha256:e0359c7154a9a038996578e33d5284dd85339d2c0f10243367cd5bbcea9ba284"
+    },
+    {
+      "name": "non-ascii",
+      "input": "café\n",
+      "want": "sha256:1cc68e77ab648ecfe0405a2a3a0e2b8865ab4c390082387921fc217abb97cb62"
+    }
+  ],
+  "norm": [
+    {
+      "name": "one section",
+      "sections": [
+        {
+          "heading": "Purpose",
+          "body": "Keep changes small."
+        }
+      ],
+      "want": "sha256:3140ca0c983c173b62b989f49a153af14f7616e049fdf2c989ea4a636cde3a52"
+    },
+    {
+      "name": "two sections",
+      "sections": [
+        {
+          "heading": "Purpose",
+          "body": "Keep changes small."
+        },
+        {
+          "heading": "Roles",
+          "body": "Author and reviewer."
+        }
+      ],
+      "want": "sha256:4f379ae3954777a14b75603ae4de1e02874db7507c3276c9458305666678f70c"
+    },
+    {
+      "name": "none",
+      "sections": [],
+      "want": "sha256:a0cd691daec5e53595e2a4a15233e7c153185e98fa64ba247707c596d3abd805"
+    },
+    {
+      "name": "empty body",
+      "sections": [
+        {
+          "heading": "Purpose",
+          "body": ""
+        }
+      ],
+      "want": "sha256:130051112ef4907b3c81796ff2d6503238a7fd5d77f0222aa8fc04dcdc83521a"
+    }
+  ],
+  "item": [
+    {
+      "name": "rule",
+      "fields": {
+        "id": "r1",
+        "type": "section",
+        "bar": "structure",
+        "required": [
+          "Purpose",
+          "Roles"
+        ],
+        "max": 3,
+        "message": "m",
+        "fix": "f",
+        "level": "warn",
+        "description": "d"
+      },
+      "want": "sha256:aa5c36f0477221f232ed380f1b635263b1be8336abd9d7b46f33f5c0594f9ae8"
+    },
+    {
+      "name": "rule ignoring message wording",
+      "fields": {
+        "id": "r1",
+        "type": "section",
+        "bar": "structure",
+        "required": [
+          "Purpose",
+          "Roles"
+        ],
+        "max": 3,
+        "message": "other"
+      },
+      "want": "sha256:aa5c36f0477221f232ed380f1b635263b1be8336abd9d7b46f33f5c0594f9ae8"
+    },
+    {
+      "name": "criterion",
+      "fields": {
+        "id": "c1",
+        "bar": "substance",
+        "question": "Is it clear?",
+        "evidence": "quote",
+        "pass_anchor": "p",
+        "fail_anchor": "f"
+      },
+      "want": "sha256:2fde75bbddb05d76954bd52ef7dc4f7cb880b753f21edde8f78cdf967df8713f"
+    },
+    {
+      "name": "html characters",
+      "fields": {
+        "id": "r2",
+        "pattern": "<a>&b"
+      },
+      "want": "sha256:1fbe45cae978ce73c3e060ebaac20ddf78239859d8147fb886585f0639ff5d0d"
+    },
+    {
+      "name": "nested",
+      "fields": {
+        "id": "r3",
+        "match": {
+          "b": 1,
+          "a": [
+            2,
+            1
+          ]
+        }
+      },
+      "want": "sha256:6eef626ec79934ac6ae594dea114775aa4f69a171a8281e41ec440c52e6f1eca"
+    }
+  ],
+  "fingerprint": [
+    {
+      "name": "section",
+      "doc": "Standards/Code Review.md",
+      "rule": "header-owner",
+      "section": "Purpose",
+      "text": "Keep changes small.",
+      "want": "sha256:75d04c0a2251165c8a7d9a1a354caba34ae833a79b8a7fd4bd417f35578e3d31"
+    },
+    {
+      "name": "no section",
+      "doc": "Standards/Code Review.md",
+      "rule": "no-todo",
+      "section": "",
+      "text": "TODO",
+      "want": "sha256:223094e9718297ddfe178bf06e5fc4874545cb9bd51a78123b426265ba1b7041"
+    },
+    {
+      "name": "separator is not ambiguous",
+      "doc": "a",
+      "rule": "b\u0000c",
+      "section": "",
+      "text": "d",
+      "want": "sha256:81aeaf0b8193ca1b01749fce1944ee256138ecabc76d6131c6d1ed5b78980748"
+    },
+    {
+      "name": "separator shifted",
+      "doc": "a",
+      "rule": "b",
+      "section": "c",
+      "text": "d",
+      "want": "sha256:6b5207307391b4129b442bff65d07926a55b0a48d315c93a1e4087f00e90b4ad"
+    }
+  ]
+}

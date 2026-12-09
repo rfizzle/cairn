@@ -8,8 +8,8 @@
 // HashVersion, and state files written at another version are read, never
 // silently reinterpreted.
 //
-// The functions that compute the hashes are added with the Markdown scanner;
-// this package imports nothing else from the module.
+// The functions that compute the hashes are in funcs.go; this package imports
+// nothing else from the module.
 package hash
 
 // HashVersion is written to every state file as "hash_version".
