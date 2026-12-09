@@ -501,8 +501,25 @@ func TestRatchetHandlesARemovedRecord(t *testing.T) {
 		}
 	})
 	t.Run("the failing run of two removed", func(t *testing.T) {
+		// Its pass is kept, so the run was replaced, not pruned: a grade
+		// event does not record that, only a redo event does.
 		base := graded()
 		grade(base, "value-derivation", GradeFail, "2026-12-09")
+		got := Ratchet(subject(graded(), base))
+		wantRatchets(t, got, "grade-unrecorded block")
+		if got[0].Message != "run 2 of value-derivation removed while runs of the same prompt and judge remain, with no new redo event: the state file was edited by hand" {
+			t.Errorf("message = %q", got[0].Message)
+		}
+		head := graded()
+		head.History = append(head.History, gradeEvent("value-derivation"))
+		wantRatchets(t, Ratchet(subject(head, base)), "grade-unrecorded block")
+	})
+	t.Run("every run of a judge removed", func(t *testing.T) {
+		// The group is gone, as a run of another judge or prompt leaves it:
+		// its grade event records the removal.
+		base := graded()
+		store(base, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@0", 1),
+			state.Verdict{Date: "2026-12-01", Evidence: quote, Verdict: GradeFail})
 		got := Ratchet(subject(graded(), base))
 		wantRatchets(t, got, "grade-unrecorded block")
 		if !strings.Contains(got[0].Message, "grades of value-derivation removed") {
@@ -543,6 +560,133 @@ func TestRatchetHandlesARemovedRecord(t *testing.T) {
 		store(base, "value-derivation", "sha256:content-then/"+itemHash("value-derivation")+"/sha256:prompt/judge@1/1",
 			state.Verdict{Date: "2026-12-01", Evidence: quote, Verdict: GradeFail})
 		wantRatchets(t, Ratchet(subject(graded(), base)))
+	})
+}
+
+// redoEvent is the event grade --redo writes for criterion before its grade
+// event.
+func redoEvent(criterion, replaced string) state.Event {
+	return state.Event{Date: "2026-12-09", Event: state.EventRedo, Criterion: criterion, By: "Platform Team", Judge: "judge@1", Replaced: replaced}
+}
+
+// storeRun stores run n of value-derivation under the prompt and judge grade
+// uses, quoting the document.
+func storeRun(st *state.Doc, n int, verdict string) {
+	ev := quote
+	if verdict == GradeUnknown {
+		ev = ""
+	}
+	store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", n),
+		state.Verdict{Date: "2026-12-09", Evidence: ev, Transport: "exec", Verdict: verdict})
+}
+
+// runs builds a state that met substance with single-purpose passed and the
+// runs of value-derivation given, by run number, and the events given after
+// the base's.
+func runs(byRun map[int]string, events ...state.Event) *state.Doc {
+	st := metState("substance", nil)
+	grade(st, "single-purpose", GradePass, "2026-12-09")
+	for n, v := range byRun {
+		storeRun(st, n, v)
+	}
+	st.History = append(st.History, events...)
+	return st
+}
+
+// A redo replaces the runs of one prompt and judge: the runs removed must
+// come with a redo event that names them, and a grade event for the runs
+// asked again. Every other shape of the same diff is a hand edit.
+func TestRatchetChecksTheRunsARedoReplaced(t *testing.T) {
+	base := runs(map[int]string{1: GradeUnknown})
+	redo, regrade := redoEvent("value-derivation", "unknown"), gradeEvent("value-derivation")
+
+	t.Run("a redo with its events is listed", func(t *testing.T) {
+		got := Ratchet(subject(runs(map[int]string{2: GradePass}, redo, regrade), base))
+		wantRatchets(t, got, "grade-recorded none", "grade-redone none")
+		if want := "value-derivation: runs replaced by Platform Team on 2026-12-09: unknown; 1 new run by judge@1 in the change"; got[1].Message != want {
+			t.Errorf("listing = %q, want %q", got[1].Message, want)
+		}
+		withReason := redo
+		withReason.Reason = "the quote rule changed"
+		got = Ratchet(subject(runs(map[int]string{2: GradePass}, withReason, regrade), base))
+		if !strings.HasSuffix(got[1].Message, "in the change: the quote rule changed") {
+			t.Errorf("listing = %q", got[1].Message)
+		}
+	})
+	t.Run("the redo event deleted", func(t *testing.T) {
+		got := Ratchet(subject(runs(map[int]string{2: GradePass}, regrade), base))
+		wantRatchets(t, got, "grade-unrecorded block", "grade-recorded none")
+		if want := "run 1 of value-derivation removed while runs of the same prompt and judge remain, with no new redo event: the state file was edited by hand"; got[0].Message != want {
+			t.Errorf("message = %q, want %q", got[0].Message, want)
+		}
+		if !strings.HasSuffix(got[0].Fix, `cairn grade "Standards/Testing.md" --criterion value-derivation --redo`) || got[0].Doc != doc {
+			t.Errorf("finding = %+v", got[0])
+		}
+		// A redo event of another judge, criterion, or by nobody does not
+		// record it.
+		for name, e := range map[string]state.Event{
+			"another judge":     {Date: "2026-12-09", Event: state.EventRedo, Criterion: "value-derivation", By: "Platform Team", Judge: "judge@2", Replaced: "unknown"},
+			"another criterion": redoEvent("single-purpose", "unknown"),
+			"nobody":            {Date: "2026-12-09", Event: state.EventRedo, Criterion: "value-derivation", Judge: "judge@1", Replaced: "unknown"},
+		} {
+			got := Ratchet(subject(runs(map[int]string{2: GradePass}, e, regrade), base))
+			if len(got) == 0 || !strings.HasPrefix(got[0].Message, "run 1 of value-derivation removed") || got[0].Ratchet != Block {
+				t.Errorf("%s: %q", name, ratchets(got))
+			}
+		}
+	})
+	t.Run("a failing run deleted beside a fresh run", func(t *testing.T) {
+		base := runs(map[int]string{1: GradePass, 2: GradeFail})
+		got := Ratchet(subject(runs(map[int]string{1: GradePass, 3: GradePass}, regrade), base))
+		wantRatchets(t, got, "grade-unrecorded block", "grade-recorded none")
+		if !strings.HasPrefix(got[0].Message, "run 2 of value-derivation removed") {
+			t.Errorf("message = %q", got[0].Message)
+		}
+		// A redo event does not cover it either: a redo discards every run.
+		got = Ratchet(subject(runs(map[int]string{1: GradePass, 3: GradePass}, redoEvent("value-derivation", "fail"), regrade), base))
+		wantRatchets(t, got, "grade-unrecorded block", "grade-recorded none", "grade-redone none")
+		if want := "run 2 of value-derivation removed beside run 1 kept from the base: grade --redo discards every stored run, so the state file was edited by hand"; got[0].Message != want {
+			t.Errorf("message = %q, want %q", got[0].Message, want)
+		}
+	})
+	t.Run("replaced names other runs than the change removed", func(t *testing.T) {
+		for _, said := range []string{"unknown, fail", "fail", ""} {
+			got := Ratchet(subject(runs(map[int]string{2: GradePass}, redoEvent("value-derivation", said), regrade), base))
+			wantRatchets(t, got, "grade-unrecorded block", "grade-recorded none", "grade-redone none")
+			if want := "the redo event of value-derivation says it replaced " + orNothing(said) + ", but the change removed unknown: the state file was edited by hand"; got[0].Message != want {
+				t.Errorf("%q: message = %q, want %q", said, got[0].Message, want)
+			}
+		}
+	})
+	t.Run("a redo with no grade event after it", func(t *testing.T) {
+		got := Ratchet(subject(runs(map[int]string{2: GradePass}, regrade, redo), base))
+		wantRatchets(t, got, "grade-unrecorded block", "grade-recorded none", "grade-redone none")
+		if want := "a redo event of value-derivation with no grade event after it: the runs it replaced were not asked again, so the state file was edited by hand"; got[0].Message != want {
+			t.Errorf("message = %q, want %q", got[0].Message, want)
+		}
+	})
+	t.Run("two redos in one change", func(t *testing.T) {
+		// Run 2 was added and replaced inside the change: the second redo
+		// names it, after the grade event that stored it.
+		got := Ratchet(subject(runs(map[int]string{3: GradePass}, redo, regrade, redoEvent("value-derivation", "fail"), regrade), base))
+		wantRatchets(t, got, "grade-recorded none", "grade-redone none", "grade-redone none")
+	})
+	t.Run("a redo of runs graded in the change", func(t *testing.T) {
+		// The content is new in the change, so the base held none of its runs.
+		got := Ratchet(subject(runs(map[int]string{2: GradePass}, regrade, redo, regrade), runs(nil)))
+		wantRatchets(t, got, "grade-recorded none", "grade-redone none")
+		// Without the grade event before it, the runs it names never existed.
+		got = Ratchet(subject(runs(map[int]string{2: GradePass}, redo, regrade), runs(nil)))
+		if len(got) == 0 || got[0].Message != "the redo event of value-derivation says it replaced unknown, but the change removed nothing: the state file was edited by hand" {
+			t.Errorf("findings = %q", ratchets(got))
+		}
+	})
+	t.Run("a run changed in place", func(t *testing.T) {
+		got := Ratchet(subject(runs(map[int]string{1: GradePass}, redo, regrade), base))
+		wantRatchets(t, got, "grade-unrecorded block", "grade-unrecorded block", "grade-recorded none", "grade-redone none")
+		if want := "run 1 of value-derivation changed in place: no command of Cairn rewrites a stored run, so the state file was edited by hand"; got[0].Message != want {
+			t.Errorf("message = %q, want %q", got[0].Message, want)
+		}
 	})
 }
 

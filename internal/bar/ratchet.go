@@ -42,6 +42,9 @@ const (
 	RuleGradeRecorded      = "grade-recorded"
 	RuleOverrideRecorded   = "override-recorded"
 	RuleOverrideRemoved    = "override-removed"
+	// The stored runs of a criterion the change replaced with grade --redo,
+	// listed with the verdicts its redo event says it discarded.
+	RuleGradeRedone = "grade-redone"
 )
 
 // The words the ratchet puts in front of a message, and the message of a
@@ -424,9 +427,11 @@ type record struct {
 // the content now, with no new grade event naming its criterion (see
 // hasEvent), blocks; so does an override with no new override event naming
 // its criterion, who and why. grade and grade --override write that event, so
-// a record without one was written by hand. A document that has met no bar is
-// warned instead. A pass removed is not caught here: its criterion reads as
-// not graded, which warns.
+// a record without one was written by hand. A grade changed in place, and a
+// run removed while its group of content, item, prompt and judge keeps a
+// record, are held to the redo rule instead (see redoChanges). A document that
+// has met no bar is warned instead. A pass removed from a group that is gone
+// is not caught here: its criterion reads as not graded, which warns.
 //
 // The event is not proof. Whoever can write the state file can write the
 // event too, and a record with a real quote then passes; the change shows
@@ -460,8 +465,39 @@ func gradeChanges(s Subject) []finding.Finding {
 		changes   []string
 	}
 	var gaps []*gap
-	var listed []finding.Finding
+	var listed, redone []finding.Finding
+	// The groups of runs, one prompt and judge for one content and item, that
+	// hold a record now: a run removed from one of them was replaced, not
+	// pruned. See redoChanges.
+	persists := map[string]bool{}
+	for id, byKey := range s.Head.Grades {
+		for k := range byKey {
+			if g, ok := groupOf(k); ok {
+				persists[id+"\x00"+g] = true
+			}
+		}
+	}
+	replaced := map[string][]record{} // criterion and group to its runs removed
+	file := state.File(doc)
 	for _, r := range diffRecords(s.Base, s.Head) {
+		if !r.override && r.change == recordChanged {
+			if parts, ok := splitKey(r.key); ok {
+				// No command rewrites a run: a new run takes the next number.
+				listed = append(listed, listing(doc, r))
+				redone = append(redone, stateFinding(doc, RuleGradeUnrecorded, ratchet, s.Bar(), r.criterion+"\x00"+r.key,
+					fmt.Sprintf("run %s of %s changed in place: no command of Cairn rewrites a stored run, so the state file was edited by hand", parts[4], r.criterion),
+					fmt.Sprintf("restore %s from the base, then ask again with cairn grade %q --criterion %s --redo", file, doc, r.criterion)))
+				continue
+			}
+		}
+		// A record of a criterion that does not apply is not read, so its
+		// removal raises nothing (heldBelowPass).
+		if _, na := s.NotApplicable[r.criterion]; !r.override && r.change == recordRemoved && !na {
+			if g, ok := groupOf(r.key); ok && persists[r.criterion+"\x00"+g] {
+				replaced[r.criterion+"\x00"+g] = append(replaced[r.criterion+"\x00"+g], r)
+				continue
+			}
+		}
 		if r.change == recordRemoved && r.override {
 			if e, ok := overrideEvent(events, r.criterion); ok {
 				listed = append(listed, stateFinding(doc, RuleOverrideRemoved, Allow, "", r.criterion,
@@ -489,7 +525,6 @@ func gradeChanges(s Subject) []finding.Finding {
 	}
 
 	var out []finding.Finding
-	file := state.File(doc)
 	for _, g := range gaps {
 		if g.override {
 			out = append(out, stateFinding(doc, RuleOverrideUnrecorded, ratchet, s.Bar(), g.criterion,
@@ -501,7 +536,182 @@ func gradeChanges(s Subject) []finding.Finding {
 			fmt.Sprintf("grades of %s %s with no new grade event in the history: the state file was edited by hand", g.criterion, andList(g.changes)),
 			fmt.Sprintf("restore %s from the base, then record the verdict with cairn grade %q, or name one: cairn grade %q --override %s=<pass|fail|unknown|n/a> --reason WHY", file, doc, doc, g.criterion)))
 	}
-	return append(out, listed...)
+	blocks, redoListed := redoChanges(s, events, replaced, ratchet)
+	out = append(out, redone...)
+	out = append(out, blocks...)
+	out = append(out, listed...)
+	return append(out, redoListed...)
+}
+
+// groupOf is the content, item, prompt and judge of a grade key: the group
+// whose runs make one majority. false for a key of another shape.
+func groupOf(key string) (string, bool) {
+	parts, ok := splitKey(key)
+	if !ok {
+		return "", false
+	}
+	return strings.Join(parts[:4], "/"), true
+}
+
+// redoChanges checks the runs the change replaced against the new redo
+// events, and lists each redo event. replaced maps a criterion and a group
+// that still holds a record now to its runs removed: only grade --redo
+// removes a run and keeps its group, so each such group needs a new redo
+// event of its criterion, by someone, of its judge when the event names one.
+// The first such event of the criterion must say it replaced every run the
+// group held at the base, in run order, and no run of the group may remain
+// from the base, since a redo discards them all. A redo event may name more
+// runs than the change removed only after a grade event of its criterion in
+// the change, which stored the runs it then replaced. Every redo event needs
+// a grade event of its criterion after it: a redo that asked nothing again
+// would leave the criterion emptied. Each failure is a hand edit.
+//
+// See docs/architecture.md#the-ratchet-in-ci.
+func redoChanges(s Subject, events []state.Event, replaced map[string][]record, ratchet string) (blocks, listed []finding.Finding) {
+	doc := s.Change.Path
+	file := state.File(doc)
+	redoFix := func(id string) string {
+		return fmt.Sprintf("restore %s from the base, then replace the runs on record: cairn grade %q --criterion %s --redo", file, doc, id)
+	}
+	block := func(id, key, msg string) {
+		blocks = append(blocks, stateFinding(doc, RuleGradeUnrecorded, ratchet, s.Bar(), id+"\x00redo\x00"+key, msg, redoFix(id)))
+	}
+	// removed is, per redo event, the verdicts of the runs at the base it
+	// accounts for.
+	removed := map[int][]string{}
+	for _, key := range sortedKeys(replaced) {
+		runs := replaced[key]
+		id, group, _ := strings.Cut(key, "\x00")
+		judge := group[strings.LastIndex(group, "/")+1:]
+		at := -1
+		for i, e := range events {
+			if _, used := removed[i]; !used && isRedo(e) && e.Criterion == id && (e.Judge == "" || e.Judge == judge) {
+				at = i
+				break
+			}
+		}
+		var gone, kept []string
+		for _, b := range baseRuns(s.Base, id, group) {
+			if _, ok := s.Head.Grades[id][b.key]; ok {
+				kept = append(kept, b.run)
+			} else {
+				gone = append(gone, vocabulary(b.verdict))
+			}
+		}
+		var nums []string
+		for _, r := range runs {
+			p, _ := splitKey(r.key)
+			nums = append(nums, p[4])
+		}
+		word := "run"
+		if len(nums) > 1 {
+			word = "runs"
+		}
+		switch {
+		case at < 0:
+			block(id, group, fmt.Sprintf("%s %s of %s removed while runs of the same prompt and judge remain, with no new redo event: the state file was edited by hand", word, andList(nums), id))
+		case len(kept) > 0:
+			block(id, group, fmt.Sprintf("%s %s of %s removed beside run %s kept from the base: grade --redo discards every stored run, so the state file was edited by hand", word, andList(nums), id, andList(kept)))
+			removed[at] = gone
+		default:
+			removed[at] = gone
+		}
+	}
+	added := map[string]int{} // criterion and judge to the runs the change added
+	for _, r := range diffRecords(s.Base, s.Head) {
+		if p, ok := splitKey(r.key); ok && !r.override && r.change == recordAdded {
+			added[r.criterion+"\x00"+p[3]]++
+		}
+	}
+	for i, e := range events {
+		if !isRedo(e) {
+			continue
+		}
+		said := splitVerdicts(e.Replaced)
+		gone := removed[i]
+		graded := func(from, to int) bool {
+			for _, g := range events[from:to] {
+				if g.Event == state.EventGrade && g.By != "" && g.Criterion == e.Criterion && (e.Judge == "" || g.Judge == "" || g.Judge == e.Judge) {
+					return true
+				}
+			}
+			return false
+		}
+		switch {
+		case len(said) < len(gone) || !slices.Equal(said[:len(gone)], gone) || (len(said) > len(gone) && !graded(0, i)):
+			block(e.Criterion, strconv.Itoa(i), fmt.Sprintf("the redo event of %s says it replaced %s, but the change removed %s: the state file was edited by hand",
+				e.Criterion, orNothing(strings.Join(said, ", ")), orNothing(strings.Join(gone, ", "))))
+		case !graded(i+1, len(events)):
+			block(e.Criterion, strconv.Itoa(i), fmt.Sprintf("a redo event of %s with no grade event after it: the runs it replaced were not asked again, so the state file was edited by hand", e.Criterion))
+		}
+		msg := fmt.Sprintf("%s: runs replaced by %s on %s: %s", e.Criterion, e.By, e.Date, orNothing(e.Replaced))
+		if n := added[e.Criterion+"\x00"+e.Judge]; e.Judge != "" {
+			msg += fmt.Sprintf("; %s by %s in the change", plural(n, "new run"), e.Judge)
+		}
+		if e.Reason != "" {
+			msg += ": " + e.Reason
+		}
+		listed = append(listed, stateFinding(doc, RuleGradeRedone, Allow, "", e.Criterion+"\x00"+strconv.Itoa(i), msg, ""))
+	}
+	return blocks, listed
+}
+
+// isRedo says whether e is a redo event that names its criterion and who.
+func isRedo(e state.Event) bool {
+	return e.Event == state.EventRedo && e.By != "" && e.Criterion != ""
+}
+
+// baseRun is one run of a group stored at the base.
+type baseRun struct {
+	key, run, verdict string
+}
+
+// baseRuns are the runs of criterion id in group at the base, in run order.
+func baseRuns(base *state.Doc, id, group string) []baseRun {
+	if base == nil {
+		return nil
+	}
+	var out []baseRun
+	for k, v := range base.Grades[id] {
+		if g, ok := groupOf(k); ok && g == group {
+			out = append(out, baseRun{key: k, run: k[strings.LastIndex(k, "/")+1:], verdict: v.Verdict})
+		}
+	}
+	slices.SortFunc(out, func(a, b baseRun) int {
+		x, _ := strconv.Atoi(a.run)
+		y, _ := strconv.Atoi(b.run)
+		return x - y
+	})
+	return out
+}
+
+// splitVerdicts reads the replaced value of a redo event: verdicts joined by
+// ", ", each read through the vocabulary of a grade record.
+func splitVerdicts(s string) []string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		out = append(out, vocabulary(strings.TrimSpace(v)))
+	}
+	return out
+}
+
+// plural is "1 new run" or "2 new runs".
+func plural(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
+}
+
+// orNothing is s, or "nothing" when s is empty.
+func orNothing(s string) string {
+	if s == "" {
+		return "nothing"
+	}
+	return s
 }
 
 // diffRecords lists the grades and overrides that differ between base and
