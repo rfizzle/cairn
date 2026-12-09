@@ -98,7 +98,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 8: `corpus` discovery, loading, type resolution, index, edges
 
 - Size: L
-- Status: todo
+- Status: done
 - Depends on: 1, 2, 3, 5
 - Parallel with: 9
 - Touches: `internal/corpus` (planned)

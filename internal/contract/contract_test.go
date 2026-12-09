@@ -239,7 +239,9 @@ func TestFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set, err := Load(root, m, nil)
+	// The fixture lists the handbook pack. The pack package reads it and
+	// imports this one, so the test passes the layer without its items.
+	set, err := Load(root, m, []PackLayer{{Name: "handbook", File: ".cairn/packs/handbook/pack.toml"}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -87,7 +87,7 @@ internal/
   model/          cairn.toml to Model: bars, tiers, types, lifecycle
   pack/           pack.toml: resolvers, metadata sources, headers, rules
   contract/       contract files merged by layer, item hashes
-  corpus/         (planned) discovery, Document loading, type resolution, index
+  corpus/         discovery, Document loading, type resolution, index
   finding/        Finding, fingerprint, text, JSON and SARIF output
   rule/           (planned) the runner and the rule types
   state/          .cairn/docs/<path>.json, atomic sorted writes

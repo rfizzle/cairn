@@ -1,10 +1,9 @@
-# The model of the fixture corpus: a neutral engineering handbook. Contracts
-# and the handbook pack arrive with the items that read them.
+# The model of the fixture corpus: a neutral engineering handbook.
 [corpus]
 name                = "engineering-handbook"
 include             = ["**/*.md"]
 exclude             = ["README.md", "Drafts/**"]
-packs               = []
+packs               = ["handbook"]
 navigation_sections = ["Related", "See Also", "References"]
 
 [bars]
