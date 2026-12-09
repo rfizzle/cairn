@@ -249,25 +249,20 @@ func (b builder) aliases(p *params, key, id string) []string {
 	return []string{}
 }
 
+// checkCriterion reports a criterion whose section names no [[section]] id of
+// any contract, as a pattern rule's scope is reported. The shape of the key
+// is checked when the file is read.
+func (b builder) checkCriterion(it contract.Item) error {
+	id, ok := it.Fields["section"].(string)
+	if !ok {
+		return nil
+	}
+	p := &params{it: it, prefix: it.Kind, allowed: map[string]bool{}}
+	b.aliases(p, "section", id)
+	return errors.Join(p.errs...)
+}
+
 // sectionAliases returns the headings of the live [[section]] item id of c.
 func sectionAliases(c contract.Contract, id string) ([]string, bool) {
-	it, ok := c.Find(contract.KindSection, id)
-	if !ok {
-		return nil, false
-	}
-	switch v := it.Fields["match"].(type) {
-	case string:
-		return []string{v}, true
-	case []string:
-		return v, true
-	case []any:
-		var out []string
-		for _, x := range v {
-			if s, isStr := x.(string); isStr {
-				out = append(out, s)
-			}
-		}
-		return out, true
-	}
-	return nil, true
+	return c.SectionHeadings(id)
 }

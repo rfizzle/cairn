@@ -165,6 +165,33 @@ func TestCriterionHash(t *testing.T) {
 	}
 }
 
+// The section a criterion names is what the grader is shown, so it is in the
+// item hash: adding it, or naming another, makes the stored verdicts stale.
+func TestCriterionSectionIsInTheHash(t *testing.T) {
+	crit := func(extra string) string {
+		return "[[criterion]]\nid = \"c\"\nquestion = \"q\"\nevidence = \"e\"\npass_anchor = \"p\"\nfail_anchor = \"f\"\nbar = \"substance\"\n" + extra
+	}
+	hashOf := func(extra string) string {
+		set, err := load(t, map[string]string{"universal.toml": crit(extra)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		it, _ := set.For("standard").Find(KindCriterion, "c")
+		return it.Hash
+	}
+	whole, scope, other := hashOf(""), hashOf("section = \"scope\"\n"), hashOf("section = \"requirements\"\n")
+	if whole == scope || scope == other {
+		t.Fatalf("hashes %s, %s and %s: the section is not in the hash", whole, scope, other)
+	}
+	if hashOf("section = \"scope\"\n") != scope {
+		t.Fatal("the hash with a section is not stable")
+	}
+	// A description is still not in it.
+	if hashOf("section = \"scope\"\ndescription = \"d\"\n") != scope {
+		t.Fatal("a description changed the hash")
+	}
+}
+
 func TestMetadataAndSections(t *testing.T) {
 	set, err := load(t, map[string]string{
 		"universal.toml": "[metadata]\nversion = { required = true, bar = \"structure\" }\nlast_updated = { bar = \"structure\" }\n",
@@ -202,6 +229,8 @@ func TestErrors(t *testing.T) {
 		{"stray type file", map[string]string{"ghost.toml": ""}, "contracts/ghost.toml: \"ghost\" is not a type of cairn.toml"},
 		{"stray tier file", map[string]string{"tiers/gold.toml": ""}, "tiers/gold.toml: \"gold\" is not a tier of tiers.order"},
 		{"bad criterion key", map[string]string{"universal.toml": "[[criterion]]\nid = \"c\"\nquestion = \"q\"\nevidence = \"e\"\npass_anchor = \"p\"\nfail_anchor = \"f\"\nbar = \"substance\"\nextra = 1\n"}, "criterion.extra: unknown key"},
+		{"criterion section not an id", map[string]string{"universal.toml": "[[criterion]]\nid = \"c\"\nquestion = \"q\"\nevidence = \"e\"\npass_anchor = \"p\"\nfail_anchor = \"f\"\nbar = \"substance\"\nsection = \"Not An Id\"\n"}, "universal.toml:8: criterion.section: Not An Id is not a section id"},
+		{"criterion section not a string", map[string]string{"universal.toml": "[[criterion]]\nid = \"c\"\nquestion = \"q\"\nevidence = \"e\"\npass_anchor = \"p\"\nfail_anchor = \"f\"\nbar = \"substance\"\nsection = 3\n"}, "criterion.section: 3 is not a section id"},
 		{"syntax", map[string]string{"universal.toml": "[[rule]\n"}, "universal.toml:2"},
 	}
 	for _, tc := range cases {

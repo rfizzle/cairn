@@ -52,10 +52,11 @@ type disabled struct {
 var idRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
 // criterionKeys are the keys a criterion may have: the ones its hash covers,
-// and description, which it does not.
+// and description, which it does not. section is in the hash: it changes what
+// the grader is shown.
 var criterionKeys = map[string]bool{
 	"id": true, "question": true, "evidence": true, "pass_anchor": true,
-	"fail_anchor": true, "bar": true, "description": true,
+	"fail_anchor": true, "bar": true, "section": true, "description": true,
 }
 
 // reporter collects the errors of one file.
@@ -233,7 +234,12 @@ func buildItem(rep *reporter, kind string, fields map[string]any, line int, at f
 		}
 		sort.Strings(extra)
 		for _, k := range extra {
-			fail(k, "unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor and bar")
+			fail(k, "unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor, bar and section")
+		}
+		if v, set := fields["section"]; set {
+			if s, isStr := v.(string); !isStr || !idRE.MatchString(s) {
+				fail("section", "%v is not a section id (lower case letters, digits, hyphens and underscores): name a [[section]] item", v)
+			}
 		}
 	case KindSection, KindMetadata, KindHeader:
 	default:

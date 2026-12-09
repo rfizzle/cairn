@@ -88,6 +88,10 @@ func Prepare(set contract.Set, m model.Model, opts Options) (*Set, error) {
 		ids := map[string]bool{}
 		for _, it := range c.Items {
 			if it.Kind == contract.KindCriterion {
+				if err := b.checkCriterion(it); err != nil && !seen[err.Error()] {
+					seen[err.Error()] = true
+					errs = append(errs, err)
+				}
 				continue
 			}
 			r, err := b.build(it)

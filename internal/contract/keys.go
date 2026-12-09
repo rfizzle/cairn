@@ -69,7 +69,8 @@ Rules for the anchors:
 - Do not write a criterion for something a rule can check. A heading, a pattern, a field value or a link is a rule.
 - Use the highest bar for a criterion, because it costs a grade for each revision. Use ` + "`bar = \"none\"`" + ` for advice.
 - The evidence the grader returns must be a verbatim quote from the document. Say what kind of passage to quote.
-- Editing any of ` + "`question`, `evidence`, `pass_anchor`, `fail_anchor` or `bar`" + ` changes the item hash and makes the stored verdicts of that criterion stale.`},
+- When the property lives in one section, set ` + "`section`" + ` to the id of its ` + "`[[section]]`" + `. The grader is then shown that section's heading and body only, and a quote from anywhere else is not found, so the verdict reads ` + "`unknown`" + `. Write the question and the anchors about that section, not about the whole document. A document without the section is not graded for this criterion; the ` + "`section`" + ` rule reports the absence.
+- Editing any of ` + "`question`, `evidence`, `pass_anchor`, `fail_anchor`, `bar` or `section`" + ` changes the item hash and makes the stored verdicts of that criterion stale.`},
 }
 
 // FileKeys is the table of the keys of a contract file outside its items:
@@ -100,7 +101,7 @@ var FileKeys = []keys.Key{
 
 // CriterionKeys is the table of the keys of a [[criterion]] item.
 var CriterionKeys = []keys.Key{
-	{Path: "criterion", Type: keys.TableArray, Description: "A question a grader answers about the document. Every key not listed here is an error: `unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor and bar`. Criteria take no `message`, `fix` or `level`. Read \"Writing criteria and anchors\" above before writing one."},
+	{Path: "criterion", Type: keys.TableArray, Description: "A question a grader answers about the document. Every key not listed here is an error: `unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor, bar and section`. Criteria take no `message`, `fix` or `level`. Read \"Writing criteria and anchors\" above before writing one."},
 	{Path: "criterion.id", Type: "string", Default: "none", Required: "yes", Allowed: "lower case letters, digits, hyphens and underscores, starting with a letter",
 		Error:       "is required\n\"x\" is not an item id (lower case letters, digits, hyphens and underscores)\ncriterion \"x\" is defined twice in this file\n\"x\" is both disabled and defined in this file",
 		Description: "The criterion's name, unique among the criteria of a file.", Example: "\"value-derivation\""},
@@ -119,6 +120,9 @@ var CriterionKeys = []keys.Key{
 	{Path: "criterion.fail_anchor", Type: "string", Default: "none", Required: "yes", Allowed: "non-empty text",
 		Error:       "is required and may not be empty",
 		Description: "The typical failure, in the same terms as the pass anchor.", Example: "\"Requirements are listed with no value named.\""},
+	{Path: "criterion.section", Type: "string", Default: "none", Required: "no", Allowed: "the id of a `[[section]]` item of any contract",
+		Error:       "\"x\" is not a section id (lower case letters, digits, hyphens and underscores): name a [[section]] item\n\"x\" names no [[section]] id of any contract",
+		Description: "Grade this criterion against one section, not the whole document. The grader is shown that section's heading and body only, and the quote must come from them. A document without the section is not graded for this criterion. Changing it changes the item hash.", Example: "\"requirements\""},
 	{Path: "criterion.description", Type: "string", Default: "none", Required: "no", Allowed: "any text",
 		Description: "A note for people who read the contract. Not in the item hash.", Example: "\"Added after the first review round.\""},
 }

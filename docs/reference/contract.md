@@ -63,7 +63,8 @@ Rules for the anchors:
 - Do not write a criterion for something a rule can check. A heading, a pattern, a field value or a link is a rule.
 - Use the highest bar for a criterion, because it costs a grade for each revision. Use `bar = "none"` for advice.
 - The evidence the grader returns must be a verbatim quote from the document. Say what kind of passage to quote.
-- Editing any of `question`, `evidence`, `pass_anchor`, `fail_anchor` or `bar` changes the item hash and makes the stored verdicts of that criterion stale.
+- When the property lives in one section, set `section` to the id of its `[[section]]`. The grader is then shown that section's heading and body only, and a quote from anywhere else is not found, so the verdict reads `unknown`. Write the question and the anchors about that section, not about the whole document. A document without the section is not graded for this criterion; the `section` rule reports the absence.
+- Editing any of `question`, `evidence`, `pass_anchor`, `fail_anchor`, `bar` or `section` changes the item hash and makes the stored verdicts of that criterion stale.
 
 ## Rule types
 
@@ -273,7 +274,7 @@ Used in a pack file only: a `header` rule written without `type`. It takes the k
 
 ### `[[criterion]]`
 
-A question a grader answers about the document. Every key not listed here is an error: `unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor and bar`. Criteria take no `message`, `fix` or `level`. Read "Writing criteria and anchors" above before writing one.
+A question a grader answers about the document. Every key not listed here is an error: `unknown key; a criterion has id, question, evidence, pass_anchor, fail_anchor, bar and section`. Criteria take no `message`, `fix` or `level`. Read "Writing criteria and anchors" above before writing one.
 
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
@@ -283,6 +284,7 @@ A question a grader answers about the document. Every key not listed here is an 
 | `criterion.evidence` | string | none | yes | non-empty text | Tells the grader which passage to quote as evidence. Example: `"Quote one requirement and the value it names."`. |
 | `criterion.pass_anchor` | string | none | yes | non-empty text | What a document that passes visibly has. Example: `"Each requirement links the value it follows."`. |
 | `criterion.fail_anchor` | string | none | yes | non-empty text | The typical failure, in the same terms as the pass anchor. Example: `"Requirements are listed with no value named."`. |
+| `criterion.section` | string | none | no | the id of a `[[section]]` item of any contract | Grade this criterion against one section, not the whole document. The grader is shown that section's heading and body only, and the quote must come from them. A document without the section is not graded for this criterion. Changing it changes the item hash. Example: `"requirements"`. |
 | `criterion.description` | string | none | no | any text | A note for people who read the contract. Not in the item hash. Example: `"Added after the first review round."`. |
 
 ## Errors
@@ -361,6 +363,7 @@ The message each key gives when its value is wrong. `validate` prints it as `fil
 | `criterion.evidence` | is required and may not be empty |
 | `criterion.pass_anchor` | is required and may not be empty |
 | `criterion.fail_anchor` | is required and may not be empty |
+| `criterion.section` | "x" is not a section id (lower case letters, digits, hyphens and underscores): name a [[section]] item<br>"x" names no [[section]] id of any contract |
 
 ## Minimal contract
 

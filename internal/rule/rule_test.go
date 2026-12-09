@@ -412,6 +412,7 @@ func TestPrepareErrors(t *testing.T) {
 		{"section without match", "standard.toml", "[contract]\ntype = \"standard\"\n[[section]]\nid = \"s\"\nrequired = true\nbar = \"none\"\n", "section.match: is required"},
 		{"required and forbidden", "standard.toml", "[contract]\ntype = \"standard\"\n[[section]]\nid = \"s\"\nmatch = \"S\"\nrequired = true\nforbidden = true\nbar = \"none\"\n", "both required and forbidden"},
 		{"order names nothing", "standard.toml", "[contract]\ntype = \"standard\"\n[[rule]]\nid = \"o\"\ntype = \"section\"\norder = [\"a\", \"b\"]\nbar = \"none\"\n", `rule.order: "a" names no [[section]] id of any contract`},
+		{"criterion section names nothing", "universal.toml", "[[criterion]]\nid = \"c\"\nquestion = \"q\"\nevidence = \"e\"\npass_anchor = \"p\"\nfail_anchor = \"f\"\nsection = \"nope\"\nbar = \"none\"\n", `criterion.section: "nope" names no [[section]] id of any contract`},
 		{"field without field", "universal.toml", "[[rule]]\nid = \"f\"\ntype = \"field\"\nrequired = true\nbar = \"none\"\n", "rule.field: is required"},
 		{"link check", "universal.toml", "[[rule]]\nid = \"l\"\ntype = \"link\"\ncheck = \"dangling\"\nbar = \"none\"\n", `rule.check: "dangling" is not`},
 		{"unique field", "universal.toml", "[[rule]]\nid = \"u\"\ntype = \"unique\"\nfield = \"title\"\nbar = \"none\"\n", `rule.field: "title" is not h1 or metadata:<field>`},

@@ -129,6 +129,31 @@ func (c Contract) Find(kind, id string) (Item, bool) {
 	return Item{}, false
 }
 
+// SectionHeadings returns the headings, the aliases of its match key, of the
+// live [[section]] item id. ok is false when the contract has no such item;
+// the list is nil when the item names no heading.
+func (c Contract) SectionHeadings(id string) (headings []string, ok bool) {
+	it, ok := c.Find(KindSection, id)
+	if !ok {
+		return nil, false
+	}
+	switch v := it.Fields["match"].(type) {
+	case string:
+		return []string{v}, true
+	case []string:
+		return v, true
+	case []any:
+		var out []string
+		for _, x := range v {
+			if s, isStr := x.(string); isStr {
+				out = append(out, s)
+			}
+		}
+		return out, true
+	}
+	return nil, true
+}
+
 // Set is the merged contract of every type in a model, and of the fallback
 // type.
 type Set struct {
