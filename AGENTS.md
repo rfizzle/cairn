@@ -85,7 +85,7 @@ internal/
   markdown/       line scanner: headers, H1, sections, links, tables
   gitx/           the Git interface, exec implementation, fake, gitfs
   model/          cairn.toml to Model: bars, tiers, types, lifecycle
-  pack/           (planned) pack.toml: resolvers, metadata sources, headers, rules
+  pack/           pack.toml: resolvers, metadata sources, headers, rules
   contract/       contract files merged by layer, item hashes
   corpus/         (planned) discovery, Document loading, type resolution, index
   finding/        Finding, fingerprint, text, JSON and SARIF output

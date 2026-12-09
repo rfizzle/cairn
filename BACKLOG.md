@@ -68,7 +68,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 5: `pack` loader, metadata sources, resolvers, suites
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 1, 2
 - Parallel with: 6, 7
 - Touches: `internal/pack`, `internal/pack/packtest` (planned)
