@@ -493,7 +493,7 @@ A trial graded real documents with a real model and compared the results with an
 ## Item 34b: `grade` plans, prints and counts an `n/a` criterion
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 34a
 - Parallel with: 34c, 34d, 34e
 - Touches: `internal/cli/grade.go` (`--dry-run` shows `n/a`; `--request` writes no file and counts it in "not asked"; `--fresh` and `--criterion` do not ask it; the exit code ignores it; the summary line), `testdata/golden/grade/*`, `docs/architecture.md` (8: the exec table's Skip row, the file transport)

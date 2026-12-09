@@ -944,7 +944,8 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 				code = ExitUsage
 			}
 		}
-		if (c.hasRead && c.read.Verdict != bar.GradePass) || c.absent {
+		// A criterion that does not apply is met, as check reads it.
+		if (c.hasRead && c.read.Verdict != bar.GradePass && c.read.Verdict != bar.GradeNA) || c.absent {
 			code = max(code, ExitFail)
 		}
 	}
@@ -1110,10 +1111,10 @@ func boundedUsage(u judge.Usage) judge.Usage {
 
 // gradeCounts are the totals of one document's report.
 type gradeCounts struct {
-	pass, fail, unknown, calls, reused, skipped, absent, rejected int
-	promptTokens, completionTokens                                int
-	cost                                                          *big.Rat // nil when no call reported one
-	file                                                          bool     // the calls were response files accepted
+	pass, fail, unknown, calls, reused, skipped, absent, na, rejected int
+	promptTokens, completionTokens                                    int
+	cost                                                              *big.Rat // nil when no call reported one
+	file                                                              bool     // the calls were response files accepted
 }
 
 // add counts one criterion: its verdict, the calls made for it, and the
@@ -1122,6 +1123,7 @@ type gradeCounts struct {
 func (n *gradeCounts) add(c gradeCall) {
 	if c.na != "" {
 		// A criterion that does not apply is neither graded nor reused.
+		n.na++
 		return
 	}
 	switch {
@@ -1171,6 +1173,9 @@ func (n gradeCounts) String() string {
 	}
 	if n.absent > 0 {
 		s += fmt.Sprintf(", %d not graded", n.absent)
+	}
+	if n.na > 0 {
+		s += fmt.Sprintf(", %d not applicable", n.na)
 	}
 	if n.rejected > 0 {
 		s += fmt.Sprintf(", %d rejected", n.rejected)
@@ -1466,7 +1471,7 @@ func anchorEcho(it contract.Item, quote string) string {
 // nothing.
 func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 	var b strings.Builder
-	var calls, reused, skipped, absent int
+	var calls, reused, skipped, absent, na int
 	var shown *gradeCall
 	for i, p := range plans {
 		if i > 0 {
@@ -1483,6 +1488,9 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 			case c.absent:
 				absent++
 				fmt.Fprintf(&b, "  %-8s %s   %s\n", labelAbsent, c.item.ID, c.absentNote())
+			case c.na != "":
+				na++
+				fmt.Fprintf(&b, "  %-8s %s   %s\n", labelNA, c.item.ID, c.na)
 			case len(c.reqs) == 0:
 				reused++
 				fmt.Fprintf(&b, "  %-8s %s   %s, graded on %s by %s%s\n", labelReuse, c.item.ID, c.read.Verdict, printable(c.read.Date), printable(c.who), c.runsNote())
@@ -1508,6 +1516,9 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 	}
 	if absent > 0 {
 		fmt.Fprintf(&b, ", %d not graded", absent)
+	}
+	if na > 0 {
+		fmt.Fprintf(&b, ", %d not applicable", na)
 	}
 	b.WriteString("; a dry run runs nothing and writes nothing\n")
 	if r.g.showPrompt && shown != nil {
@@ -1582,7 +1593,7 @@ func (r *gradeRun) writeRequests(plans []*gradePlan, dir string) error {
 		req  judge.Request
 	}
 	var files []written
-	var reused, skipped, absent int
+	var reused, skipped, absent, na int
 	for _, p := range plans {
 		for _, c := range p.calls {
 			switch {
@@ -1590,6 +1601,8 @@ func (r *gradeRun) writeRequests(plans []*gradePlan, dir string) error {
 				skipped++
 			case c.absent:
 				absent++
+			case c.na != "":
+				na++
 			case len(c.reqs) == 0:
 				reused++
 			}
@@ -1604,6 +1617,9 @@ func (r *gradeRun) writeRequests(plans []*gradePlan, dir string) error {
 	notAsked := fmt.Sprintf("%d reused, %d skipped", reused, skipped)
 	if absent > 0 {
 		notAsked += fmt.Sprintf(", %d not graded", absent)
+	}
+	if na > 0 {
+		notAsked += fmt.Sprintf(", %d not applicable", na)
 	}
 	if len(files) == 0 {
 		fmt.Fprintf(&b, "nothing to ask: %s; no request written\n", notAsked)
@@ -1789,6 +1805,8 @@ func (r *gradeRun) match(p *gradePlan, resp judge.Response, echo judge.FileEcho)
 			return judge.Request{}, fmt.Errorf("an override for the content now decides %s: give --fresh to accept a run anyway", id)
 		case c.absent:
 			return judge.Request{}, fmt.Errorf("%s: %s", id, c.absentNote())
+		case c.na != "":
+			return judge.Request{}, fmt.Errorf("%s does not apply to the document, so no request was written for it (%s)", id, c.na)
 		case len(c.reqs) == 0:
 			return judge.Request{}, fmt.Errorf("%s has the runs asked for the content now; give --runs or --fresh as the request was written with", id)
 		}

@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.19 | Draft | 2026-12-09 |
+| 0.20 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -642,6 +642,7 @@ The judge is never the agent that drafted the text. Two transports carry the sam
 | Step | What happens |
 |------|--------------|
 | Skip | A criterion with an override for the content now is not asked, since the override decides whatever the judge says; it is printed as `skip` with who overrode it. `--fresh` asks anyway, and the override still decides. |
+| Skip (not applicable) | A criterion whose `applies_when` test finds no subject in the document now (see [Not applicable](#not-applicable)) is never asked and nothing is stored for it, whatever `--fresh`, `--runs` or `--criterion` say. It is printed as `n/a` with why, counted as `N not applicable`, and met for the exit code. An override for the content now is checked first and decides. |
 | Reuse | A criterion with at least as many runs stored for the content, item hash, prompt hash and pinned judge as `--runs` asks (default 1) is not asked again; it is printed as `reused`. With no pin, the runs of the first judge in key order count. When fewer are stored, only the missing run numbers are asked. |
 | Call | The command in `judge.exec.command` runs once per criterion, one at a time, without a shell, from the repository root. A program with a `/` that is not absolute is read from the root. |
 | Environment | The command gets `PATH` (and `SYSTEMROOT` on Windows) and the variables named in `judge.exec.env`, nothing else. The model file holds names only; no value is printed, stored or put in an error. |
@@ -653,9 +654,9 @@ The judge is never the agent that drafted the text. Two transports carry the sam
 
 `--runs <n>` (default 1, at most 5; anything else exits 2) asks the judge until each criterion has `n` runs for the current content, item, prompt and judge, storing each under its run number. The majority decides, and a split such as one pass and one fail reads `unknown`, as the reader of the cache says (see "Bar verdict"). `--fresh` adds exactly one run, the next number after the highest stored, even when enough exist: it is the way out of a stored `unknown`, and it cannot be given with `--runs`. A rejected run stores nothing and is not a run: the next `--runs` asks for it again. Neither flag goes with `--override`. Both need `judge.exec.model`, under every transport and with `--dry-run`: runs are counted per judge, so unpinned runs that name different judges would never make one majority, and `grade` refuses them with exit 2.
 
-`--dry-run` prints, for each criterion, whether it would be asked (with the runs) or reused or skipped and the size of its prompt, then the number of calls. It runs no command and writes nothing; `--show-prompt` adds the first prompt it would send.
+`--dry-run` prints, for each criterion, whether it would be asked (with the runs) or reused or skipped or `n/a` (with why) and the size of its prompt, then the number of calls. It runs no command and writes nothing; `--show-prompt` adds the first prompt it would send.
 
-Exit codes: 0 when every criterion graded or reused passed; 1 when any is `fail` or `unknown`; 2 for a usage or configuration error, or when any call was rejected.
+Exit codes: 0 when every criterion graded or reused passed (a criterion that does not apply counts as met); 1 when any is `fail` or `unknown`; 2 for a usage or configuration error, or when any call was rejected.
 
 The command is a repository file. [`examples/judge-wrapper.sh`](../examples/judge-wrapper.sh) is a neutral example of the protocol with a placeholder where the model tool goes.
 
@@ -665,10 +666,10 @@ The file transport hands the requests to a grader the tool does not run, and tak
 
 | Step | What happens |
 |------|--------------|
-| `--request <dir>` | Writes each request a run would send to a file of its own, as the exec judge would send it, and prints the files with one instruction: the grader must be a fresh context that did not write the document. It runs no judge and writes no state. The directory must be empty or new, and must not be the repository root, inside `.cairn/`, or a directory that holds a document or lies beside or under one; the test is on the path as given, without resolving symbolic links. A plan that asks nothing writes nothing. A difference from the type's `calibrated_with` is printed as a warning, since nothing is asked yet. |
+| `--request <dir>` | Writes each request a run would send to a file of its own, as the exec judge would send it, and prints the files with one instruction: the grader must be a fresh context that did not write the document. It runs no judge and writes no state. The directory must be empty or new, and must not be the repository root, inside `.cairn/`, or a directory that holds a document or lies beside or under one; the test is on the path as given, without resolving symbolic links. A plan that asks nothing writes nothing; a criterion that does not apply gets no file and is counted among those not asked (`1 not applicable`). A difference from the type's `calibrated_with` is printed as a warning, since nothing is asked yet. |
 | Response file | The response object of "The request and the response", with `item_hash`, `prompt_hash` and `run` copied from the request as well. |
 | `--accept <file>...` | Reads each file, never following a symbolic link at the name given, never a device or pipe, through an `os.Root` when it lies inside the repository, and at most 64 KiB, as from a command. It builds every request again from the document and contract now; nothing in a file is trusted for the text, the quotable text, a hash or the prompt. A response is matched to a request by criterion, content hash, item hash, prompt hash and run, then passes every check of a response from the exec judge, the pin included, and the quote is looked for in the text the rebuilt request carries (the section for a section criterion). |
-| Refusal | A file for another content, an unknown criterion or one this run does not ask, a criterion or prompt changed since the request, a run not asked, a second file for one run (of two, the first that passes the checks is kept), or one too large or malformed, is refused: it stores nothing, writes no event, and the other files are stored. Exit 2 when any file was refused. |
+| Refusal | A file for another content, an unknown criterion or one this run does not ask (a criterion that does not apply to the document is refused as such), a criterion or prompt changed since the request, a run not asked, a second file for one run (of two, the first that passes the checks is kept), or one too large or malformed, is refused: it stores nothing, writes no event, and the other files are stored. Exit 2 when any file was refused. |
 | Store | As a run stores: the same record under the same key, the same `grade` event per criterion, and the calibration gate with `--uncalibrated` exactly as for a run. The record differs from the exec judge's only in `transport = "file"`, which `ci` shows as `(file)`. |
 
 What the file transport does not prove: the tool cannot tell whether a response was written by a fresh context or by the agent that wrote the document. It applies the same mechanical checks as to any response, and they show only that the answer is well formed, names the pinned judge when one is set, and quotes the document. The control is review of the state change: a reviewer who sees `transport = "file"` on a document the same agent wrote asks who graded.

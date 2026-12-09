@@ -1,0 +1,18 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (exec), prompt sha256:c692816fca44…
+
+universal
+  ask      single-purpose   whole document, a prompt of 8233 characters
+
+tier: canonical
+  ask      reusable   whole document, a prompt of 8204 characters
+
+type: standard
+  ask      value-derivation   whole document, a prompt of 8254 characters
+  ask      prescriptive-precision   whole document, a prompt of 8317 characters
+  n/a      citation-form   not applicable: nothing in the body matches (?i)\b(PCI[ -]DSS|NIST)\b
+
+would make 4 calls, 0 reused, 1 not applicable; a dry run runs nothing and writes nothing
