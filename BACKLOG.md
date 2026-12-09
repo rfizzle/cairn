@@ -339,7 +339,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 30: `--tolerate` that has no effect says so
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 27, 28, 29, 31
 - Touches: `internal/bar/attest.go` (`Outcome` gains `Notes`), `internal/cli/attest.go` (`writeAttest`), `testdata/golden/attest/tolerate-noop.txt` (planned)

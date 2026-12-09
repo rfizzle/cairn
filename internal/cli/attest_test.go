@@ -219,6 +219,20 @@ func TestAttestRefusesOnFindingsUnlessTolerated(t *testing.T) {
 	golden(t, "attest/tolerated.state.json", readState(t, root, testing_))
 }
 
+func TestAttestSaysATolerateHasNoEffect(t *testing.T) {
+	root := handbook(t, true)
+	withPlaceholders(t, root, 2)
+	code, out, errOut := run(t, root, "attest", testing_, "--bar", "structure",
+		"--tolerate", "placeholder=3", "--tolerate", "empty-section=1", "--reason", "owners named next quarter")
+	if code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	golden(t, "attest/tolerate-noop.txt", []byte(out))
+	if d, err := state.Load(root, testing_); err != nil || d.Bars.Level["structure"].Tolerated["placeholder"] != 2 {
+		t.Errorf("state = %+v, %v", d, err)
+	}
+}
+
 func TestAttestTolerancesLowerButNeverRise(t *testing.T) {
 	root := handbook(t, true)
 	withPlaceholders(t, root, 2)

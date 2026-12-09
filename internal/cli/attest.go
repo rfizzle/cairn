@@ -259,6 +259,9 @@ func writeAttest(w io.Writer, d *corpus.Document, out bar.Outcome) error {
 	for _, r := range out.Refusals {
 		lines = append(lines, "refused: "+r)
 	}
+	for _, s := range out.Notes {
+		lines = append(lines, "note: "+s)
+	}
 	if out.Attested {
 		at := out.Doc.Bars.Level[out.Bar]
 		lines = append(lines, fmt.Sprintf("%s: PASS, attested by %s on %s; tolerated: %s",

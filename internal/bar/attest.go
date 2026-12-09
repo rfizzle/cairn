@@ -45,6 +45,9 @@ type Outcome struct {
 	// Refusals are the reasons, beside the failing findings, why a
 	// tolerance could not be recorded: one sentence each, in rule order.
 	Refusals []string
+	// Notes say which --tolerate entries changed nothing, and why: one
+	// sentence each, in rule order, without the "note:" label.
+	Notes []string
 	// Doc is the new state of the document when Attested.
 	Doc *state.Doc
 }
@@ -85,7 +88,21 @@ func Attest(st *state.Doc, req Request) (Outcome, error) {
 	in.Tolerated = nil
 	n := counts(in)
 	recorded := map[string]int{}
-	var refusals []string
+	var refusals, notes []string
+	for _, id := range sortedKeys(req.Tolerate) {
+		asked := req.Tolerate[id]
+		c, has := ceil[id]
+		switch {
+		case n[id] == 0:
+			notes = append(notes, fmt.Sprintf("--tolerate %s=%d has no effect: the rule has no findings at %s", id, asked, req.Bar))
+		case !tolerableRule(in, id):
+			notes = append(notes, fmt.Sprintf("--tolerate %s=%d has no effect: its findings cannot be tolerated", id, asked))
+		case has && n[id] <= c:
+			notes = append(notes, fmt.Sprintf("--tolerate %s=%d has no effect: an attestation already tolerates up to %d", id, asked, c))
+		case asked > n[id]:
+			notes = append(notes, fmt.Sprintf("--tolerate %s=%d has no effect beyond the real count: the rule has %d findings and the tolerance is recorded at that count", id, asked, n[id]))
+		}
+	}
 	for _, id := range sortedKeys(n) {
 		if !tolerableRule(in, id) {
 			continue
@@ -108,7 +125,7 @@ func Attest(st *state.Doc, req Request) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	out := Outcome{Result: res, Refusals: refusals}
+	out := Outcome{Result: res, Refusals: refusals, Notes: notes}
 	if !res.Pass {
 		return out, nil
 	}
@@ -146,7 +163,9 @@ func Adopt(st *state.Doc, req Request) (Outcome, error) {
 		}
 	}
 	req.By, req.Reason = AdoptionBy, AdoptionReason
-	return Attest(st, req)
+	out, err := Attest(st, req)
+	out.Notes = nil // the tolerances were not asked for, so none can be idle
+	return out, err
 }
 
 // checkTolerate refuses a --tolerate that names something other than a rule
