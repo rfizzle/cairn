@@ -169,7 +169,7 @@ Drift is contained in the same spirit. Only the documents that directly cite a c
 
 ## Requirements
 
-Python 3.11 or later. The core uses the standard library only.
+Python 3.11 or later. The core uses the standard library only. The package will be published as `cairn-docs`; the command is `cairn`.
 
 ## Documentation
 

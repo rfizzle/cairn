@@ -4,7 +4,7 @@
 |---------|--------|--------------|
 | 0.1 | Draft | 2026-12-09 |
 
-Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is a Python package with no dependencies outside the standard library (Python 3.11 or later). It keeps no server, no index, and no database.
+Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is a Python package (distribution name `cairn-docs`, because `cairn` is taken on PyPI; the command is `cairn`) with no dependencies outside the standard library (Python 3.11 or later). It keeps no server, no index, and no database.
 
 ## Thesis
 
@@ -343,7 +343,9 @@ A pin records which revision of the upstream the dependent was written against.
 | Derived from git | No state | Git knows when the dependent was edited, not what the author read; this is date-based "alignment risk", which produces flags and no action |
 | **Per-document JSON in `.cairn/docs/<path>.json`**, mirroring the document tree | Committed with the document; one file per document, so parallel authors rarely conflict; human-readable | One small file per document |
 
-Author effort: none to discover an edge. `cairn confirm <doc>` pins every upstream at its current revision; `attest` runs it for unpinned edges. When a document is adopted, each of its edges is pinned to the upstream's current revision: the document is declared in sync at that point and drift is tracked from there.
+State files are written to merge well: keys in sorted order, one entry per line, a trailing newline, and no timestamps beyond the dates the design needs. Two branches that touch different pins or different rules of the same document then change different lines. Committed state files are the main source of merge conflicts in comparable tools, so this format is part of the design, not a detail.
+
+Author effort: none to discover an edge. `cairn confirm <doc> --upstream <path>` pins one upstream at its current revision. `attest` pins edges that have no pin yet, which are new links and not suspect ones. When a document is adopted, each of its edges is pinned to the upstream's current revision: the document is declared in sync at that point and drift is tracked from there.
 
 ## 4. Drift model
 
@@ -383,7 +385,7 @@ Second-order drift is handled by construction. Each hop is a recorded human deci
 | Failure mode | Check |
 |--------------|-------|
 | Cosmetic upstream edit flags every dependent | Only authoritative sections are hashed, after normalisation. Residual: rewording inside an authoritative section. The upstream author may run `cairn confirm --dependents <upstream> --note "editorial"`, which re-pins all dependents in their name. Recorded and listed in the sweep. |
-| Rubber-stamp confirm | `confirm` on a suspect edge requires `--note`. At the dependent's next `grade`, the criterion `upstream-agreement` receives the upstream's changed passages as context. |
+| Rubber-stamp confirm | `confirm` clears one edge at a time by default and requires `--note` on a suspect edge. At the dependent's next `grade`, the criterion `upstream-agreement` receives the upstream's changed passages as context. |
 | Substantive change without a version bump | `unbumped-change` on the upstream, from pins alone. |
 | Hub document with forty dependents | Real work, not noise. Drift never blocks CI (section 5); the sweep lists suspect documents by recorded author. |
 | Dependents that are rarely edited never see the finding | The sweep carries `drift-suspect` for every attested document, addressed to its recorded author. `impact` shows the upstream author the list before they commit. |
@@ -395,7 +397,8 @@ Second-order drift is handled by construction. Each hop is a recorded human deci
 
 | Command | Writes | Use when |
 |---------|--------|----------|
-| `cairn confirm <doc> [--upstream <path>] [--note]` | New pin | The document still agrees, with or without an edit |
+| `cairn confirm <doc> --upstream <path> [--note]` | New pin for that one edge | The document still agrees with that upstream, with or without an edit |
+| `cairn confirm <doc> --all-upstreams --note "…"` | New pins for every suspect edge of the document | Rare. Clearing everything at once is how suspect marks get rubber-stamped in comparable tools, so it needs the explicit flag and a note, and the sweep lists each use |
 | `cairn deviate <doc> --upstream <path> --reason "…"` | `deviation` on the pin | The document intentionally differs |
 | Fix the link | Nothing | `broken`, `retired` |
 
@@ -546,6 +549,15 @@ The fingerprint is `sha256(doc_id, rule_id, section, matched_text)`: no line num
 
 Deterministic only. One job: `cairn ci --base <ref>`. It runs the ratchet (section 5), the contract-change report when contracts changed, and exits non-zero on any `block`. It never calls a judge.
 
+The ratchet reads `cairn.toml` and the contracts from the base ref, not from the change under test. A change therefore cannot weaken a rule and pass under the weaker rule in the same step. The contract-change report is the part that reads the new contract, and it only warns.
+
+| Change contains | Judged against | Effect |
+|-----------------|----------------|--------|
+| Documents only | Base contract | The normal case |
+| Contract only | New contract, as warnings across the corpus | The author sees what the new contract would flag before merging |
+| Contract tightened and documents fixed together | Base contract for the ratchet; new contract for the report | Passes if the documents do not regress under the old rules |
+| Contract relaxed and a document that relies on the relaxation | Base contract | Blocked. Merge the contract change first, then the document. Two steps is the price of not being able to lower the bar and step over it at once |
+
 ## 8. Grader interface
 
 ### A fresh judge
@@ -622,7 +634,7 @@ keywords = ["SemVer", "semantic version"]
 
 | Command | Does | Writes |
 |---------|------|--------|
-| `cairn check <paths \| --changed> [--bar b] [--type t] [--format text\|json\|sarif]` | Rules, drift states, grade lookup, bar verdict | Nothing |
+| `cairn check <paths \| --changed> [--bar b] [--type t] [--explain] [--format text\|json\|sarif]` | Rules, drift states, grade lookup, bar verdict. `--explain` adds, for each rule and criterion, the contract layer and file it came from, whether a lower layer replaced or disabled it, and the pattern that resolved the type | Nothing |
 | `cairn attest <doc> --bar b [--tolerate rule=n --reason …] [--by …]` | Check, then record the bar met | State file |
 | `cairn attest <doc> --lower-to <b\|none> --by … --reason …` | Record a lowering | State file |
 | `cairn grade <doc> [--request \| --accept f \| --judge x \| --override … \| --fresh]` | Grading request and response handling | State file |
@@ -633,7 +645,7 @@ keywords = ["SemVer", "semantic version"]
 | `cairn fix <doc> [--rule r]` | Apply named, reversible fixes (link syntax, header order). Never body prose | The document, on request |
 | `cairn adopt <patterns>` | For the documents that match the paths or globs given (for example `cairn adopt "Standards/**"`): pins at current, `structure` attestations with legacy tolerances | All of the above |
 | `cairn ci --base <ref>` | Section 5 and 7 | Nothing |
-| `cairn sweep` | Whole-corpus report: suspect documents by author, retired upstreams, stale attestations, attestations behind the contract, lowerings and tolerances of the period, age info for zero-upstream documents | Nothing |
+| `cairn sweep` | Whole-corpus report: suspect documents by author, retired upstreams, stale attestations, attestations behind the contract, lowerings and tolerances of the period, tolerances that are higher than the current finding count and can be lowered, uses of `confirm --all-upstreams`, age info for zero-upstream documents | Nothing |
 | `cairn calibrate <type>`, `cairn authorities {suggest, pin}` | Sections 8 and 9 | Calibration report; registry pins |
 
 ### Where the agent meets it
