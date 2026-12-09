@@ -236,7 +236,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 21: library shape: `target`, `[[require]]`, `check --library`
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 18, 20
 - Parallel with: 22
 - Touches: `internal/model` (keys, validation, key table rows), `internal/library` (new), `internal/bar` (`Standing`), `internal/cli/check.go` (`--library`), `testdata/handbook/.cairn/cairn.toml`, `testdata/golden/check/library-*`, `docs/architecture.md` (1, 5, 10), `docs/vision.md` (Vocabulary), `README.md`, `docs/reference/cairn-toml.md` (regenerated) (planned)

@@ -45,6 +45,8 @@ Cairn checks quality and tracks drift. It does not manage a workflow: it does no
 | **Contract** | One file per type. It holds the metadata schema, the required sections, the rules, and the criteria. It inherits universal criteria and its tier's criteria. |
 | **Criterion** | One question with a pass example and a fail example. The answer is pass, fail or unknown, with a quoted passage. |
 | **Bar** | A named level of quality, defined in the model. A higher bar includes the lower ones. A typical pair is `structure` (script checks only) and `substance` (adds the criteria and no unresolved drift). |
+| **Target** | The bar a type aims for, set in the model. It is advice for reports: it never blocks a document and is never a finding. |
+| **Required document** | A type the library must hold, with a least and a most number of documents. `cairn check --library` fails when the count is outside the range; retired documents do not count. |
 | **Ratchet** | Cairn records each bar a document has met. A new document has met none, so nothing blocks it. A later change may not take it below a bar it has met. |
 | **Finding** | One problem in one document, with an owner and a proposed fix. |
 | **Tolerance** | A finding count that a named person accepted for one document and one rule, with a reason. It can only shrink. This is how existing debt waits without blocking new work. |

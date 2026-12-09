@@ -97,7 +97,8 @@ internal/
   rule/           the runner and the rule types
   state/          .cairn/docs/<path>.json, atomic sorted writes
   drift/          (planned) pins, edge states, norm_hash, impact
-  bar/            bar verdicts, attest, tolerances, the ratchet
+  bar/            bar verdicts, attest, tolerances, the ratchet, standing against a target
+  library/        the [[require]] check over document counts
   judge/          (planned) grading request and response, validation, registry
   judge/llmjudge/ (planned, behind the build tag llm) the llm-library judge
   cli/            one file per command (check, types, brief, validate, impact, attest, adopt, ci, version); the only assembler

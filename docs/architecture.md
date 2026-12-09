@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.5 | Draft | 2026-12-09 |
+| 0.6 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -134,6 +134,29 @@ match = { h1_regex = '^Runbook: ' }
 | `may_reference` | Optional. If present, narrows the tier rule to the listed types. |
 | `navigation_sections` | Links under these H2 headings are `related` edges: resolved, not drift-tracked. Headings compare without regard to case or surrounding space. |
 | `match` | Directory, filename glob, H1 prefix. See section 2. |
+
+### Library shape: `target` and `[[require]]`
+
+Two optional additions say what the library as a whole should look like. A repository with neither behaves as before.
+
+```toml
+[types.principle]
+tier   = "foundational"
+match  = { directory = "Principles" }
+target = "substance"          # the bar this type aims for
+
+[[require]]
+type = "charter"
+min  = 1                      # default 1
+max  = 1                      # optional; absent means no upper limit
+```
+
+| Key | Rule the core applies |
+|-----|-----------------------|
+| `types.<name>.target` | A name in `bars.order`. Allowed on any type. A target is advice: it is never a finding and never blocks. `cairn validate` warns (`target-without-contract`) when no contract item of the type sits at that bar. |
+| `[[require]]` `type`, `min`, `max` | `type` is defined under `[types]` and appears once. `min` is 0 or more, default 1. `max`, when given, is at least `min` and at least 1. `min = 1, max = 1` is exactly one. Retired documents do not count. |
+
+`cairn check --library` counts the documents of each required type and raises two findings in the layer `library`, both errors with no bar: `required-missing` below `min` and `required-excess` above `max`. The command exits 1 on either. `cairn ci` does not read `[[require]]`: a project that wants the gate in CI runs `cairn check --library` there. `cairn validate` checks the keys, never the counts.
 
 ### Per-type contract: `.cairn/contracts/<type>.toml`
 
@@ -421,6 +444,10 @@ Second-order drift is handled by construction. Each hop is a recorded human deci
 
 This is the gate. It has three parts: a **bar** is a named set of rules and criteria; an **attestation** is a recorded statement that a document met a bar at a revision; the **ratchet** is the CI rule that a change may not take a document below a bar it has met.
 
+### A target bar is advice, not a gate
+
+A type may name a `target` bar. The standing of a document against it is one of none, below, met or above, from the highest bar its state records. A target never blocks a change, is never a finding, and never enters the ratchet: the ratchet still blocks only a document that has met a bar and slipped.
+
 ### Bar verdict
 
 `cairn check <doc> --bar <name>` runs every rule and criterion whose bar is `<name>` or lower and prints pass or fail with findings. A bar passes only with zero findings at that bar, apart from recorded tolerances (below). Advisory rules (no bar) never affect the verdict.
@@ -652,7 +679,7 @@ keywords = ["SemVer", "semantic version"]
 
 | Command | Does | Writes |
 |---------|------|--------|
-| `cairn check <paths \| --changed> [--bar b] [--type t] [--explain] [--format text\|json\|sarif]` | Rules, drift states, grade lookup, bar verdict. `--explain` adds, for each rule and criterion, the contract layer and file it came from, whether a lower layer replaced or disabled it, and the pattern that resolved the type | Nothing |
+| `cairn check <paths \| --changed> [--bar b] [--type t] [--explain] [--format text\|json\|sarif]` | Rules, drift states, grade lookup, bar verdict. `--explain` adds, for each rule and criterion, the contract layer and file it came from, whether a lower layer replaced or disabled it, and the pattern that resolved the type. `cairn check --library [--format …]` takes no path: it compares the document counts with `[[require]]` and exits 1 on `required-missing` or `required-excess`, else 0 | Nothing |
 | `cairn attest <doc> --bar b [--tolerate rule=n --reason …] [--by …]` | Check, then record the bar met | State file |
 | `cairn attest <doc> --lower-to <b\|none> --by … --reason …` | Record a lowering | State file |
 | `cairn grade <doc> [--request \| --accept f \| --judge x \| --override … \| --fresh]` | Grading request and response handling | State file |
@@ -660,7 +687,7 @@ keywords = ["SemVer", "semantic version"]
 | `cairn confirm`, `cairn deviate` | Section 4 | State file |
 | `cairn brief <type\|doc>` | Section 10 | Nothing |
 | `cairn types [patterns]` | List documents with their resolved type and the key that matched | Nothing |
-| `cairn validate [dir] [--format text\|json]` | Check the whole of `.cairn/` and report every problem as `file:line: key: message`. Runs the stages model, packs (all of them), contracts, rules, and names the stages it skipped because an earlier one failed. `dir`, when given, is the root, with no git lookup. Exit 0 with no error, 2 with any; warnings (`pack-unlisted`, `bar-unused`, `type-matches-nothing`, `fallback-documents`) never change the code. The two document warnings read documents and run only when every stage is clean and the root holds a document | Nothing |
+| `cairn validate [dir] [--format text\|json]` | Check the whole of `.cairn/` and report every problem as `file:line: key: message`. Runs the stages model, packs (all of them), contracts, rules, and names the stages it skipped because an earlier one failed. `dir`, when given, is the root, with no git lookup. Exit 0 with no error, 2 with any; warnings (`pack-unlisted`, `bar-unused`, `target-without-contract`, `type-matches-nothing`, `fallback-documents`) never change the code. The two document warnings read documents and run only when every stage is clean and the root holds a document | Nothing |
 | `cairn fix <doc> [--rule r]` | Apply named, reversible fixes (link syntax, header order). Never body prose | The document, on request |
 | `cairn adopt <patterns>` | For the documents that match the paths or globs given (for example `cairn adopt "Standards/**"`): pins at current, `structure` attestations with legacy tolerances | All of the above |
 | `cairn ci --base <ref>` | Section 5 and 7 | Nothing |

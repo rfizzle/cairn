@@ -95,7 +95,7 @@ Cairn fits a repository of Markdown documents where documents have kinds and som
 
 2. **Write one contract** for a type: its sections, rules, and criteria. Each criterion is one question with a passing and a failing example.
 3. **Validate the configuration** with `cairn validate`. It reports every problem in the configuration with its file and line.
-4. **Check a document** with `cairn check "Standards/Code Review.md"`. Use `cairn brief standard` first to see the contract before writing.
+4. **Check a document** with `cairn check "Standards/Code Review.md"`. Use `cairn brief standard` first to see the contract before writing. `cairn check --library` checks that the library holds the documents the model requires.
 5. **Hold the line in CI** with `cairn ci --base origin/main`. It fails a change that takes a document below a bar it has met.
 
 The [architecture](docs/architecture.md) has the full file formats. The [concept](docs/concept.md) follows one document from first draft to the highest bar.
