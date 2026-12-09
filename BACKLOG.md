@@ -660,3 +660,16 @@ From the grading increment (2026-12-09), parked:
 - Decide whether `--uncalibrated` should pass a calibration file that does not parse.
 
 Decided, not planned (owner, 2026-12-09): features that serve one repository's conventions stay in that repository and are not built into the tool. This covers rules that depend on another field's value (such as a status), on the clock or on git dates (staleness, a date that drifts from the last commit), on the file path or name, a metadata table in a position only one library uses, reference rules tied to one library's section names, and placeholder wording. A repository uses its pack, a `pattern` or `exec` rule, or its own CI logic around Cairn for these.
+
+Filed after the grading cost batch (2026-12-09):
+
+- A built-in judge through the `github.com/rfizzle/llm` library, as an option beside the exec and file transports. The library has no dependencies of its own, which removes the main objection behind D13 (no provider client in the binary). It reopens D13, so it needs a decision first: what the pin means for a built-in judge, where the key is read from, and how `ci` stays free of network calls.
+- One retry of a judge call whose answer is rejected as not one JSON object. Seen on a real library: about 1 call in 150 carried a correction after the object, and the same criterion was rejected again on the next run.
+- A real `report <directory>`: the library report limited to a directory.
+- `check --library` and the library report word the retired count differently; one form.
+- A fence inside a list item or a block quote is not read as a fence by the scanner, for links and for pattern rules.
+- `make check` runs no race detector; add a race target for the packages with concurrency, or say so in AGENTS.md.
+- `--budget` stops after the call that crosses the amount; stopping before it needs a predicted cost.
+- `--redo` with nothing stored prints `replacing 0 stored runs of 0 criteria`; say there is nothing to replace.
+- The `grade-redone` listing counts every run added for the criterion in the change, so it overcounts when one change holds two redos.
+- A pin changed and changed back inside one change can recreate a run number the base held, which `ci` reads as changed in place.
