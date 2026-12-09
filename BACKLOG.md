@@ -577,6 +577,15 @@ Later, not in this increment: a per-criterion `n/a` count in the library report,
 - Acceptance: Needs a short design first. In a trial two real passes were demoted because the model joined fragments with `...` or quoted across table cells, and one answer was rejected for a quote of 638 characters against the limit of 600. Options: tell the model in the prompt that one unbroken passage is required and that table rows are quoted cell by cell; or accept a quote split on `...` when every fragment is found, in order, within one section, each at least the minimum length. Whatever is chosen, every reader applies the same rule and a test holds them together.
 - Gate: `make check`
 
+## Item 42: one step out of a stored unknown
+
+- Size: S
+- Status: todo
+- Depends on: none
+- Touches: `internal/cli/grade.go`, `internal/bar/ratchet.go`, `docs/architecture.md` (8) (planned)
+- Acceptance: Needs a short decision first. `--fresh` adds one run, so a criterion stored as `unknown` once and then answered `pass` reads `unknown` again (one of two is no majority); a trial needed two more runs for each. Options: `--fresh` on a criterion whose stored runs are all `unknown` asks until a majority can form; or a `--redo` that replaces the stored runs of the current content, with its own history event that `ci` lists. A run the tool demoted because of a rule that has since changed should not need a hand count of runs to clear.
+- Gate: `make check`
+
 ## Later
 
 Follow-ups reported by implementers during increment 2. Parked: none changes a result today. Do not start one without asking.
