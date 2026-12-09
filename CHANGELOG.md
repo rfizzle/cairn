@@ -7,6 +7,10 @@ in `cairn.toml`, a contract or a pack is a breaking change and is noted here.
 
 ## [Unreleased]
 
+### Changed
+
+- Behaviour change: a `pattern` rule no longer matches inside a fenced code block (``` or ~~~), as the link scanner reads no link there. Add `code = true` to the rule to match fenced code as before. `applies_when.find` still matches it.
+
 ### Added
 
 Commands:

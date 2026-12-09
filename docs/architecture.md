@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.22 | Draft | 2026-12-09 |
+| 0.23 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -582,7 +582,7 @@ Cairn is not aware that this rule exists.
 |------|----------|----------|
 | `header` | Key, required, pattern, position among the leading `<!-- Key: value -->` comments | A header that a site generator or sync tool requires, supplied by a pack |
 | `section` | Required or forbidden H2, aliases, non-empty, order | Required sections per type; `empty-section` |
-| `pattern` | Regex `find` or `forbid`, scope `body`, `sections:<id>`, `line`; optional `max` | Placeholders; a banned link syntax; a citation format; paragraph over 100 words |
+| `pattern` | Regex `find` or `forbid`, scope `body`, `sections:<id>`, `line`; optional `max`; optional `code = true` to match inside fenced code, which is skipped by default | Placeholders; a banned link syntax; a citation format; paragraph over 100 words |
 | `field` | A metadata field from a pack parser: required, values, format | Version numeric; date format |
 | `link` | Resolution, tier direction, `must_reference`, `may_reference` | `broken-link`, `hierarchy-upward`, `missing-derivation` |
 | `pin` | Drift states to findings | `drift-suspect`, `upstream-retired`, `unbumped-change` |
@@ -747,7 +747,7 @@ A criterion whose subject can be absent says when it applies with `applies_when`
 | Test | Applies when |
 |------|--------------|
 | `section = "<id>"` | The document has the section the `[[section]]` item `<id>` matches, found as a criterion's `section` is found. `applies_when = { section = "x" }` beside `section = "x"` grades the section when it is present and accepts its absence, which `section` alone does not |
-| `find = '<pattern>'`, optional `scope` | The RE2 pattern matches the visible text of at least one region of the scope: the pattern rule's `body`, `line` and `sections:<id>`, by default the criterion's section when it names one, else `body`. HTML comments are removed first, as they are from a quote, so a subject hidden in a comment does not make the criterion apply; fenced code is matched. The pattern rule does not remove comments; the difference is deliberate |
+| `find = '<pattern>'`, optional `scope` | The RE2 pattern matches the visible text of at least one region of the scope: the pattern rule's `body`, `line` and `sections:<id>`, by default the criterion's section when it names one, else `body`. HTML comments are removed first, as they are from a quote, so a subject hidden in a comment does not make the criterion apply; fenced code is matched. The pattern rule does not remove comments and skips fenced code unless `code = true`; the differences are deliberate: a rule polices what an author wrote as prose, while a subject shown in a code block still makes a criterion apply |
 
 When the test fails, the criterion reads `n/a`: it meets its bar, `check` counts it and prints why (`not applicable: no section "x"`, `not applicable: nothing in the body matches <pattern>`), `attest` and `adopt` note it, and `grade` asks nothing and stores nothing for it. The test runs on every read, so an edit that adds the subject makes the criterion not graded again, and `ci` warns as for any criterion with no current grade. The judge is never offered `n/a`: the prompt does not mention applicability, and a response whose verdict is `n/a` is rejected like any word outside the vocabulary. `applies_when` is not in the item hash, because it changes only whether the judge is asked, never what a verdict answers; adding it leaves the stored verdicts current. `validate` requires both anchors to match a `find` pattern: an anchor shows the property, so it holds the subject, and a pattern that calls an anchor not applicable is broken. The reasons are in D14 of [decisions](decisions.md).
 

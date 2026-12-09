@@ -109,8 +109,7 @@ type scanner struct {
 	para      *Paragraph
 	table     *Table
 	section   string
-	inFence   bool
-	fenceMark string
+	fence     fenceState
 	inComment bool
 }
 
@@ -135,17 +134,11 @@ func (s *scanner) run() {
 }
 
 func (s *scanner) line(n int, raw string) {
-	if s.inFence {
-		s.addBody(raw)
-		if m := fenceRe.FindStringSubmatch(raw); m != nil && strings.HasPrefix(m[1], s.fenceMark[:1]) &&
-			len(m[1]) >= len(s.fenceMark) && strings.TrimSpace(raw[len(m[0]):]) == "" {
-			s.inFence = false
+	wasOpen := s.fence.open
+	if s.fence.next(raw) {
+		if !wasOpen {
+			s.endBlocks()
 		}
-		return
-	}
-	if m := fenceRe.FindStringSubmatch(raw); m != nil {
-		s.endBlocks()
-		s.inFence, s.fenceMark = true, m[1]
 		s.addBody(raw)
 		return
 	}

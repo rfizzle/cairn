@@ -535,7 +535,7 @@ Later, not in this increment: a per-criterion `n/a` count in the library report,
 ## Item 37: pattern rules skip fenced code unless told otherwise
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: none
 - Touches: `internal/rule`, `docs/reference/contract.md` (planned)
 - Acceptance: A `pattern` rule with `scope = "body"` does not match inside a fenced code block by default, as the link scanner already does; `code = true` restores it. A golden shows both.

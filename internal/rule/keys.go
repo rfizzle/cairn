@@ -29,7 +29,7 @@ var sections = []keys.Section{
 |------|----------------|---------------|
 | ` + "`header`" + ` | One leading ` + "`<!-- Key: value -->`" + ` comment. Fields found elsewhere do not count. | ` + "`key`, `required`, `pattern`, `position`" + ` |
 | ` + "`section`" + ` | H2 sections: present, absent, not empty, in order. | ` + "`match`, `required`, `forbidden`, `empty`, `order`" + ` |
-| ` + "`pattern`" + ` | A regular expression over the body, one section or each line, or the length of paragraphs. | ` + "`scope`, `find`, `forbid`, `max`" + ` |
+| ` + "`pattern`" + ` | A regular expression over the body, one section or each line, or the length of paragraphs. | ` + "`scope`, `find`, `forbid`, `max`, `code`" + ` |
 | ` + "`field`" + ` | One metadata field, as the packs' sources supply it: present, matching, a date, one of a list. | ` + "`field`, `required`, `pattern`, `format`, `values`" + ` |
 | ` + "`link`" + ` | Links and edges against the model. | ` + "`check`" + ` |
 | ` + "`unique`" + ` | A value that no other document holds. | ` + "`field`" + ` |
@@ -170,6 +170,8 @@ var patternParams = []keys.Key{
 		Error: "a pattern rule takes exactly one of find, forbid and max"},
 	key("rule.pattern.scope", "string", "\"body\"", "no", "`body` (each section after the H1), `line` (each line of the file, front matter and headings included) or `sections:<id>` (the sections of the `[[section]]` with that id)", "\"x\" is not body, line or sections:<id>\n\"x\" names no [[section]] id of any contract",
 		"Where the rule looks.", "\"sections:requirements\""),
+	key("rule.pattern.code", "boolean", "false", "no", "true or false", "must be true or false",
+		"Match inside fenced code blocks too (``` or ~~~, any info string, closed by a matching fence or the end of the document). By default the lines of a fenced block and its fence lines match nothing, as the link scanner finds no link there, and a finding's line is still the line in the file. `max = { words = N }` counts paragraphs, which never hold fenced code, so `code` changes it only in the `line` scope. An indented code block is not a fence and is always matched. `applies_when.find` matches fenced code and takes no `code` key.", "true"),
 	key("rule.pattern.find", "string", "none", "one of find, forbid, max", "an RE2 regular expression", "a regular expression error, for example `missing closing )`",
 		"The scope must hold at least one match. A scope that is present and holds none is one finding. A scope with no section is not checked: use a `section` rule for that.", "'\\b(MUST|SHOULD|MAY)\\b'"),
 	key("rule.pattern.forbid", "string", "none", "one of find, forbid, max", "an RE2 regular expression", "a regular expression error, for example `missing closing )`",

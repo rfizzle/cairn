@@ -36,6 +36,15 @@ const (
 // sections:<id> (the sections a [[section]] item of the contract matches),
 // line (every line of the file, front matter and headings included, matched
 // one line at a time). Regular expressions are RE2.
+//
+// Fenced code: the lines of a fenced code block (``` or ~~~, any info string,
+// closed by a matching fence or the end of the document) and its fence lines
+// are emptied before matching, so nothing matches inside one, as the link
+// scanner reads no link there; code = true matches them. Paragraphs never hold
+// fenced lines, so max = { words } counts none whatever code says; in the line
+// scope a fenced line is empty, so it has no words unless code = true. Indented
+// code blocks are not fences and stay matched. applies_when.find matches fenced
+// code by design and takes no such key.
 type patternRule struct {
 	base
 	scope    string
@@ -43,6 +52,7 @@ type patternRule struct {
 	find     *regexp.Regexp
 	forbid   *regexp.Regexp
 	maxWords int
+	code     bool // match inside fenced code blocks too
 }
 
 // region is a run of text a pattern is matched against.
@@ -67,6 +77,7 @@ func buildPattern(p *params, b builder) Rule {
 	}
 	r.find, _ = p.regex("find")
 	r.forbid, _ = p.regex("forbid")
+	r.code, _ = p.boolean("code")
 	p.allow("max")
 	if v, ok := p.it.Fields["max"]; ok {
 		t, isTable := v.(map[string]any)
@@ -91,8 +102,12 @@ func buildPattern(p *params, b builder) Rule {
 func (r *patternRule) regions(d *corpus.Document) []region {
 	if r.scope == scopeLine {
 		lines := strings.Split(strings.TrimSuffix(d.Text, "\n"), "\n")
+		fenced := markdown.FencedLines(lines)
 		out := make([]region, len(lines))
 		for i, l := range lines {
+			if fenced[i] && !r.code {
+				l = ""
+			}
 			out[i] = region{heading: headingOf(d, i+1), line: i + 1, text: l}
 		}
 		return out
@@ -102,9 +117,26 @@ func (r *patternRule) regions(d *corpus.Document) []region {
 		if r.aliases != nil && (s.Heading == "" || !headingIn(s.Heading, r.aliases)) {
 			continue
 		}
-		out = append(out, region{heading: s.Heading, line: bodyStart(s), text: s.Body, paras: s.Paragraphs})
+		out = append(out, region{heading: s.Heading, line: bodyStart(s), text: r.visible(s.Body), paras: s.Paragraphs})
 	}
 	return out
+}
+
+// visible returns body with every line of a fenced code block, fence lines
+// included, emptied unless the rule asks for code. The lines stay, so a match's
+// line number is still the line in the file. A fence does not cross a section
+// (a heading inside one is text), so each body is read from a fresh state.
+func (r *patternRule) visible(body string) string {
+	if r.code {
+		return body
+	}
+	lines := strings.Split(body, "\n")
+	for i, f := range markdown.FencedLines(lines) {
+		if f {
+			lines[i] = ""
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (r *patternRule) Check(_ context.Context, d *corpus.Document, _ *corpus.Index) []finding.Finding {

@@ -50,7 +50,7 @@ func Applies(d *corpus.Document, it contract.Item) (applies bool, why string) {
 	if !ok {
 		return true, ""
 	}
-	r := &patternRule{scope: scope}
+	r := &patternRule{scope: scope, code: true} // fenced code is matched, unlike a pattern rule
 	switch {
 	case scope == scopeBody:
 	case scope == scopeLine:
