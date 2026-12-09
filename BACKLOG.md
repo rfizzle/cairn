@@ -357,15 +357,91 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 - Acceptance: The first path segment is treated as a remote only when `git remote` lists it. Otherwise the hint fetches from `origin`. The hint for `origin/main` is unchanged. The suite passes for both `Exec` and `Fake`.
 - Gate: `make check`
 
-## Item 32: grading increment (to be split when started)
+## Item 32: grading increment
+
+- Status: split into items 32a to 32h below. The design is `docs/research/2026-12-09-grading-design.md`; read the section an item names before starting it.
+
+## Item 32a: read stored grades in every command, and `grade --override`
+
+- Size: M
+- Status: todo
+- Depends on: 27
+- Parallel with: 32b
+- Touches: `internal/bar/ratchet.go` (`CurrentGrades` becomes `Grades(st, contentHash, normalized string, items)` with the key `content/item/prompt/judge/run`, the majority rule, the override's `content_hash`, and the quote recheck; `Subject.Normalized`), `internal/bar/bar.go` (the `graded` message names judge and date), `internal/cli/assess.go`, `attest.go`, `report.go`, `ci.go` (feed `Grades` and `Normalized`), `internal/cli/grade.go` (new: `--override`, `--reason`, `--by`), `internal/cli/cli.go` (command table), `internal/state/types.go` (`Override.ContentHash`, `Event.Criterion`, `EventGrade`, `EventOverride`), `internal/state/keys.go` (key rows, the example key, the event list), `docs/reference/state.md` (regenerated), `testdata/golden/grade/override-*.txt`, `testdata/golden/check/*` (byte for byte unchanged), `docs/architecture.md` (5, 8, 10), `README.md` (planned)
+- Acceptance: A state file with a `pass` record under the new key makes `check --bar substance` pass that criterion and `attest --bar substance` record the bar; two records that disagree read as `unknown`; a record whose quote is not in the document reads as `unknown`; an override for another content hash is ignored; `grade --override single-purpose=pass --reason …` writes the record and the `override` event through `state.Save` and prints the `[[example]]` block; `--override x=none` removes it; `report` counts a passed criterion in the score (`internal/report/score.go`). Every existing golden is unchanged. `bar`'s import test (`internal/bar/imports_test.go`) still passes. (planned)
+- Gate: `make check`
+
+## Item 32b: the `judge` package: request, response, prompt, validation, fake
+
+- Size: M
+- Status: todo
+- Depends on: none
+- Parallel with: 32a
+- Touches: `internal/judge/judge.go` (`Request`, `Response`, `Identity`, `Verdict`, the two schema constants, the `Judge` interface), `internal/judge/prompt.go` (the template, `Render`, `PromptHash`), `internal/judge/validate.go` (the checks of section 2.2, in order, each with its message), `internal/judge/judgetest/fake.go` (`Fake` returns what it is given; `Fabricating` returns a quote not in the text), `internal/hash/hash.go` (`PrefixPrompt`), `testdata/golden/grade/prompt.txt`, `testdata/hashes.json` (a vector for the prompt hash), `AGENTS.md` (Architecture: `judge` imports `hash` and `markdown`; Testing: the fake exists) (planned)
+- Acceptance: The rendered prompt for a fixture document and criterion matches the golden; the hash changes when one word of the template changes and not when the document changes; validation rejects, with a named reason, each of: wrong schema, missing or malformed identity, identity not equal to a given pin, wrong criterion or content hash, verdict outside the vocabulary, quote not found, quote over 600 characters, answer that is not one JSON object; a quote inside an HTML comment is not found; a `pass` with a missing quote becomes `unknown`, never `pass`. The package imports nothing from `internal/` but `hash` and `markdown`.
+- Gate: `make check`
+
+## Item 32c: the exec transport and `cairn grade`
 
 - Size: L
 - Status: todo
-- Depends on: 27
+- Depends on: 32a, 32b
 - Parallel with: none
-- Touches: `internal/judge`, `internal/judge/judgetest`, `internal/cli/grade.go`, `internal/bar`, `internal/state` (planned)
-- Acceptance: As increment 3 of `docs/research/2026-12-09-build-order.md`, with the examples' criteria as the first calibration set. A design note and a split into items come first; it applies the decisions taken from the critic survey (the increment 2 design, section 12).
+- Touches: `internal/judge/execjudge/exec.go` (the transport: argv, timeout, env allowlist, request on stdin, response on stdout, rejection naming stderr's first line), `internal/model/model.go`, `validate.go`, `keys.go` (`judge.exec.env`, `judge.exec.timeout`), `docs/reference/cairn-toml.md` (regenerated), `internal/cli/grade.go` (the run path: `--criterion`, `--bar`, `--dry-run`, `--show-prompt`, `--format`, the anchor-echo note, pruning, the `grade` event, then the check report), `internal/cli/cli.go`, `testdata/golden/grade/*`, `examples/README.md` (the wrapper contract and a five-line skeleton), `docs/architecture.md` (8, 10, 12), `docs/decisions.md` (D13: exec first, file second, no HTTPS), `README.md` (planned)
+- Acceptance: With `[judge.exec]` pointing at the test binary's helper process (as `internal/rule/rule_test.go` does), `grade` on a fixture document stores one record per criterion under the new key, adds one `grade` event with the usage the helper reports, prints the example layout of section 3, and exits 0, 1 or 2 as the table says; a helper that answers a quote not in the document yields `unknown`; a helper that names a judge other than `judge.exec.model` stores nothing and exits 2; a second run prints `reused` for every criterion and makes no call; `--dry-run` makes no call and writes nothing; a retired or untracked document is refused; `make test` opens no socket and runs no model. (planned)
 - Gate: `make check`
+
+## Item 32d: `ci` checks stored grades mechanically
+
+- Size: M
+- Status: todo
+- Depends on: 32a
+- Parallel with: 32b, 32c
+- Touches: `internal/bar/ratchet.go` (new `grades` or `overrides` lines with no new `grade` or `override` event block; the quote recheck through `Subject.Normalized` is already in `Grades`), `internal/bar/ratchet_test.go`, `internal/cli/ci.go` (the per-criterion line in the job output), `testdata/golden/ci/*`, `docs/architecture.md` (5: two new rows in the ratchet table)
+- Acceptance: A test built from the fixture and a fake git for each new row: a hand-added `pass` with no event blocks; the same with an event passes the tripwire but its invented quote reads as `unknown` and blocks on a met bar; a legitimate grade and attest in one change passes; a document that met no bar only warns. `ci` imports no judge package (a test like `internal/bar/imports_test.go` for `cli/ci.go`).
+- Gate: `make check`
+
+## Item 32e: repeat runs: `--runs`, `--fresh`, disagreement
+
+- Size: S
+- Status: todo
+- Depends on: 32c
+- Parallel with: 32d, 32f
+- Touches: `internal/cli/grade.go`, `testdata/golden/grade/runs-*.txt`, `docs/architecture.md` (8) (planned)
+- Acceptance: `--runs 3` stores runs 1 to 3 and prints the majority; two of three `pass` reads `pass`; one of two reads `unknown` with `(runs: pass, fail)`; `--fresh` adds a run beside the existing ones; reuse counts the runs present against the runs asked.
+- Gate: `make check`
+
+## Item 32f: criterion `section` key
+
+- Size: M
+- Status: todo
+- Depends on: 32c
+- Parallel with: 32d, 32e
+- Touches: `internal/contract/parse.go` (`criterionKeys`), `internal/contract/load.go` or `internal/rule/build.go` (the id must name a `[[section]]`, as `scope` is checked), `internal/contract/keys.go`, `docs/reference/contract.md` (regenerated: the key row, the anchor guidance), `internal/judge/prompt.go` (the section marker), `internal/cli/grade.go` (section text, the "not present" message), `testdata/golden/grade/section-*.txt`, `examples/security-architecture/.cairn/contracts/principle.toml` (`exception-owner` names `exceptions`, after the owner agrees), `docs/architecture.md` (8) (planned)
+- Acceptance: A criterion with `section` sends that section's heading and body only, and its quote is checked against that text; an unknown section id is a `validate` error with file and line; a document without the section is printed and not graded; adding `section` to a criterion changes its item hash (test).
+- Gate: `make check`
+
+## Item 32g: calibration: labelled sets, the anchor check, `cairn calibrate`
+
+- Size: L
+- Status: todo
+- Depends on: 32c, 32e
+- Parallel with: 32f
+- Touches: `internal/calibration/` (new: load `.cairn/calibration/<type>.toml`, key table, the rate rules of section 2.6), `internal/cli/calibrate.go`, `internal/cli/grade.go` (the `calibrated_with` gate, `--uncalibrated`, unlabelled overrides), `internal/cli/validate.go` (a stage for calibration files), `internal/cli/cli.go`, `docs/reference/calibration.md` (new, generated), `docs/README.md`, `testdata/golden/calibrate/*`, `testdata/handbook/.cairn/calibration/standard.toml`, `examples/security-architecture/.cairn/calibration/principle.toml` (the owner's labels), `docs/architecture.md` (8), `README.md` (planned)
+- Acceptance: The anchor check grades both anchors of every criterion and fails when a fail anchor passes; a class of fewer than five prints the fraction and "too few to state a rate", five or more prints a percentage beside the fraction; a `path` example whose content changed is listed as stale and skipped; `--runs 2` fills the flips column; the last line is the `calibrated_with` value; `grade` refuses when the file's value differs and proceeds with `--uncalibrated`, recorded; `calibrate` lists overrides with no example; nothing is written; `make test` makes no model call (the helper process is the judge).
+- Gate: `make check`
+
+## Item 32h: the agent transport: `--request` and `--accept`
+
+- Size: M
+- Status: todo
+- Depends on: 32c
+- Parallel with: 32g
+- Touches: `internal/judge/judge.go` (the file forms of `Request` and `Response`), `internal/cli/grade.go` (`--request <dir>` writes one file per criterion and run; `--accept <file>...` validates and stores with `transport = "file"`), `testdata/golden/grade/request-*.json`, `docs/architecture.md` (8: the two transports in their new order), `docs/decisions.md` (D13 consequence), `README.md` (planned)
+- Acceptance: `--request` writes files that validate as requests and makes no call; `--accept` on a response written by the fake stores the verdict with `transport = "file"`; a response for another content hash is refused; the stored record is byte-identical to one the exec transport would store apart from `transport`.
+- Gate: `make check`
+
+Later, not in this increment: section-scoped reuse (a section hash in the key's first slot for criteria that name a section); a second judge from another family on a criterion that flips (the survey's panel option); summing grade cost in the library report; parallel calls.
 
 ## Item 33: drift increment (to be split when started)
 
