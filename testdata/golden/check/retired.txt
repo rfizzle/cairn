@@ -1,0 +1,5 @@
+Document   Standards/Testing.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+
+retired, skipped

@@ -33,6 +33,13 @@ type Document struct {
 	Match      Match  // how the type was chosen
 	Untracked  bool   // git does not track it; it is never attested
 
+	// Retired is the one lifecycle fact: the metadata says, through the
+	// model's [lifecycle] table, that the document is retired. A retired
+	// document is loaded and indexed, so links to it resolve, but it is not a
+	// subject: check and attest run no rule on it and ci does not ratchet it.
+	// Counts of documents per type leave it out.
+	Retired bool
+
 	// Links are every link of the body in document order. Their Status and
 	// Targets are set when the document joins an Index.
 	Links []Link
@@ -99,6 +106,7 @@ func (l Loader) Load(p string) (*Document, error) {
 	} else {
 		t, d.Match = Resolve(l.Model, p, in.Doc.H1, in.Text)
 	}
+	d.Retired = l.Model.Lifecycle.IsRetired(d.Metadata)
 	d.Type, d.Tier = t.Name, t.Tier
 	d.Orthogonal = contains(l.Model.Tiers.Orthogonal, t.Name) || contains(l.Model.Tiers.OrthogonalDocuments, p)
 

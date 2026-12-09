@@ -181,13 +181,20 @@ func (r *ciRun) scope(changes []gitx.Change) ciScope {
 		isDoc[p] = true
 	}
 	wasDoc := func(p string) bool { return !isDoc[p] && corpus.Reject(r.ws.model, p) == "" }
+	// A retired document is indexed but is not a subject: it is not
+	// ratcheted. Its edit still counts for its dependents. See
+	// docs/architecture.md#6-one-lifecycle-fact-retired.
+	retired := func(p string) bool {
+		d := r.ws.corpus.Index.Doc(p)
+		return d != nil && d.Retired
+	}
 	sc := ciScope{subjects: map[string]bar.Change{}, edited: map[string]bool{}}
 	for _, c := range changes {
 		if isConfig(c.Path) || (c.OldPath != "" && isConfig(c.OldPath)) {
 			sc.contracts = append(sc.contracts, c.Path)
 		}
 		if doc, ok := stateDoc(c.Path); ok {
-			if _, seen := sc.subjects[doc]; !seen && isDoc[doc] {
+			if _, seen := sc.subjects[doc]; !seen && isDoc[doc] && !retired(doc) {
 				sc.subjects[doc] = bar.Change{Kind: bar.Modified, Path: doc}
 			}
 			continue
@@ -212,6 +219,9 @@ func (r *ciRun) scope(changes []gitx.Change) ciScope {
 		}
 		if isDoc[c.Path] {
 			sc.edited[c.Path] = true
+			if retired(c.Path) {
+				continue
+			}
 			ch := bar.Change{Kind: kind, Path: c.Path}
 			if kind == bar.Renamed {
 				ch.OldPath = c.OldPath
@@ -481,6 +491,9 @@ func (r *ciRun) dependents(subjects map[string]bar.Change, edited map[string]boo
 	}
 	docs := r.ws.corpus.Index.Documents()
 	for _, d := range docs {
+		if d.Retired {
+			continue
+		}
 		for _, e := range d.Edges(d.Contract) {
 			if edited[e.To] {
 				add(d.Path, e.To)
@@ -510,7 +523,7 @@ func (r *ciRun) dependents(subjects map[string]bar.Change, edited map[string]boo
 	}
 	corpus.NewIndex(aux, r.ws.model, r.ws.packs, append(slices.Clone(r.ws.corpus.Files), gone...))
 	for _, d := range aux {
-		if isGone[d.Path] {
+		if isGone[d.Path] || d.Retired {
 			continue
 		}
 		for _, e := range d.Edges(d.Contract) {
@@ -534,6 +547,9 @@ func (r *ciRun) contractReport(followed map[string]string) ([]finding.Finding, e
 	}
 	var out []finding.Finding
 	for _, d := range head.corpus.Index.Documents() {
+		if d.Retired {
+			continue
+		}
 		st, _, err := r.headState(d.Path, followed[d.Path])
 		if err != nil {
 			return nil, err

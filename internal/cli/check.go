@@ -171,6 +171,9 @@ func barsUpTo(m model.Model, name string) ([]string, error) {
 
 // check runs one document at the last of bars.
 func (w *workspace) check(ctx context.Context, d *corpus.Document, bars []string, explain bool) (report, error) {
+	if d.Retired {
+		return retiredReport(d), nil
+	}
 	rank := map[string]int{}
 	for i, b := range w.barNames() {
 		rank[b] = i
@@ -259,6 +262,23 @@ func (w *workspace) check(ctx context.Context, d *corpus.Document, bars []string
 		s.Explain = w.provenance(d)
 	}
 	return report{findings: fs, summary: s, failed: failed, verdicts: parts}, nil
+}
+
+// retiredVerdict is what check and attest say of a retired document: it is
+// named, no rule runs on it, and it never fails.
+const retiredVerdict = "retired, skipped"
+
+// retiredReport is the check of a retired document.
+//
+// See docs/architecture.md#6-one-lifecycle-fact-retired.
+func retiredReport(d *corpus.Document) report {
+	return report{summary: finding.Summary{
+		Document: d.Path,
+		Type:     d.Type,
+		Matched:  d.Match.String(),
+		Tier:     d.Tier,
+		Verdict:  retiredVerdict,
+	}}
 }
 
 // layers are the layers of d's contract in the order the check prints them:

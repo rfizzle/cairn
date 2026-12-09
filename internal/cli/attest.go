@@ -118,6 +118,15 @@ func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestAr
 		fmt.Fprintf(env.Stderr, "cairn attest: %s: %s\n", p, ws.rejection(p))
 		return ExitUsage
 	}
+	// A retired document is named and skipped: nothing is checked or written.
+	// See docs/architecture.md#6-one-lifecycle-fact-retired.
+	if d.Retired {
+		if err := finding.Render(env.Stdout, finding.FormatText, nil, retiredReport(d).summary); err != nil {
+			fmt.Fprintln(env.Stderr, "cairn attest:", err)
+			return ExitUsage
+		}
+		return ExitOK
+	}
 	// See docs/architecture.md#corpus-model-cairncairntoml.
 	if d.Untracked {
 		fmt.Fprintf(env.Stderr, "cairn attest: %s: git does not track it, and an untracked document is never attested: git add it first\n", p)

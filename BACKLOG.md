@@ -225,7 +225,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 20: retired documents are skipped as check subjects
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 16, 17, 18, 19
 - Touches: `internal/corpus/document.go` (`Retired bool`, read from `Metadata` through `model.Lifecycle`), `internal/corpus/corpus.go`, `internal/cli/check.go`, `attest.go`, `ci.go`, `testdata/handbook` (one retired example document, or a test-built one), `testdata/golden/check/retired.txt`, `docs/architecture.md` (6) (planned)
