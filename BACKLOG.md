@@ -289,7 +289,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 25: `cairn impact`
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: none (needs only increment 1)
 - Parallel with: 17, 18, 19, 21, 22
 - Touches: `internal/corpus/edge.go` or `cites.go` (`CitedBy`, `Impact`), `internal/corpus/doc.go`, `internal/cli/impact.go`, `internal/cli/cli.go`, `testdata/golden/impact/*`, `docs/architecture.md` (4, 10), `README.md` (planned)

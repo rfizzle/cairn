@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.4 | Draft | 2026-12-09 |
+| 0.5 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -316,7 +316,7 @@ The core discovers edges from links but does not know link syntax. A pack declar
 | 5. Not a document | A relative link to a file that exists but is not a document, such as an excluded README, is neither an edge nor `broken`. |
 | 6. Several found | A target that names more than one document is `ambiguous` and makes no edge. |
 
-An edge is made only by a link that resolves to exactly one other document. A document linked from both a derivation section and a navigation section has one `derives` edge: the derivation section wins.
+An edge is made only by a link that resolves to exactly one other document. A document linked from both a derivation section and a navigation section has one `derives` edge: the derivation section wins. The index also answers the reverse question, which documents cite a given one, from the same edges and with no state.
 
 | Edge kind | Discovered from | Checked for |
 |-----------|-----------------|-------------|
@@ -389,7 +389,7 @@ Author effort: none to discover an edge. `cairn confirm <doc> --upstream <path>`
 ### How a change travels down the tiers
 
 1. A foundational document changes an authoritative section.
-2. Every canonical document with a `derives` edge to it becomes `suspect`. Nothing else changes. `cairn impact <doc>` lists these at depth 1, and their dependents at depth 2 labelled "becomes suspect only if the depth-1 document is edited".
+2. Every canonical document with a `derives` edge to it becomes `suspect`. Nothing else changes. `cairn impact <doc>` lists these at depth 1, and their dependents at depth 2 labelled "becomes suspect only if the depth-1 document is edited". The list of citing documents exists before drift tracking does: today `impact` says "cites", never "suspect", because it reads no state.
 3. Each depth-1 author runs `cairn check`, reads the diff, and confirms, edits then confirms, or deviates.
 4. Only an edited document has a new `norm_hash`, so only then does the next hop become suspect.
 
@@ -656,7 +656,7 @@ keywords = ["SemVer", "semantic version"]
 | `cairn attest <doc> --bar b [--tolerate rule=n --reason …] [--by …]` | Check, then record the bar met | State file |
 | `cairn attest <doc> --lower-to <b\|none> --by … --reason …` | Record a lowering | State file |
 | `cairn grade <doc> [--request \| --accept f \| --judge x \| --override … \| --fresh]` | Grading request and response handling | State file |
-| `cairn impact <doc>` | Depth-1 suspect-now and depth-2 would-become-suspect, by recorded author | Nothing |
+| `cairn impact <paths> [--depth N] [--format text\|markdown\|json] [--untracked]` | Who cites a document, by section and line, to depth N (default 1). Depth 1 lists every citer with its edge kind; deeper levels follow `derives` edges only, and a `related` citer is shown, not followed. A retired citer is listed and marked. One block per path. Exit 0 when the answer is printed, including "cited by nobody"; 2 for a path that is not a document, a bad flag or a configuration error; never 1. With drift, adds the state of each edge | Nothing |
 | `cairn confirm`, `cairn deviate` | Section 4 | State file |
 | `cairn brief <type\|doc>` | Section 10 | Nothing |
 | `cairn types [patterns]` | List documents with their resolved type and the key that matched | Nothing |

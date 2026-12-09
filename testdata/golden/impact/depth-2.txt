@@ -1,0 +1,22 @@
+Values/Small Reversible Changes.md   value, foundational
+Cited by 7 documents, depth 2
+
+  Decisions/Pin Dependencies By Digest.md   decision, applied
+    derives   "Consequences", line 24
+  Standards/Code Review.md                  standard, canonical
+    derives   "Values", line 23
+    derives   "What a reviewer checks", line 49
+    derives   "Requirements", line 114
+      Proposals/Adopt Trunk-Based Development.md   proposal, applied
+        via Standards/Code Review.md
+        derives   "Motivation", line 20
+      Proposals/Introduce a Review Rota.md         proposal, applied
+        via Standards/Code Review.md
+        derives   "Motivation", line 18
+      Runbooks/Restore a Database Backup.md        runbook, applied
+        via Standards/Code Review.md
+        derives   "After the restore", line 35
+  Standards/Release Process.md              standard, canonical
+    derives   "Values", line 19
+  Standards/Testing.md                      standard, canonical
+    derives   "Values", line 16

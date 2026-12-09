@@ -1,0 +1,72 @@
+{
+  "document": "Values/Small Reversible Changes.md",
+  "type": "value",
+  "tier": "foundational",
+  "depth": 1,
+  "cited_by": [
+    {
+      "path": "Decisions/Pin Dependencies By Digest.md",
+      "type": "decision",
+      "tier": "applied",
+      "kind": "derives",
+      "distance": 1,
+      "via": "",
+      "citations": [
+        {
+          "section": "Consequences",
+          "line": 24
+        }
+      ]
+    },
+    {
+      "path": "Standards/Code Review.md",
+      "type": "standard",
+      "tier": "canonical",
+      "kind": "derives",
+      "distance": 1,
+      "via": "",
+      "citations": [
+        {
+          "section": "Values",
+          "line": 23
+        },
+        {
+          "section": "What a reviewer checks",
+          "line": 49
+        },
+        {
+          "section": "Requirements",
+          "line": 114
+        }
+      ]
+    },
+    {
+      "path": "Standards/Release Process.md",
+      "type": "standard",
+      "tier": "canonical",
+      "kind": "derives",
+      "distance": 1,
+      "via": "",
+      "citations": [
+        {
+          "section": "Values",
+          "line": 19
+        }
+      ]
+    },
+    {
+      "path": "Standards/Testing.md",
+      "type": "standard",
+      "tier": "canonical",
+      "kind": "derives",
+      "distance": 1,
+      "via": "",
+      "citations": [
+        {
+          "section": "Values",
+          "line": 16
+        }
+      ]
+    }
+  ]
+}

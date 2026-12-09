@@ -9,7 +9,7 @@
 
 Cairn keeps a library of typed Markdown documents up to standard and in agreement with each other. It checks each document against the contract for its type, and when a document changes it tells you which others depend on it.
 
-> **Status: early.** `check`, `types`, `brief`, `validate`, `attest`, `adopt` and `ci` work. Reports, AI grading and drift tracking are designed in [`docs/`](docs/) and not built yet, so parts of the output below are the planned interface, not a recording.
+> **Status: early.** `check`, `types`, `brief`, `validate`, `impact`, `attest`, `adopt` and `ci` work. `cairn impact "Values/Small Reversible Changes.md"` lists the documents that cite a document, by section and line. Reports, AI grading and drift tracking are designed in [`docs/`](docs/) and not built yet, so parts of the output below are the planned interface, not a recording.
 
 ## See it work
 
