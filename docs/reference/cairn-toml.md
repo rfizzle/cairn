@@ -78,6 +78,7 @@ One type. The name is lower case letters, digits and hyphens, and is not `docume
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
 | `types.<name>.tier` | string | none | yes, unless the type is in `tiers.orthogonal` | a name in `tiers.order` | The tier of every document of this type. Example: `"canonical"`. |
+| `types.<name>.target` | string | none | no | a name in `bars.order` | The bar this type aims for. It is advice for reports: it never blocks a document and is never a finding. `cairn validate` warns when no contract item of the type sits at that bar. Example: `"substance"`. |
 | `types.<name>.must_reference` | list of string | [] | no | each item is a type name, or type names joined by `\|` for "any one of"; every type must be defined under `[types]` | Each item is a type the document must link to; a missing link is a finding. Example: `["standard \| value"]`. |
 | `types.<name>.may_reference` | list of string | absent: only the tier rule applies | no | type names defined under `[types]`; `[]` allows no links to other documents | When present, narrows the tier rule to links to these types only. Example: `[]`. |
 
@@ -94,6 +95,16 @@ How a document is recognised as this type. At least one key is required. When mo
 | `types.<name>.match.h1` | string | none | no | any non-empty text | The document's first H1 heading, as a prefix. Example: `"Runbook: "`. |
 | `types.<name>.match.h1_regex` | string | none | no | an RE2 regular expression | The document's first H1 heading, as a regular expression. Example: `'^Runbook: '`. |
 | `types.<name>.match.content_regex` | string | none | no | an RE2 regular expression, tried in multi-line mode | The first 50 lines of the document, as a regular expression. Example: `'^\\| Severity \\|'`. |
+
+### `[require]`
+
+One table `[[require]]` per type the library must hold. `cairn check --library` counts the documents of each type, leaving out retired ones, and fails when a count is outside the range. Optional; `cairn ci` does not read it.
+
+| Key | Type | Default | Required | Allowed | Meaning |
+|-----|------|---------|----------|---------|---------|
+| `require.type` | string | none | yes | a type name defined under `[types]`, once per file | The type the library must contain. Example: `"charter"`. |
+| `require.min` | integer | 1 | no | 0 or more | The fewest documents of the type the library may hold. Example: `1`. |
+| `require.max` | integer | none: no upper limit | no | at least `min` and at least 1 | The most documents of the type the library may hold. `min = 1, max = 1` means exactly one. Example: `1`. |
 
 ### `[lifecycle]`
 
@@ -156,6 +167,7 @@ The message each key gives when its value is wrong. `validate` prints it as `fil
 | `tiers.orthogonal_documents` | "x" may not be empty<br>"x" must use / as the separator<br>"x" must be relative to the repository root<br>"x" must be a clean path with no empty or .. segments |
 | `types.<name>` | "document" is the built-in fallback type and cannot be defined<br>"x" is not a type name (lower case letters, digits and hyphens) |
 | `types.<name>.tier` | is required unless the type is listed in tiers.orthogonal<br>"x" is not in tiers.order |
+| `types.<name>.target` | "x" is not a bar of bars.order (structure, substance) |
 | `types.<name>.must_reference` | "x" has an empty alternative; write types as "a \| b"<br>type "x" is not defined under [types] |
 | `types.<name>.may_reference` | type "x" is not defined under [types] |
 | `types.<name>.match` | needs at least one of directory, filename, path, path_regex, h1, h1_regex, content_regex |
@@ -166,6 +178,9 @@ The message each key gives when its value is wrong. `validate` prints it as `fil
 | `types.<name>.match.h1` | may not be empty |
 | `types.<name>.match.h1_regex` | may not be empty<br>"x" is not a valid regular expression: ... |
 | `types.<name>.match.content_regex` | may not be empty<br>"x" is not a valid regular expression: ... |
+| `require.type` | is required: the type the library must hold<br>type "x" is listed twice<br>type "x" is not defined under [types] |
+| `require.min` | must be 0 or more, not -1 |
+| `require.max` | must be at least 1, not 0<br>2 is less than min (3) |
 | `lifecycle.retired.field` | is required and may not be empty |
 | `lifecycle.retired.values` | is required and must list at least one value<br>a value may not be empty |
 | `lifecycle.version.field` | is required and may not be empty |
@@ -219,6 +234,7 @@ may_reference = []
 
 [types.standard]
 tier           = "canonical"
+target         = "substance"
 match          = { directory = "Standards" }
 must_reference = ["value"]
 
@@ -239,6 +255,14 @@ may_reference  = ["standard", "runbook"]
 
 [types.glossary]
 match = { directory = "Glossary" }
+
+[[require]]
+type = "glossary"
+max  = 1
+
+[[require]]
+type = "runbook"
+min  = 1
 
 [lifecycle]
 retired = { field = "archived", values = ["true"] }

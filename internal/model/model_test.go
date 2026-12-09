@@ -201,6 +201,16 @@ match = { directory = "A" }
 		{"must_reference empty alternative", types + "[types.b]\ntier = \"low\"\nmatch = { directory = \"B\" }\nmust_reference = [\"a |\"]\n", []string{"types.b.must_reference", "empty alternative"}},
 		{"must_reference undefined", types + "[types.b]\ntier = \"low\"\nmatch = { directory = \"B\" }\nmust_reference = [\"a | ghost\"]\n", []string{"types.b.must_reference", "ghost"}},
 		{"may_reference undefined", types + "[types.b]\ntier = \"low\"\nmatch = { directory = \"B\" }\nmay_reference = [\"ghost\"]\n", []string{"types.b.may_reference", "ghost"}},
+		{"target not a bar", types + "[types.b]\ntier = \"low\"\ntarget = \"gold\"\nmatch = { directory = \"B\" }\n",
+			[]string{File + ":9:", `types.b.target: "gold" is not a bar of bars.order (structure, substance)`}},
+		{"target empty", types + "[types.b]\ntier = \"low\"\ntarget = \"\"\nmatch = { directory = \"B\" }\n", []string{"types.b.target"}},
+		{"require without type", types + "[[require]]\nmin = 1\n", []string{File + ":7:", "require[0].type", "required"}},
+		{"require undefined type", types + "[[require]]\ntype = \"ghost\"\n", []string{File + ":8:", "require[0].type", `type "ghost" is not defined under [types]`}},
+		{"require duplicate type", types + "[[require]]\ntype = \"a\"\n\n[[require]]\ntype = \"a\"\n", []string{File + ":11:", "require[1].type", "listed twice"}},
+		{"require negative min", types + "[[require]]\ntype = \"a\"\nmin = -1\n", []string{File + ":9:", "require[0].min", "0 or more"}},
+		{"require zero max", types + "[[require]]\ntype = \"a\"\nmax = 0\n", []string{File + ":9:", "require[0].max", "at least 1"}},
+		{"require max below min", types + "[[require]]\ntype = \"a\"\nmin = 3\nmax = 2\n", []string{File + ":10:", "require[0].max", "less than min (3)"}},
+		{"require unknown key", types + "[[require]]\ntype = \"a\"\nexactly = 1\n", []string{"require.exactly", "unknown key"}},
 		{"retired without values", "[lifecycle]\nretired = { field = \"status\" }\n", []string{"lifecycle.retired.values"}},
 		{"retired without field", "[lifecycle]\nretired = { values = [\"x\"] }\n", []string{"lifecycle.retired.field"}},
 		{"retired empty value", "[lifecycle]\nretired = { field = \"s\", values = [\"\"] }\n", []string{"lifecycle.retired.values", "empty"}},
@@ -221,6 +231,39 @@ match = { directory = "A" }
 				}
 			}
 		})
+	}
+}
+
+func TestLoadLibraryShape(t *testing.T) {
+	m, err := Load(fsOf(`
+[tiers]
+order = ["main"]
+[types.charter]
+tier = "main"
+target = "substance"
+match = { directory = "C" }
+[types.note]
+tier = "main"
+match = { directory = "N" }
+[[require]]
+type = "charter"
+max = 1
+[[require]]
+type = "note"
+min = 0
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Types[0].Target != "substance" || m.Types[1].Target != "" {
+		t.Errorf("targets = %q, %q", m.Types[0].Target, m.Types[1].Target)
+	}
+	want := []Require{{Type: "charter", Min: 1, Max: 1}, {Type: "note", Min: 0}}
+	if !reflect.DeepEqual(m.Require, want) {
+		t.Errorf("require = %+v, want %+v", m.Require, want)
+	}
+	if !m.Require[0].HasMax() || m.Require[1].HasMax() {
+		t.Error("HasMax is wrong")
 	}
 }
 

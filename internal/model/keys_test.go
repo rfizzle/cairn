@@ -14,6 +14,15 @@ func TestKeysMatchTheDecoder(t *testing.T) {
 	// bars is a map of raw values, because bars.order sits beside the bar
 	// names; its keys are written out here.
 	paths = append(paths, "bars.order")
+	// require is a list of tables, which Paths takes for one value; its keys
+	// are written out here.
+	for i, p := range paths {
+		if p == "require" {
+			paths = append(paths[:i], paths[i+1:]...)
+			break
+		}
+	}
+	paths = append(paths, keys.Paths(reflect.TypeOf(rawRequire{}), "require")...)
 	paths = append(paths, keys.Paths(reflect.TypeOf(rawBar{}), "bars.<name>")...)
 	for _, d := range keys.Diff(Keys, paths) {
 		t.Error(d)

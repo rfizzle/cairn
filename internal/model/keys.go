@@ -76,6 +76,7 @@ may_reference = []
 
 [types.standard]
 tier           = "canonical"
+target         = "substance"
 match          = { directory = "Standards" }
 must_reference = ["value"]
 
@@ -96,6 +97,14 @@ may_reference  = ["standard", "runbook"]
 
 [types.glossary]
 match = { directory = "Glossary" }
+
+[[require]]
+type = "glossary"
+max  = 1
+
+[[require]]
+type = "runbook"
+min  = 1
 
 [lifecycle]
 retired = { field = "archived", values = ["true"] }
@@ -157,6 +166,9 @@ var Keys = []keys.Key{
 	{Path: "types.<name>.tier", Type: "string", Default: "none", Required: "yes, unless the type is in `tiers.orthogonal`", Allowed: "a name in `tiers.order`",
 		Error:       "is required unless the type is listed in tiers.orthogonal\n\"x\" is not in tiers.order",
 		Description: "The tier of every document of this type.", Example: "\"canonical\""},
+	{Path: "types.<name>.target", Type: "string", Default: "none", Required: "no", Allowed: "a name in `bars.order`",
+		Error:       "\"x\" is not a bar of bars.order (structure, substance)",
+		Description: "The bar this type aims for. It is advice for reports: it never blocks a document and is never a finding. `cairn validate` warns when no contract item of the type sits at that bar.", Example: "\"substance\""},
 	{Path: "types.<name>.must_reference", Type: "list of string", Default: "[]", Required: "no", Allowed: "each item is a type name, or type names joined by `|` for \"any one of\"; every type must be defined under `[types]`",
 		Error:       "\"x\" has an empty alternative; write types as \"a | b\"\ntype \"x\" is not defined under [types]",
 		Description: "Each item is a type the document must link to; a missing link is a finding.", Example: "[\"standard | value\"]"},
@@ -187,6 +199,17 @@ var Keys = []keys.Key{
 	{Path: "types.<name>.match.content_regex", Type: "string", Default: "none", Required: "no", Allowed: "an RE2 regular expression, tried in multi-line mode",
 		Error:       "may not be empty\n\"x\" is not a valid regular expression: ...",
 		Description: "The first 50 lines of the document, as a regular expression.", Example: "'^\\| Severity \\|'"},
+
+	{Path: "require", Type: keys.Table, Description: "One table `[[require]]` per type the library must hold. `cairn check --library` counts the documents of each type, leaving out retired ones, and fails when a count is outside the range. Optional; `cairn ci` does not read it."},
+	{Path: "require.type", Type: "string", Default: "none", Required: "yes", Allowed: "a type name defined under `[types]`, once per file",
+		Error:       "is required: the type the library must hold\ntype \"x\" is listed twice\ntype \"x\" is not defined under [types]",
+		Description: "The type the library must contain.", Example: "\"charter\""},
+	{Path: "require.min", Type: "integer", Default: "1", Required: "no", Allowed: "0 or more",
+		Error:       "must be 0 or more, not -1",
+		Description: "The fewest documents of the type the library may hold.", Example: "1"},
+	{Path: "require.max", Type: "integer", Default: "none: no upper limit", Required: "no", Allowed: "at least `min` and at least 1",
+		Error:       "must be at least 1, not 0\n2 is less than min (3)",
+		Description: "The most documents of the type the library may hold. `min = 1, max = 1` means exactly one.", Example: "1"},
 
 	{Path: "lifecycle", Type: keys.Table, Description: "Which metadata fields say a document is retired and what its version is. The fields come from front matter or a pack's metadata sources. Without this table the defaults apply: retired when `archived` is `true`, version in `version`."},
 	{Path: "lifecycle.retired", Type: keys.Table, Description: "When both keys are given, a document whose field has one of the values is retired."},

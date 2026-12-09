@@ -20,6 +20,7 @@ type rawModel struct {
 	Bars      map[string]toml.Primitive `toml:"bars"`
 	Tiers     rawTiers                  `toml:"tiers"`
 	Types     map[string]rawType        `toml:"types"`
+	Require   []rawRequire              `toml:"require"`
 	Lifecycle rawLifecycle              `toml:"lifecycle"`
 	Judge     rawJudge                  `toml:"judge"`
 }
@@ -48,6 +49,7 @@ type rawTiers struct {
 
 type rawType struct {
 	Tier          string   `toml:"tier"`
+	Target        string   `toml:"target"`
 	Match         rawMatch `toml:"match"`
 	MustReference []string `toml:"must_reference"`
 	MayReference  []string `toml:"may_reference"`
@@ -113,6 +115,12 @@ func (v *validator) errf(key []string, format string, args ...any) {
 	})
 }
 
+// errAt is errf for a key whose line is already known, with the key written
+// out, as an entry of a [[table]] is.
+func (v *validator) errAt(line int, key, format string, args ...any) {
+	v.errs = append(v.errs, &Error{File: File, Line: line, Key: key, Msg: fmt.Sprintf(format, args...)})
+}
+
 // strs returns the value of an optional string array: the default when the key
 // is absent from the file.
 func (v *validator) strs(have bool, got, def []string) []string {
@@ -136,6 +144,7 @@ func (v *validator) build(r rawModel) Model {
 	v.bars(&m, r.Bars)
 	v.tiers(&m, r.Tiers)
 	v.types(&m, r.Types)
+	v.require(&m, r.Require)
 	v.lifecycle(&m, r.Lifecycle)
 	v.judge(&m, r.Judge)
 	v.references(&m)
@@ -305,6 +314,11 @@ func (v *validator) types(m *Model, raw map[string]rawType) {
 			v.errf(append(key, "tier"), "%q is not in tiers.order", r.Tier)
 		}
 
+		if v.md.IsDefined("types", name, "target") {
+			v.target(m, name, r.Target)
+			t.Target = r.Target
+		}
+
 		t.Match = v.match(key, r.Match)
 
 		for _, e := range r.MustReference {
@@ -456,6 +470,11 @@ func (v *validator) references(m *Model) {
 	for _, o := range m.Tiers.Orthogonal {
 		if !known[o] {
 			v.errf([]string{"tiers", "orthogonal"}, "type %q is not defined under [types]", o)
+		}
+	}
+	for i, r := range m.Require {
+		if r.Type != "" && !known[r.Type] {
+			v.errAt(v.loc.At("require", i, "type"), fmt.Sprintf("require[%d].type", i), "type %q is not defined under [types]", r.Type)
 		}
 	}
 	for _, t := range m.Types {

@@ -23,11 +23,13 @@ version = { field = "version" }
 
 [types.value]
 tier          = "foundational"
+target        = "structure"
 match         = { directory = "Values" }
 may_reference = []
 
 [types.standard]
 tier           = "canonical"
+target         = "substance"
 match          = { directory = "Standards" }
 must_reference = ["value"]
 
@@ -48,3 +50,12 @@ must_reference = ["standard"]
 
 [types.glossary]
 match = { directory = "Glossary" }
+
+# The library holds one glossary at most and at least one runbook.
+[[require]]
+type = "glossary"
+max  = 1
+
+[[require]]
+type = "runbook"
+min  = 1

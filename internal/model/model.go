@@ -33,6 +33,7 @@ type Model struct {
 	Bars      []Bar  // lowest first; a higher bar includes every lower one
 	Tiers     Tiers  // tier order and the exempt types and documents
 	Types     []Type // in file order: the first match wins
+	Require   []Require
 	Lifecycle Lifecycle
 	Judge     Judge
 }
@@ -70,8 +71,11 @@ type Tiers struct {
 type Type struct {
 	Name string
 	// Tier is empty only for a type listed in Tiers.Orthogonal.
-	Tier  string
-	Match Match
+	Tier string
+	// Target is the bar this type aims for, or empty for none. It is advice:
+	// it never blocks a document and is never a finding.
+	Target string
+	Match  Match
 	// MustReference holds one entry per must_reference item; an entry is the
 	// alternatives joined by "|" in the file, any one of which satisfies it.
 	MustReference []Alternatives
