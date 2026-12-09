@@ -1,0 +1,20 @@
+Base       main, merge base 0b1e2c3d
+Changed    1 document, 0 removed
+
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   nothing met: findings only warn
+
+universal
+  FAIL   placeholder   "Requirements", line 20   [warn]
+         Replace the placeholder with the content, or remove it. Found "TODO".
+         fix: remove or rewrite the matched text
+
+state
+  note   bar-lowered   bars.met lowered from structure to none; the attestation at structure removed; recorded by Docs Guild: rewrite under way   [advisory]   [none]
+
+ratchet: PASS (1 warning)
+
+ci: PASS (1 warning)

@@ -201,6 +201,11 @@ func rejections(m model.Model, named []string, files, ignoredNamed map[string]bo
 	return out
 }
 
+// Reject says why a file at p would not be a document under m, or "" when it
+// would be one. It reads the path only, so it answers for a file that is gone,
+// such as one a change deleted.
+func Reject(m model.Model, p string) string { return reject(m, p) }
+
 // reject says why a candidate file is not a document, or "" when it is one.
 func reject(m model.Model, p string) string {
 	switch {

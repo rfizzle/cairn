@@ -1,0 +1,44 @@
+Base       main, merge base 0b1e2c3d
+Changed    0 documents, 1 removed
+
+Document   Standards/Testing.md
+
+state
+  FAIL   document-removed   Standards/Testing.md is gone and nothing in the change matches it; it had met structure   [warn]
+         fix: if it moved, attest the new path again: cairn attest <new path> --bar structure
+
+removed: never blocks
+
+Document   Standards/Code Review.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   structure on 2026-12-09 by Platform Team
+
+relationships
+  FAIL   broken-link   "Scope", line 17   [warn]
+         The link "../Standards/Testing.md" names no document.
+         fix: correct the link target, or remove the link
+  FAIL   broken-link   "What a reviewer checks", line 50   [warn]
+         The link "../Standards/Testing.md" names no document.
+         fix: correct the link target, or remove the link
+  FAIL   broken-link   "Exceptions", line 118   [warn]
+         The link "../Standards/Testing.md" names no document.
+         fix: correct the link target, or remove the link
+
+dependent of Standards/Testing.md: reported, never blocked
+
+Document   Standards/Release Process.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   nothing met: findings only warn
+
+relationships
+  FAIL   broken-link   "Related", line 32   [warn]
+         The link "../Standards/Testing.md" names no document.
+         fix: correct the link target, or remove the link
+
+dependent of Standards/Testing.md: reported, never blocked
+
+ci: PASS (5 warnings)

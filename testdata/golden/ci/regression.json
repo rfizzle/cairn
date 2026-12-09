@@ -1,0 +1,23 @@
+{
+  "summary": {
+    "verdict": "ci: BLOCK (1 block)"
+  },
+  "findings": [
+    {
+      "rule": "placeholder",
+      "layer": "universal",
+      "bar": "structure",
+      "level": "error",
+      "doc": "Standards/Testing.md",
+      "region": {
+        "section": "Requirements",
+        "line": 20
+      },
+      "message": "Replace the placeholder with the content, or remove it. Found \"TODO\".",
+      "fix": "remove or rewrite the matched text",
+      "fingerprint": "sha256:3e4c4edf86b73ae9226af0ac5ed0a8fce040867d3dc00ed99712705e21b8a04a",
+      "ratchet": "block",
+      "source": "deterministic"
+    }
+  ]
+}

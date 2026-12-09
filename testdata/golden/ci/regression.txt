@@ -1,0 +1,17 @@
+Base       main, merge base 0b1e2c3d
+Changed    1 document, 0 removed
+
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   structure on 2026-12-09 by Platform Team
+
+universal
+  FAIL   placeholder   "Requirements", line 20   [block]
+         Replace the placeholder with the content, or remove it. Found "TODO".
+         fix: remove or rewrite the matched text
+
+ratchet: BLOCK (1 block)
+
+ci: BLOCK (1 block)

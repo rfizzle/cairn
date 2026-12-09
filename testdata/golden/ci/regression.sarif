@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "cairn",
+          "rules": [
+            {
+              "id": "placeholder"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "placeholder",
+          "level": "error",
+          "message": {
+            "text": "Replace the placeholder with the content, or remove it. Found \"TODO\"."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Standards/Testing.md"
+                },
+                "region": {
+                  "startLine": 20
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "cairn/v1": "sha256:3e4c4edf86b73ae9226af0ac5ed0a8fce040867d3dc00ed99712705e21b8a04a"
+          },
+          "properties": {
+            "layer": "universal",
+            "bar": "structure",
+            "section": "Requirements",
+            "fix": "remove or rewrite the matched text",
+            "ratchet": "block",
+            "source": "deterministic"
+          }
+        }
+      ]
+    }
+  ]
+}

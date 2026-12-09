@@ -1,0 +1,48 @@
+Base       main, merge base 0b1e2c3d
+Changed    1 document, 0 removed
+
+Document   Standards/Testing Practice.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   structure on 2026-12-09 by Platform Team
+
+state
+  note   state-moved   moved from Standards/Testing.md; it keeps the state recorded there (met structure)   [advisory]   [none]
+         fix: the next cairn attest "Standards/Testing Practice.md" moves the state file
+
+ratchet: PASS
+
+Document   Standards/Code Review.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   nothing met: findings only warn
+
+relationships
+  FAIL   broken-link   "Scope", line 17   [warn]
+         The link "../Standards/Testing.md" names no document.
+         fix: correct the link target, or remove the link
+  FAIL   broken-link   "What a reviewer checks", line 50   [warn]
+         The link "../Standards/Testing.md" names no document.
+         fix: correct the link target, or remove the link
+  FAIL   broken-link   "Exceptions", line 118   [warn]
+         The link "../Standards/Testing.md" names no document.
+         fix: correct the link target, or remove the link
+
+dependent of Standards/Testing.md: reported, never blocked
+
+Document   Standards/Release Process.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   nothing met: findings only warn
+
+relationships
+  FAIL   broken-link   "Related", line 32   [warn]
+         The link "../Standards/Testing.md" names no document.
+         fix: correct the link target, or remove the link
+
+dependent of Standards/Testing.md: reported, never blocked
+
+ci: PASS (4 warnings)

@@ -24,6 +24,7 @@ import (
 type workspace struct {
 	root      string
 	model     model.Model
+	packs     []pack.Pack
 	contracts contract.Set
 	corpus    *corpus.Corpus
 	rules     *rule.Set
@@ -66,33 +67,12 @@ func openWorkspaceWith(ctx context.Context, env Env, opts openOptions) (*workspa
 		return nil, err
 	}
 	fsys := os.DirFS(root)
-	m, err := model.Load(fsys)
-	if err != nil {
-		return nil, err
-	}
-	if err := checkMinVersion(m.Cairn.MinVersion, binaryVersion(), env.Stderr); err != nil {
-		return nil, err
-	}
-	packs := make([]pack.Pack, 0, len(m.Corpus.Packs))
-	layers := make([]contract.PackLayer, 0, len(m.Corpus.Packs))
-	for _, name := range m.Corpus.Packs {
-		p, err := pack.Load(fsys, name)
-		if err != nil {
-			return nil, err
-		}
-		packs = append(packs, p)
-		layers = append(layers, p.Layer())
-	}
-	set, err := contract.Load(fsys, m, layers)
-	if err != nil {
-		return nil, err
-	}
-	rules, err := rule.Prepare(set, m, rule.Options{Root: root})
+	cfg, err := loadConfig(fsys, root, env)
 	if err != nil {
 		return nil, err
 	}
 	c, err := corpus.Open(ctx, root, g, corpus.Config{
-		FS: fsys, Model: m, Packs: packs, Contracts: set,
+		FS: fsys, Model: cfg.model, Packs: cfg.packs, Contracts: cfg.contracts,
 		Named: opts.named, Untracked: opts.untracked, Type: opts.typ,
 	})
 	if err != nil {
@@ -101,7 +81,67 @@ func openWorkspaceWith(ctx context.Context, env Env, opts openOptions) (*workspa
 	if !c.Git {
 		fmt.Fprintln(env.Stderr, "cairn: not a git repository: .gitignore is not honoured, commit fields are empty")
 	}
-	return &workspace{root: root, model: m, contracts: set, corpus: c, rules: rules}, nil
+	return &workspace{root: root, model: cfg.model, packs: cfg.packs, contracts: cfg.contracts, corpus: c, rules: cfg.rules}, nil
+}
+
+// openWorkspaceAt opens the documents of the working tree under the model,
+// packs and contracts of ref, read through git: what `ci` judges a change
+// against, so the change cannot weaken a rule and pass under it in one step.
+// Only tracked documents are loaded, from the working tree under root.
+//
+// See docs/architecture.md#ci-job.
+func openWorkspaceAt(ctx context.Context, env Env, root string, g gitx.Git, ref string) (*workspace, error) {
+	cfg, err := loadConfig(gitx.FSAt(g, root, ref), root, env)
+	if err != nil {
+		return nil, fmt.Errorf("at %s: %w", ref, err)
+	}
+	c, err := corpus.Open(ctx, root, g, corpus.Config{
+		FS: os.DirFS(root), Model: cfg.model, Packs: cfg.packs, Contracts: cfg.contracts,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &workspace{root: root, model: cfg.model, packs: cfg.packs, contracts: cfg.contracts, corpus: c, rules: cfg.rules}, nil
+}
+
+// config is the model, the packs and the contracts of one tree, with the
+// rules prepared from them.
+type config struct {
+	model     model.Model
+	packs     []pack.Pack
+	contracts contract.Set
+	rules     *rule.Set
+}
+
+// loadConfig reads the model, the packs and the contracts from fsys, checks
+// min_version and prepares the rules. Exec commands run in root.
+func loadConfig(fsys fs.FS, root string, env Env) (config, error) {
+	m, err := model.Load(fsys)
+	if err != nil {
+		return config{}, err
+	}
+	if err := checkMinVersion(m.Cairn.MinVersion, binaryVersion(), env.Stderr); err != nil {
+		return config{}, err
+	}
+	packs := make([]pack.Pack, 0, len(m.Corpus.Packs))
+	layers := make([]contract.PackLayer, 0, len(m.Corpus.Packs))
+	for _, name := range m.Corpus.Packs {
+		p, err := pack.Load(fsys, name)
+		if err != nil {
+			return config{}, err
+		}
+		packs = append(packs, p)
+		layers = append(layers, p.Layer())
+	}
+	set, err := contract.Load(fsys, m, layers)
+	if err != nil {
+		return config{}, err
+	}
+	rules, err := rule.Prepare(set, m, rule.Options{Root: root})
+	if err != nil {
+		return config{}, err
+	}
+	return config{model: m, packs: packs, contracts: set, rules: rules}, nil
 }
 
 // barNames are the bars of the model, lowest first.

@@ -148,7 +148,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 13: `cli ci --base` and the ratchet
 
 - Size: L
-- Status: todo
+- Status: done
 - Depends on: 3, 11, 12
 - Parallel with: 14
 - Touches: `internal/bar/ratchet.go`, `internal/cli/ci.go`, `testdata/golden/ci/*` (planned)

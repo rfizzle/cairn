@@ -1,0 +1,22 @@
+Base       main, merge base 0b1e2c3d
+Changed    1 document, 0 removed
+
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        structure
+Attested   structure on 2026-12-09 by Platform Team
+
+ratchet: PASS
+
+Contract   .cairn/contracts/standard.toml changed: 2 documents would now fail the bar met; warnings only
+
+type: standard
+  FAIL   ownership   Standards/Code Review.md   [warn]
+         contract change: The document has no "Ownership" section.
+         fix: add a "## Ownership" section
+  FAIL   ownership   Standards/Testing.md   [warn]
+         contract change: The document has no "Ownership" section.
+         fix: add a "## Ownership" section
+
+ci: PASS (2 warnings)

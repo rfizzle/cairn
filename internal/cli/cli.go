@@ -50,6 +50,7 @@ func commands() []command {
 		{name: "adopt", summary: "attest the lowest bar for matching documents, tolerating their findings", run: runAdopt},
 		{name: "attest", summary: "check a document at a bar and record it, or lower a bar met", run: runAttest},
 		{name: "check", summary: "check documents against a bar and print the findings", run: runCheck},
+		{name: "ci", summary: "block a change that takes a document below a bar it has met", run: runCI},
 		{name: "types", summary: "list documents with their type and the key that matched", run: runTypes},
 		{name: "brief", summary: "print the merged contract of a type for an author", run: runBrief},
 		{name: "version", summary: "print the version, revision and hash version", run: runVersion},
