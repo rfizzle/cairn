@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/rfizzle/cairn/internal/markdown"
 	"github.com/rfizzle/cairn/internal/model"
@@ -51,6 +52,10 @@ type Index struct {
 	// exact maps a lookup field to a value to the paths that carry it,
 	// sorted.
 	exact map[string]map[string][]string
+
+	// cited is the reverse of Document.Edges, built once by CitedBy.
+	citedOnce sync.Once
+	cited     map[string][]Citation
 }
 
 var _ pack.Index = (*Index)(nil)

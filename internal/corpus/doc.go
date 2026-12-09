@@ -8,7 +8,9 @@
 // from the model's match tables. NewIndex holds the loaded documents, answers
 // lookups by path, H1 and metadata field (it is the pack.Index the resolvers
 // read), and resolves every link. Document.Edges turns the resolved links into
-// derives and related edges by section. Open runs all of it.
+// derives and related edges by section; Index.CitedBy answers the reverse
+// question, who cites a document, and Index.Impact walks it to a depth. Open
+// runs all of it.
 //
 // Paths are slash-separated and relative to the root. The package reads
 // documents and never writes them. It must not import rule, state, bar or
