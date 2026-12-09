@@ -7,15 +7,21 @@ import (
 )
 
 // Paths lists the dotted `toml` path of every leaf key of the decoder struct
-// t, under prefix. A struct field is walked into; a map from string to struct
-// contributes <name> as the segment for the key the file author chooses. A
-// field with no toml tag, or the tag "-", is skipped.
-func Paths(t reflect.Type, prefix string) []string {
+// t, under prefix. See PathsTag.
+func Paths(t reflect.Type, prefix string) []string { return PathsTag(t, prefix, "toml") }
+
+// PathsTag lists the dotted path of every leaf key of the decoder struct t,
+// under prefix, named by the struct tag tag ("toml" or "json"). A struct field
+// is walked into. A map from string to a struct contributes <name> as the
+// segment for the key the file author chooses, and a slice of structs
+// contributes [] after its name. A map or slice whose elements hold no struct
+// is a leaf. A field with no tag, or the tag "-", is skipped.
+func PathsTag(t reflect.Type, prefix, tag string) []string {
 	t = deref(t)
 	var out []string
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		name, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
+		name, _, _ := strings.Cut(f.Tag.Get(tag), ",")
 		if name == "" || name == "-" {
 			continue
 		}
@@ -23,20 +29,34 @@ func Paths(t reflect.Type, prefix string) []string {
 		if prefix != "" {
 			p = prefix + "." + name
 		}
-		ft := deref(f.Type)
-		if ft.Kind() == reflect.Map && ft.Key().Kind() == reflect.String {
-			if el := deref(ft.Elem()); el.Kind() == reflect.Struct {
-				out = append(out, Paths(el, p+".<name>")...)
-				continue
-			}
-		}
-		if ft.Kind() == reflect.Struct {
-			out = append(out, Paths(ft, p)...)
-			continue
-		}
-		out = append(out, p)
+		out = append(out, walk(f.Type, p, tag)...)
 	}
 	return out
+}
+
+func walk(t reflect.Type, p, tag string) []string {
+	t = deref(t)
+	switch {
+	case t.Kind() == reflect.Map && t.Key().Kind() == reflect.String && holdsStruct(t.Elem()):
+		return walk(t.Elem(), p+".<name>", tag)
+	case t.Kind() == reflect.Slice && holdsStruct(t.Elem()):
+		return walk(t.Elem(), p+"[]", tag)
+	case t.Kind() == reflect.Struct:
+		return PathsTag(t, p, tag)
+	}
+	return []string{p}
+}
+
+// holdsStruct reports whether t is a struct, or a map or slice that ends in one.
+func holdsStruct(t reflect.Type) bool {
+	t = deref(t)
+	switch t.Kind() {
+	case reflect.Struct:
+		return true
+	case reflect.Map, reflect.Slice:
+		return holdsStruct(t.Elem())
+	}
+	return false
 }
 
 func deref(t reflect.Type) reflect.Type {
@@ -46,9 +66,9 @@ func deref(t reflect.Type) reflect.Type {
 	return t
 }
 
-// Diff compares the value rows of table (rows of Type Table are skipped) with
-// the paths the decoder has, and returns one line per disagreement, sorted:
-// empty when they agree.
+// Diff compares the value rows of table (rows of Type Table or TableArray are
+// skipped) with the paths the decoder has, and returns one line per
+// disagreement, sorted: empty when they agree.
 func Diff(table []Key, paths []string) []string {
 	have := map[string]bool{}
 	for _, p := range paths {
@@ -57,7 +77,7 @@ func Diff(table []Key, paths []string) []string {
 	listed := map[string]bool{}
 	var out []string
 	for _, k := range table {
-		if k.Type == Table {
+		if k.Type == Table || k.Type == TableArray {
 			continue
 		}
 		if listed[k.Path] {

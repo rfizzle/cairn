@@ -61,3 +61,48 @@ func TestRender(t *testing.T) {
 		t.Error("page must end in exactly one newline")
 	}
 }
+
+type event struct {
+	Date string `json:"date"`
+}
+
+type record struct {
+	ID      string                       `json:"id"`
+	Marks   map[string]int               `json:"marks"`
+	History []event                      `json:"history"`
+	Grades  map[string]map[string]*event `json:"grades"`
+}
+
+func TestPathsTag(t *testing.T) {
+	got := PathsTag(reflect.TypeOf(record{}), "", "json")
+	want := []string{"id", "marks", "history[].date", "grades.<name>.<name>.date"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("PathsTag = %v, want %v", got, want)
+	}
+}
+
+func TestRenderArraysHeadingsAndTopLevel(t *testing.T) {
+	out := Render(Page{
+		Title: "Reference: y", Lead: "lead.", Lang: "json", ErrorsLead: "Read errors.",
+		Sections: []Section{{Title: "Extra", Body: "Some prose.\n"}},
+		Keys: []Key{
+			{Path: "id", Type: "string", Default: "none", Required: "yes", Allowed: "text", Description: "the id"},
+			{Path: "item", Type: TableArray, Description: "the items"},
+			{Path: "item.kind", Type: "string", Default: "none", Required: "yes", Allowed: "text", Description: "the kind"},
+			{Path: "item.a", Type: Table, Heading: "[[item]] with kind = \"a\"", Description: "kind a"},
+			{Path: "item.a.size", Type: "integer", Default: "none", Required: "no", Allowed: "1 or more", Description: "the size"},
+		},
+		Examples: []Example{{Title: "One", Body: "{}\n"}},
+	})
+	for _, want := range []string{
+		"## Extra\n\nSome prose.\n\n## Keys", "### `top level`", "### `[[item]]`", "### `[[item]] with kind = \"a\"`",
+		"| `item.a.size` |", "Read errors.", "```json\n{}\n```",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("page lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "### `[id]`") || strings.Contains(out, "### `[item.a]`") {
+		t.Errorf("a top-level key or an overridden heading got its path heading:\n%s", out)
+	}
+}

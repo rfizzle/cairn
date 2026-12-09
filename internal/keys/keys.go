@@ -20,8 +20,17 @@ import (
 // decoder.
 const Table = "table"
 
+// TableArray is the Type of a row that describes an array of tables, written
+// [[name]] in TOML. It heads its section like Table does.
+const TableArray = "array of tables"
+
 // Key is one row of a key table. Every field is the text the page prints.
 type Key struct {
+	// Heading, on a row of Type Table or TableArray, replaces the heading the
+	// section gets from the path: [path] or [[path]]. A table that holds
+	// different keys for each value of one key (a rule's type), or a file that
+	// is not TOML, names its sections this way. Empty on a value row.
+	Heading string
 	// Path is the dotted TOML path. A segment the file author names is written
 	// <name>, as in types.<name>.tier.
 	Path string
@@ -58,9 +67,22 @@ type Page struct {
 	// Lead is the opening paragraph: the file's path and what it is.
 	Lead string
 	// Rules are the statements that belong to no single key.
-	Rules    []string
+	Rules []string
+	// Sections are the prose a page needs beyond Rules: each is a "## Title"
+	// with Body as written, placed before the keys.
+	Sections []Section
 	Keys     []Key
+	// ErrorsLead replaces the sentence that opens the Errors table.
+	ErrorsLead string
+	// Lang is the fence language of the examples: "toml" when empty.
+	Lang     string
 	Examples []Example
+}
+
+// Section is a titled block of Markdown on a page.
+type Section struct {
+	Title string
+	Body  string
 }
 
 // Render returns the page as Markdown.
@@ -75,6 +97,10 @@ func Render(p Page) string {
 			fmt.Fprintf(&b, "- %s\n", r)
 		}
 		b.WriteString("\n")
+	}
+
+	for _, s := range p.Sections {
+		fmt.Fprintf(&b, "## %s\n\n%s\n\n", s.Title, strings.TrimRight(s.Body, "\n"))
 	}
 
 	b.WriteString("## Keys\n\n")
@@ -100,7 +126,11 @@ func Render(p Page) string {
 		b.WriteString("\n")
 	}
 
-	b.WriteString("## Errors\n\nThe message each key gives when its value is wrong. `validate` prints it as `file:line: key: message`.\n\n")
+	lead := p.ErrorsLead
+	if lead == "" {
+		lead = "The message each key gives when its value is wrong. `validate` prints it as `file:line: key: message`."
+	}
+	fmt.Fprintf(&b, "## Errors\n\n%s\n\n", lead)
 	b.WriteString("| Key | Message |\n|-----|---------|\n")
 	for _, k := range p.Keys {
 		if k.Error == "" {
@@ -119,42 +149,58 @@ func Render(p Page) string {
 		if e.Intro != "" {
 			fmt.Fprintf(&b, "%s\n\n", e.Intro)
 		}
-		fmt.Fprintf(&b, "```toml\n%s```\n\n", strings.TrimSuffix(e.Body, "\n")+"\n")
+		lang := p.Lang
+		if lang == "" {
+			lang = "toml"
+		}
+		fmt.Fprintf(&b, "```%s\n%s```\n\n", lang, strings.TrimSuffix(e.Body, "\n")+"\n")
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
 type group struct {
+	path    string
 	heading string // the table, as TOML writes it: [corpus], [types.<name>]
 	intro   string
 	keys    []Key
 }
 
 // groups splits the rows by the table that holds them, in the order the rows
-// first mention each table. A row of Type Table opens its own group.
+// first mention each table. A row of Type Table or TableArray opens its own
+// group; a value row with no dot in its path belongs to the top level.
 func groups(keys []Key) []group {
 	var out []group
 	index := map[string]int{}
-	at := func(heading string) *group {
-		i, ok := index[heading]
+	at := func(path string) *group {
+		i, ok := index[path]
 		if !ok {
 			i = len(out)
-			index[heading] = i
-			out = append(out, group{heading: heading})
+			index[path] = i
+			heading := "[" + path + "]"
+			if path == "" {
+				heading = "top level"
+			}
+			out = append(out, group{path: path, heading: heading})
 		}
 		return &out[i]
 	}
 	for _, k := range keys {
-		if k.Type == Table {
-			g := at("[" + k.Path + "]")
+		if k.Type == Table || k.Type == TableArray {
+			g := at(k.Path)
 			g.intro = k.Description
+			switch {
+			case k.Heading != "":
+				g.heading = k.Heading
+			case k.Type == TableArray:
+				g.heading = "[[" + k.Path + "]]"
+			}
 			continue
 		}
-		parent := k.Path
-		if i := strings.LastIndex(parent, "."); i >= 0 {
-			parent = parent[:i]
+		parent := ""
+		if i := strings.LastIndex(k.Path, "."); i >= 0 {
+			parent = k.Path[:i]
 		}
-		g := at("[" + parent + "]")
+		g := at(parent)
 		g.keys = append(g.keys, k)
 	}
 	return out
