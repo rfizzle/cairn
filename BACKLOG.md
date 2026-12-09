@@ -179,7 +179,6 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 
 The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-design.md`; read the part an item names before starting it. The rules above apply. Order: configuration validation and reference pages (16 to 19), library shape (20, 21), examples (22 to 24), `impact` and `report` (25 to 27), follow-ups (28 to 31), then grading (32) and drift (33). Items 25 and 26 may run beside 16 to 22.
 
-
 ## Item 16: share the TOML line locator
 
 - Size: M
@@ -486,24 +485,6 @@ A trial graded real documents with a real model and compared the results with an
 - Acceptance: A criterion may declare an applicability question (`applies_when`, with its own evidence rule); when the judge answers that it does not apply, the verdict is `n/a`, needs no quote, counts as met for the bar and is shown as `n/a` in `check`, `report` and `ci`. A criterion without the key behaves as today. Needs a short design first: `n/a` is a new way to pass without a quote, so say how it is bounded (a reason is required; calibration reports `n/a` separately; the score leaves it out of the share).
 - Gate: `make check`
 
-## Item 35: a table metadata source that is not under a heading
-
-- Size: S
-- Status: todo
-- Depends on: none
-- Touches: `internal/pack`, `docs/reference/pack.md` (planned)
-- Acceptance: A pack's `table` source can name a table by position (the first table after the H1, before the first H2) as well as by heading; a library that keeps its control table straight after the title needs no regex workaround.
-- Gate: `make check`
-
-## Item 36: navigation sections can be exempt from the reference rules
-
-- Size: S
-- Status: todo
-- Depends on: none
-- Touches: `internal/corpus`, `internal/rule` (link checks), `internal/model`, `docs/reference/cairn-toml.md` (planned)
-- Acceptance: A type may allow links to named types only inside a navigation section (for example `may_reference_in_navigation`), so "peers only under See Also" can be written; a link elsewhere is reported with its line. The message for an empty `may_reference` no longer reads "only no type". Every upward link is reported, not only the first to each target.
-- Gate: `make check`
-
 ## Item 37: pattern rules skip fenced code unless told otherwise
 
 - Size: S
@@ -513,22 +494,13 @@ A trial graded real documents with a real model and compared the results with an
 - Acceptance: A `pattern` rule with `scope = "body"` does not match inside a fenced code block by default, as the link scanner already does; `code = true` restores it. A golden shows both.
 - Gate: `make check`
 
-## Item 38: a section that holds only a placeholder counts as empty
-
-- Size: S
-- Status: todo
-- Depends on: none
-- Touches: `internal/rule`, `docs/reference/contract.md` (planned)
-- Acceptance: A `section` rule with `empty = false` can list placeholder patterns (`placeholders = [...]`); a section whose whole body matches one is reported as empty. With no list the rule behaves as today.
-- Gate: `make check`
-
 ## Item 39: report and check agree, and ungraded work is plain
 
 - Size: S
 - Status: todo
 - Depends on: none
 - Touches: `internal/report`, `internal/cli/report.go`, `internal/cli/check.go` (planned)
-- Acceptance: The library report counts retired documents as `check --library` does. `check <directory>` checks the documents under it, or says that a directory was given and how to list them. When any criterion up to the target is ungraded, the headline leads with the count of ungraded criteria and documents, and the share follows it.
+- Acceptance: The message for an empty `may_reference` no longer reads "only no type". The library report counts retired documents as `check --library` does. `check <directory>` checks the documents under it, or says that a directory was given and how to list them. When any criterion up to the target is ungraded, the headline leads with the count of ungraded criteria and documents, and the share follows it.
 - Gate: `make check`
 
 ## Item 40: grading costs less on long documents
@@ -575,9 +547,4 @@ From the grading increment (2026-12-09), parked:
 - Test `examples/judge-wrapper.sh` on a machine that has `jq`.
 - Decide whether `--uncalibrated` should pass a calibration file that does not parse.
 
-From the first trial (2026-12-09), parked:
-
-- A rule that reads the file path or name (a header that must equal the directory; a title that must follow from the file name).
-- A `field` rule that forbids a value, in place of listing every other value.
-
-Decided, not planned: rules that depend on another field's value (such as a status), on the clock or on git dates (staleness, a date that drifts from the last commit) stay outside the tool. A repository wraps Cairn in its own CI logic for these (owner, 2026-12-09).
+Decided, not planned (owner, 2026-12-09): features that serve one repository's conventions stay in that repository and are not built into the tool. This covers rules that depend on another field's value (such as a status), on the clock or on git dates (staleness, a date that drifts from the last commit), on the file path or name, a metadata table in a position only one library uses, reference rules tied to one library's section names, and placeholder wording. A repository uses its pack, a `pattern` or `exec` rule, or its own CI logic around Cairn for these.
