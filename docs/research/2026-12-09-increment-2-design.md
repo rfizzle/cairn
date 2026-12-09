@@ -871,11 +871,23 @@ Format as in `BACKLOG.md`. Numbered from 16. Each item is one conventional commi
 | The `assess` refactor changes `check` output by accident | Item 26 acceptance: every existing golden is byte for byte unchanged. |
 | `check --library` and `ci` disagree about required documents | `ci` does not check them, by design: a missing document is not a regression caused by a change. Said in the architecture text. |
 
-## 12. Open questions for the owner
+## 12. Decisions on the open questions
 
-1. Scores and trend history: do you want any score (for example "percent of documents at target") or any stored history, ever? This plan has neither and the reports only count.
-2. Should `check --library` be allowed to fail a CI job on a missing required document, as a separate opt-in command, or stay out of `ci` for good?
-3. Should `validate` have a `--strict` mode that turns warnings into exit 2, for an AI loop that wants zero warnings?
-4. In the compliance example, does a policy sit in the same top tier as the charter, or in the middle tier?
-5. Do you want a clean engineering-handbook example next to the three, even though the fixture exists?
-6. Should a type's `target` be allowed to name a bar that has no contract items yet (it warns today, as `target-without-contract`), or should that be an error?
+Answered by the owner on 2026-12-09. Where an answer changes a part above, this section wins.
+
+| Question | Decision |
+|----------|----------|
+| 1. Scores and history | A score is wanted, with direction on how to raise it. Stored history is not wanted for now. The shape of the score is proposed below and not yet confirmed. |
+| 2. Required documents in CI | Cairn does not enforce it. `check --library` exits 1 on a missing or excess required document, and a project that wants it in CI runs that command there. `ci` stays unchanged. |
+| 3. `validate --strict` | Possible, not committed. Left out of item 17; add it when an AI loop needs it. |
+| 4. Compliance example, policy tier | The middle tier. A policy derives from something above it, such as a regulatory framework. |
+| 5. Clean engineering-handbook example | Yes. A small item after item 22. |
+| 6. A `target` on a bar with no contract items | A warning (`target-without-contract`). Some document types are not measured. |
+
+### Proposed score (not confirmed)
+
+- A document's score is the share of its contract items, up to its type's target bar, that it meets: rules that pass and criteria graded as passed. A criterion not yet graded is counted as not met and shown as its own count, so a reader can tell "failing" from "not graded".
+- A type and the library show the count of documents at target, and the same share summed over their documents.
+- Every score is printed with its direction: the fixes ranked by how many items, and how many documents, each would move.
+- The score is computed from the same findings as `check` and `report`. Nothing is stored. It is never an input to `ci` or to a bar.
+- A type with no target has no score.

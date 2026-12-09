@@ -275,6 +275,16 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 - Gate: `make check`
 - Note: parked. Do not start until someone who knows the field can review the contracts.
 
+## Item 24a: example: engineering handbook
+
+- Size: S
+- Status: todo
+- Depends on: 22
+- Parallel with: 23
+- Touches: `examples/engineering-handbook/**` (planned), `examples/README.md` (planned)
+- Acceptance: A clean example built from the same types as the test fixture, with no deliberate findings. Passes the examples test with no change to it. The fixture under `testdata/handbook` is not changed.
+- Gate: `make check`
+
 ## Item 25: `cairn impact`
 
 - Size: M
