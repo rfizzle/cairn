@@ -877,16 +877,17 @@ Answered by the owner on 2026-12-09. Where an answer changes a part above, this 
 
 | Question | Decision |
 |----------|----------|
-| 1. Scores and history | A score is wanted, with direction on how to raise it. Stored history is not wanted for now. The shape of the score is proposed below and not yet confirmed. |
+| 1. Scores and history | A score is wanted, with direction on how to raise it. Stored history is not wanted for now. The shape of the score is below. |
 | 2. Required documents in CI | Cairn does not enforce it. `check --library` exits 1 on a missing or excess required document, and a project that wants it in CI runs that command there. `ci` stays unchanged. |
 | 3. `validate --strict` | Possible, not committed. Left out of item 17; add it when an AI loop needs it. |
 | 4. Compliance example, policy tier | The middle tier. A policy derives from something above it, such as a regulatory framework. |
 | 5. Clean engineering-handbook example | Yes. A small item after item 22. |
 | 6. A `target` on a bar with no contract items | A warning (`target-without-contract`). Some document types are not measured. |
 
-### Proposed score (not confirmed)
+### The score (confirmed 2026-12-09, "for now")
 
 - A document's score is the share of its contract items, up to its type's target bar, that it meets: rules that pass and criteria graded as passed. A criterion not yet graded is counted as not met and shown as its own count, so a reader can tell "failing" from "not graded".
+- Each item is weighted by its level, so a blocking item counts for more than an advisory one. The weights are fixed in code and listed in the report's reference page; they are not configurable for now.
 - A type and the library show the count of documents at target, and the same share summed over their documents.
 - Every score is printed with its direction: the fixes ranked by how many items, and how many documents, each would move.
 - The score is computed from the same findings as `check` and `report`. Nothing is stored. It is never an input to `ci` or to a bar.
