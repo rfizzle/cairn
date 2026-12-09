@@ -14,6 +14,9 @@
               "id": "missing-section"
             },
             {
+              "id": "owner-required"
+            },
+            {
               "id": "paragraph-length"
             }
           ]
@@ -66,7 +69,7 @@
             "cairn/v1": "sha256:47a7a1511d11f26eb4d92b6a0468dac3ab16e2ab0f2f5f0fa9da2a3ac675d3ed"
           },
           "properties": {
-            "layer": "type",
+            "layer": "type:standard",
             "bar": "structure",
             "fix": "add a \"## Exceptions\" section",
             "source": "deterministic"
@@ -99,6 +102,30 @@
             "section": "Values",
             "fix": "cairn confirm \"<path>\" --upstream \"<upstream path>\" --note \"...\"",
             "ratchet": "warn",
+            "source": "deterministic"
+          }
+        },
+        {
+          "ruleId": "owner-required",
+          "level": "error",
+          "message": {
+            "text": "Every document names its owner."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Standards/Other.md"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "cairn/v1": "sha256:ea44a288cc86e004c25f064a89c1513712012d301ff8db8899cea7be8f3be43d"
+          },
+          "properties": {
+            "layer": "pack:handbook",
+            "bar": "structure",
             "source": "deterministic"
           }
         }

@@ -22,10 +22,18 @@ import (
 // workspace is a repository opened for a command: the model, the corpus
 // loaded and indexed, and the rules prepared.
 type workspace struct {
-	root   string
-	model  model.Model
-	corpus *corpus.Corpus
-	rules  *rule.Set
+	root      string
+	model     model.Model
+	contracts contract.Set
+	corpus    *corpus.Corpus
+	rules     *rule.Set
+}
+
+// openOptions widens what openWorkspace loads.
+type openOptions struct {
+	named     []string // root-relative paths named on the command line
+	untracked bool     // --untracked
+	typ       string   // --type
 }
 
 // repoRoot is the repository holding env.Dir, or env.Dir itself outside a
@@ -48,6 +56,11 @@ func repoRoot(ctx context.Context, env Env) (string, gitx.Git, error) {
 // repository holding env.Dir, prepares the rules and opens the corpus. named
 // are root-relative paths named on the command line.
 func openWorkspace(ctx context.Context, env Env, named []string) (*workspace, error) {
+	return openWorkspaceWith(ctx, env, openOptions{named: named})
+}
+
+// openWorkspaceWith is openWorkspace with --untracked and --type.
+func openWorkspaceWith(ctx context.Context, env Env, opts openOptions) (*workspace, error) {
 	root, g, err := repoRoot(ctx, env)
 	if err != nil {
 		return nil, err
@@ -55,6 +68,9 @@ func openWorkspace(ctx context.Context, env Env, named []string) (*workspace, er
 	fsys := os.DirFS(root)
 	m, err := model.Load(fsys)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkMinVersion(m.Cairn.MinVersion, binaryVersion(), env.Stderr); err != nil {
 		return nil, err
 	}
 	packs := make([]pack.Pack, 0, len(m.Corpus.Packs))
@@ -75,14 +91,17 @@ func openWorkspace(ctx context.Context, env Env, named []string) (*workspace, er
 	if err != nil {
 		return nil, err
 	}
-	c, err := corpus.Open(ctx, root, g, corpus.Config{FS: fsys, Model: m, Packs: packs, Contracts: set, Named: named})
+	c, err := corpus.Open(ctx, root, g, corpus.Config{
+		FS: fsys, Model: m, Packs: packs, Contracts: set,
+		Named: opts.named, Untracked: opts.untracked, Type: opts.typ,
+	})
 	if err != nil {
 		return nil, err
 	}
 	if !c.Git {
 		fmt.Fprintln(env.Stderr, "cairn: not a git repository: .gitignore is not honoured, commit fields are empty")
 	}
-	return &workspace{root: root, model: m, corpus: c, rules: rules}, nil
+	return &workspace{root: root, model: m, contracts: set, corpus: c, rules: rules}, nil
 }
 
 // barNames are the bars of the model, lowest first.

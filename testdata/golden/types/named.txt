@@ -1,0 +1,3 @@
+Document                   Type       Tier           Matched
+Glossary/Glossary.md       glossary   (orthogonal)   directory "Glossary"
+Standards/Code Review.md   standard   canonical      directory "Standards"

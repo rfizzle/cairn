@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "cairn",
+          "rules": [
+            {
+              "id": "title-link-syntax"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "title-link-syntax",
+          "level": "note",
+          "message": {
+            "text": "Link by document id, not by title. Found \"[[\"."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Proposals/Introduce a Review Rota.md"
+                },
+                "region": {
+                  "startLine": 18
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "cairn/v1": "sha256:eaa8b7075c3c66caf7ce9be4e1ab96466221ac20c7ab31404cdbebbb59053676"
+          },
+          "properties": {
+            "layer": "pack:handbook",
+            "section": "Motivation",
+            "fix": "cairn fix <path> --rule title-link-syntax",
+            "source": "deterministic"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        structure
+Attested   structure never
+
+explain
+  rule        placeholder              structure   universal         .cairn/contracts/universal.toml:7
+  rule        empty-section            structure   universal         .cairn/contracts/universal.toml:15
+  rule        paragraph-length         advisory    universal         .cairn/contracts/universal.toml:22
+  criterion   single-purpose           substance   universal         .cairn/contracts/universal.toml:30
+  header      id-header-format         structure   pack: handbook    .cairn/packs/handbook/pack.toml:42
+  rule        owner-required           structure   pack: handbook    .cairn/packs/handbook/pack.toml:50
+  rule        title-link-syntax        advisory    pack: handbook    .cairn/packs/handbook/pack.toml:58
+  rule        banned-terms             structure   pack: handbook    .cairn/packs/handbook/pack.toml:68
+  criterion   reusable                 substance   tier: canonical   .cairn/contracts/tiers/canonical.toml:4
+  metadata    version                  structure   type: standard    .cairn/contracts/standard.toml:18
+  metadata    last_updated             structure   type: standard    .cairn/contracts/standard.toml:19
+  section     scope                    structure   type: standard    .cairn/contracts/standard.toml:21
+  section     values                   structure   type: standard    .cairn/contracts/standard.toml:28
+  section     requirements             structure   type: standard    .cairn/contracts/standard.toml:36
+  rule        requirement-level-case   structure   type: standard    .cairn/contracts/standard.toml:43
+  criterion   value-derivation         substance   type: standard    .cairn/contracts/standard.toml:51
+  criterion   prescriptive-precision   substance   type: standard    .cairn/contracts/standard.toml:59
+  rule        broken-link              structure   relationships     .cairn/cairn.toml
+  rule        ambiguous-link           structure   relationships     .cairn/cairn.toml
+  rule        hierarchy-upward         structure   relationships     .cairn/cairn.toml
+  rule        missing-derivation       structure   relationships     .cairn/cairn.toml
+  metadata    version                  structure   universal         .cairn/contracts/universal.toml:4         replaced by type: standard .cairn/contracts/standard.toml:18
+  metadata    last_updated             structure   universal         .cairn/contracts/universal.toml:5         replaced by type: standard .cairn/contracts/standard.toml:19
+
+universal
+  pass   placeholder, empty-section
+  note   paragraph-length   "Review Turnaround", line 58   [advisory]
+         Split a paragraph of more than 100 words. The paragraph has 112 words, over 100.
+         fix: split the paragraph
+
+pack: handbook
+  pass   id-header-format, owner-required, title-link-syntax, banned-terms
+
+tier: canonical
+  pass   (no rules at this layer)
+
+type: standard
+  pass   requirement-level-case, metadata (version, last_updated), sections scope, values, requirements
+
+relationships
+  pass   14 links resolve; tier direction; must-reference value (2 derives edges)
+
+structure: PASS (1 advisory)

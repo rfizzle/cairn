@@ -313,15 +313,11 @@ func TestWorkedExample(t *testing.T) {
 	}
 }
 
-// TestFixtureExecFailsClosed runs the fixture pack as written: its command
-// does not exist, so every document gets one exec-failed finding at the
-// rule's bar.
+// TestFixtureExecFailsClosed runs the fixture pack as written from a root
+// that lacks its script: the command does not exist, so every document gets
+// one exec-failed finding at the rule's bar.
 func TestFixtureExecFailsClosed(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", "..", "testdata", "handbook"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := prepare(t, handbookFiles(t), rule.Options{Root: root})
+	e := prepare(t, handbookFiles(t), rule.Options{Root: t.TempDir()})
 	docs := e.c.Index.Documents()
 	if len(docs) != 11 {
 		t.Fatalf("%d documents, want 11", len(docs))

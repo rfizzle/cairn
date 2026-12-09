@@ -57,8 +57,10 @@ rule); `sound-patterns` settles style (default to what the Go stdlib does).
   knows. The git fake and the fixture corpus exist; the judge fake is planned.
 - A package with two or more implementations of an interface gets one suite
   every implementation runs (the `go-conformance-suite` skill).
-- Output formats are compared with golden files, `testdata/golden/` (planned);
-  `go test ./... -update` rewrites them. The clock comes from `cli.Env.Now`.
+- Output formats are compared with golden files,
+  `testdata/golden/<command>/<case>.<format>`; `go test ./... -update`
+  rewrites them. The clock, the working directory and git come from
+  `cli.Env`.
 - Never `os.Chdir` or `t.Chdir` in a test, and never add `-count=1` to
   `make test`: every loader takes a root path or an `fs.FS`, so the suite
   stays cacheable.
@@ -79,7 +81,7 @@ Package doc comments (`doc.go` or the file comment) are the detailed map.
 `BACKLOG.md` says which packages exist yet.
 
 ```
-cmd/cairn/        assembly: flags, clock, streams, exit code
+cmd/cairn/        assembly: clock, streams, working directory, git, user, exit code
 internal/
   hash/           sha256 helpers, canonical JSON, HashVersion, every domain prefix
   markdown/       line scanner: headers, H1, sections, links, tables
@@ -95,7 +97,7 @@ internal/
   bar/            bar verdicts, attest, tolerances, the ratchet
   judge/          (planned) grading request and response, validation, registry
   judge/llmjudge/ (planned, behind the build tag llm) the llm-library judge
-  cli/            flags to calls to output; the only package that assembles
+  cli/            one file per command (check, types, brief, attest, adopt, version); the only assembler
 testdata/handbook/  the fixture corpus (a neutral engineering handbook)
 scripts/          docscheck and skillscheck (vendored)
 ```

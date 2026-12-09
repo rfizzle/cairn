@@ -1,0 +1,30 @@
+Document   Glossary/Glossary.md
+Type       standard   (matched: --type)
+Tier       canonical
+Bar        structure
+Attested   structure never
+
+universal
+  pass   placeholder, empty-section, paragraph-length
+
+pack: handbook
+  pass   id-header-format, owner-required, title-link-syntax, banned-terms
+
+tier: canonical
+  pass   (no rules at this layer)
+
+type: standard
+  pass   requirement-level-case, metadata (version, last_updated)
+  FAIL   scope   The document has no "Purpose and Scope" section.
+         fix: add a "## Purpose and Scope" section
+  FAIL   values   The document has no "Values" section.
+         fix: add a "## Values" section
+  FAIL   requirements   The document has no "Requirements" section.
+         fix: add a "## Requirements" section
+
+relationships
+  pass   0 links resolve; tier direction
+  FAIL   missing-derivation   The document has no derives edge to a value.
+         fix: link a value from a body section of the document
+
+structure: FAIL (4 findings)

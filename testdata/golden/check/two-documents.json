@@ -1,0 +1,22 @@
+{
+  "summary": {
+    "bar": "structure",
+    "verdict": "structure: PASS (1 advisory)"
+  },
+  "findings": [
+    {
+      "rule": "paragraph-length",
+      "layer": "universal",
+      "level": "note",
+      "doc": "Standards/Code Review.md",
+      "region": {
+        "section": "Review Turnaround",
+        "line": 58
+      },
+      "message": "Split a paragraph of more than 100 words. The paragraph has 112 words, over 100.",
+      "fix": "split the paragraph",
+      "fingerprint": "sha256:459a8193c0393e0768fe627b42ce036b270d9cae5a17816a87be215f18996de0",
+      "source": "deterministic"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "summary": {
+    "document": "Proposals/Introduce a Review Rota.md",
+    "type": "proposal",
+    "matched": "directory \"Proposals\"",
+    "tier": "applied",
+    "bar": "structure",
+    "attested": "structure never",
+    "layers": [
+      {
+        "layer": "universal",
+        "pass": "placeholder, empty-section, metadata (version, last_updated)"
+      },
+      {
+        "layer": "pack:handbook",
+        "pass": "id-header-format, owner-required, banned-terms"
+      },
+      {
+        "layer": "tier:applied"
+      },
+      {
+        "layer": "type:proposal",
+        "pass": "sections summary, motivation, proposal, open-questions"
+      },
+      {
+        "layer": "relationships",
+        "pass": "1 link resolves; tier direction; must-reference standard (1 derives edge)"
+      }
+    ],
+    "verdict": "structure: PASS (1 advisory)"
+  },
+  "findings": [
+    {
+      "rule": "title-link-syntax",
+      "layer": "pack:handbook",
+      "level": "note",
+      "doc": "Proposals/Introduce a Review Rota.md",
+      "region": {
+        "section": "Motivation",
+        "line": 18
+      },
+      "message": "Link by document id, not by title. Found \"[[\".",
+      "fix": "cairn fix <path> --rule title-link-syntax",
+      "fingerprint": "sha256:eaa8b7075c3c66caf7ce9be4e1ab96466221ac20c7ab31404cdbebbb59053676",
+      "source": "deterministic"
+    }
+  ]
+}

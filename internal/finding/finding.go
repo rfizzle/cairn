@@ -33,7 +33,7 @@ type Finding struct {
 	Bar         string `json:"bar,omitempty"`   // empty: advisory
 	Level       string `json:"level,omitempty"` // error, warning or note; presentation only
 	Doc         string `json:"doc"`
-	Region      Region `json:"region"`
+	Region      Region `json:"region,omitzero"` // left out when neither field is known
 	Message     string `json:"message"`
 	Fix         string `json:"fix,omitempty"`
 	Fingerprint string `json:"fingerprint"`
@@ -44,12 +44,45 @@ type Finding struct {
 // Summary is what a rendering says around the findings. Every field is
 // optional; an empty one is left out.
 type Summary struct {
-	Document string `json:"document,omitempty"`
-	Type     string `json:"type,omitempty"`
-	Tier     string `json:"tier,omitempty"`
-	Bar      string `json:"bar,omitempty"`
-	Attested string `json:"attested,omitempty"`
-	Verdict  string `json:"verdict,omitempty"` // the last line: the answer to the question asked
+	Document string   `json:"document,omitempty"`
+	Type     string   `json:"type,omitempty"`
+	Matched  string   `json:"matched,omitempty"` // how the type was chosen, such as directory "Standards"
+	Tier     string   `json:"tier,omitempty"`
+	Bar      string   `json:"bar,omitempty"`
+	Includes []string `json:"includes,omitempty"` // the lower bars Bar includes
+	Attested string   `json:"attested,omitempty"`
+	// Layers are the layers that were checked, in the order the text prints
+	// them, each with what passed in it. A layer here with no finding and no
+	// Pass prints that it has no rules. Findings of a layer not listed follow
+	// the listed ones.
+	Layers []Layer `json:"layers,omitempty"`
+	// Explain is where each contract item came from, for --explain.
+	Explain []Provenance `json:"explain,omitempty"`
+	Verdict string       `json:"verdict,omitempty"` // the last line: the answer to the question asked
+}
+
+// Layer is one layer of a check and what passed in it.
+type Layer struct {
+	// Name is the layer as a Finding names it: universal, pack:<name>,
+	// tier:<name>, type:<name>, relationships or drift.
+	Name string `json:"layer"`
+	// Pass lists, as the caller words it, what ran in the layer and found
+	// nothing. Empty when nothing passed.
+	Pass string `json:"pass,omitempty"`
+}
+
+// Provenance says where one contract item came from and what shadowed it.
+type Provenance struct {
+	Kind  string `json:"kind"` // metadata, section, rule, criterion or header
+	ID    string `json:"id"`
+	Bar   string `json:"bar,omitempty"` // empty: advisory
+	Layer string `json:"layer"`
+	File  string `json:"file,omitempty"`
+	Line  int    `json:"line,omitempty"`
+	// ReplacedBy or DisabledBy names the later layer that shadowed the item,
+	// as "<layer> <file>:<line>"; both are empty for a live item.
+	ReplacedBy string `json:"replaced_by,omitempty"`
+	DisabledBy string `json:"disabled_by,omitempty"`
 }
 
 // Fingerprint is the identity of a finding: the document path, the rule id,

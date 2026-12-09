@@ -23,7 +23,7 @@ func sample() ([]Finding, Summary) {
 			Source:      "deterministic",
 		},
 		{
-			Rule: "missing-section", Layer: "type", Bar: "structure", Level: "error", Doc: doc,
+			Rule: "missing-section", Layer: "type:standard", Bar: "structure", Level: "error", Doc: doc,
 			Message:     "required section \"Exceptions\" is missing <here> & now",
 			Fix:         "add a \"## Exceptions\" section",
 			Fingerprint: Fingerprint(doc, "missing-section", "", "exceptions"),
@@ -38,12 +38,56 @@ func sample() ([]Finding, Summary) {
 			Ratchet:     "warn",
 			Source:      "deterministic",
 		},
+		// Listed last, printed after universal: layers group by kind.
+		{
+			Rule: "owner-required", Layer: "pack:handbook", Bar: "structure", Level: "error", Doc: "Standards/Other.md",
+			Message:     "Every document names its owner.",
+			Fingerprint: Fingerprint("Standards/Other.md", "owner-required", "", "owner"),
+			Source:      "deterministic",
+		},
 	}
 	s := Summary{
-		Document: doc, Type: "standard", Tier: "canonical", Bar: "substance",
-		Verdict: "structure: FAIL (1 finding)      substance: FAIL (1 finding, 1 drift)",
+		Document: doc, Type: "standard", Matched: `directory "Standards"`, Tier: "canonical",
+		Bar: "substance", Includes: []string{"structure"},
+		Layers: []Layer{
+			{Name: "universal", Pass: "placeholder, empty-section"},
+			{Name: "tier:canonical"},
+			{Name: "type:standard", Pass: "sections scope, values"},
+		},
+		Explain: []Provenance{
+			{Kind: "metadata", ID: "version", Bar: "structure", Layer: "type:standard", File: ".cairn/contracts/standard.toml", Line: 17},
+			{Kind: "rule", ID: "paragraph-length", Layer: "universal", File: ".cairn/contracts/universal.toml", Line: 22},
+			{Kind: "metadata", ID: "version", Bar: "structure", Layer: "universal", File: ".cairn/contracts/universal.toml", Line: 4,
+				ReplacedBy: "type:standard .cairn/contracts/standard.toml:17"},
+		},
+		Verdict: "structure: FAIL (2 findings)      substance: FAIL (2 findings, 1 drift)",
 	}
 	return fs, s
+}
+
+func TestTextLayerOrder(t *testing.T) {
+	fs := []Finding{
+		{Rule: "d", Layer: "drift"}, {Rule: "r", Layer: "relationships"}, {Rule: "y", Layer: "type:standard"},
+		{Rule: "t", Layer: "tier:canonical"}, {Rule: "p", Layer: "pack:handbook"}, {Rule: "u", Layer: "universal"},
+	}
+	var got []string
+	for _, l := range layers(fs, nil) {
+		got = append(got, displayLayer(l))
+	}
+	want := "universal|pack: handbook|tier: canonical|type: standard|relationships|drift"
+	if strings.Join(got, "|") != want {
+		t.Errorf("layers = %q, want %q", strings.Join(got, "|"), want)
+	}
+}
+
+func TestJSONOmitsEmptyRegion(t *testing.T) {
+	var buf bytes.Buffer
+	if err := Render(&buf, FormatJSON, []Finding{{Rule: "r", Layer: "universal", Doc: "a.md"}}, Summary{}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), `"region"`) {
+		t.Errorf("an empty region was written:\n%s", buf.String())
+	}
 }
 
 func golden(t *testing.T, name, format string, fs []Finding, s Summary) {

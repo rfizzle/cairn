@@ -1,0 +1,25 @@
+Document   Proposals/Introduce a Review Rota.md
+Type       proposal   (matched: directory "Proposals")
+Tier       applied
+Bar        structure
+Attested   structure never
+
+universal
+  pass   placeholder, empty-section, metadata (version, last_updated)
+
+pack: handbook
+  pass   id-header-format, owner-required, banned-terms
+  note   title-link-syntax   "Motivation", line 18   [advisory]
+         Link by document id, not by title. Found "[[".
+         fix: cairn fix <path> --rule title-link-syntax
+
+tier: applied
+  pass   (no rules at this layer)
+
+type: proposal
+  pass   sections summary, motivation, proposal, open-questions
+
+relationships
+  pass   1 link resolves; tier direction; must-reference standard (1 derives edge)
+
+structure: PASS (1 advisory)

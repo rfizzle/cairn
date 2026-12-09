@@ -2,9 +2,52 @@
   "summary": {
     "document": "Standards/Code Review.md",
     "type": "standard",
+    "matched": "directory \"Standards\"",
     "tier": "canonical",
     "bar": "substance",
-    "verdict": "structure: FAIL (1 finding)      substance: FAIL (1 finding, 1 drift)"
+    "includes": [
+      "structure"
+    ],
+    "layers": [
+      {
+        "layer": "universal",
+        "pass": "placeholder, empty-section"
+      },
+      {
+        "layer": "tier:canonical"
+      },
+      {
+        "layer": "type:standard",
+        "pass": "sections scope, values"
+      }
+    ],
+    "explain": [
+      {
+        "kind": "metadata",
+        "id": "version",
+        "bar": "structure",
+        "layer": "type:standard",
+        "file": ".cairn/contracts/standard.toml",
+        "line": 17
+      },
+      {
+        "kind": "rule",
+        "id": "paragraph-length",
+        "layer": "universal",
+        "file": ".cairn/contracts/universal.toml",
+        "line": 22
+      },
+      {
+        "kind": "metadata",
+        "id": "version",
+        "bar": "structure",
+        "layer": "universal",
+        "file": ".cairn/contracts/universal.toml",
+        "line": 4,
+        "replaced_by": "type:standard .cairn/contracts/standard.toml:17"
+      }
+    ],
+    "verdict": "structure: FAIL (2 findings)      substance: FAIL (2 findings, 1 drift)"
   },
   "findings": [
     {
@@ -22,11 +65,10 @@
     },
     {
       "rule": "missing-section",
-      "layer": "type",
+      "layer": "type:standard",
       "bar": "structure",
       "level": "error",
       "doc": "Standards/Code Review.md",
-      "region": {},
       "message": "required section \"Exceptions\" is missing <here> & now",
       "fix": "add a \"## Exceptions\" section",
       "fingerprint": "sha256:47a7a1511d11f26eb4d92b6a0468dac3ab16e2ab0f2f5f0fa9da2a3ac675d3ed",
@@ -46,6 +88,16 @@
       "fix": "cairn confirm \"<path>\" --upstream \"<upstream path>\" --note \"...\"",
       "fingerprint": "sha256:d2a280d17403827f276e3ed488ca50ad67d51d682913b82c4541327da5f7181d",
       "ratchet": "warn",
+      "source": "deterministic"
+    },
+    {
+      "rule": "owner-required",
+      "layer": "pack:handbook",
+      "bar": "structure",
+      "level": "error",
+      "doc": "Standards/Other.md",
+      "message": "Every document names its owner.",
+      "fingerprint": "sha256:ea44a288cc86e004c25f064a89c1513712012d301ff8db8899cea7be8f3be43d",
       "source": "deterministic"
     }
   ]

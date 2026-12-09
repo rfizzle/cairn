@@ -4,11 +4,11 @@ Tier       canonical
 Bar        structure
 
 universal
-  FAIL   placeholder   Replace the placeholder with the content, or remove it. Found "TODO".
-         at: Standards/Testing.md, "Scope", line 14
+  FAIL   placeholder   "Scope", line 14
+         Replace the placeholder with the content, or remove it. Found "TODO".
          fix: remove or rewrite the matched text
-  FAIL   placeholder   Replace the placeholder with the content, or remove it. Found "TODO".
-         at: Standards/Testing.md, "Scope", line 16
+  FAIL   placeholder   "Scope", line 16
+         Replace the placeholder with the content, or remove it. Found "TODO".
          fix: remove or rewrite the matched text
 
 structure: FAIL (2 findings): not attested

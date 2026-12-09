@@ -128,7 +128,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 11: `cli check`, `types`, `brief`, `--explain`, `--format`
 
 - Size: L
-- Status: todo
+- Status: done
 - Depends on: 8, 10
 - Parallel with: 12
 - Touches: `internal/cli/check.go`, `types.go`, `brief.go`, `testdata/golden/{check,types,brief}/*` (planned)

@@ -1,0 +1,12 @@
+Document                                     Type       Tier           Matched
+Decisions/Pin Dependencies By Digest.md      decision   applied        directory "Decisions"
+Decisions/Use One Database Per Service.md    decision   applied        directory "Decisions"
+Glossary/Glossary.md                         glossary   (orthogonal)   directory "Glossary"
+Proposals/Adopt Trunk-Based Development.md   proposal   applied        directory "Proposals"
+Proposals/Introduce a Review Rota.md         proposal   applied        directory "Proposals"
+Runbooks/Restore a Database Backup.md        runbook    applied        directory "Runbooks"
+Standards/Code Review.md                     standard   canonical      directory "Standards"
+Standards/Release Process.md                 standard   canonical      directory "Standards"
+Standards/Testing.md                         standard   canonical      directory "Standards"
+Values/Own What You Ship.md                  value      foundational   directory "Values"
+Values/Small Reversible Changes.md           value      foundational   directory "Values"
