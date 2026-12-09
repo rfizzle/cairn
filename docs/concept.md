@@ -131,7 +131,7 @@ An author asks the agent for a new Standard on code review.
 6. **Process.** What happens next is the team's business. For example, the author sends the document for peer review.
 7. **Later.** Someone edits the Value this Standard references. Cairn marks the Standard suspect and names the changed section. The owner confirms in the next session, and the mark clears.
 
-At no point did anyone open a dashboard.
+At no point did anyone open a dashboard. When someone wants the view of the whole library, `cairn report` prints it on demand: how the documents stand against the targets of their types, which required documents are missing, and which fixes would raise the score most. Nothing is stored to make it.
 
 ## Related
 

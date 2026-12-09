@@ -310,7 +310,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 27: `cairn report` for the library
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 21, 26
 - Parallel with: 28, 29, 30, 31
 - Touches: `internal/report`, `internal/cli/report.go`, `testdata/golden/report/library*`, `docs/concept.md` (6, last paragraph), `docs/README.md` (planned)
