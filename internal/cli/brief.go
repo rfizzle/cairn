@@ -4,6 +4,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/rfizzle/cairn/internal/contract"
@@ -20,7 +22,7 @@ import (
 func runBrief(args []string, env Env) int {
 	fl := flag.NewFlagSet("brief", flag.ContinueOnError)
 	fl.SetOutput(env.Stderr)
-	fl.Usage = func() { fmt.Fprintln(env.Stderr, "usage: cairn brief <type>") }
+	fl.Usage = func() { fmt.Fprintln(env.Stderr, "usage: cairn brief <type|document>") }
 	pos, err := parseArgs(fl, args)
 	if err != nil {
 		return ExitUsage
@@ -29,21 +31,58 @@ func runBrief(args []string, env Env) int {
 		fl.Usage()
 		return ExitUsage
 	}
-	name := pos[0]
-	w, err := openWorkspace(context.Background(), env, nil)
+	arg := pos[0]
+	ctx := context.Background()
+	w, err := openWorkspace(ctx, env, nil)
 	if err != nil {
 		return configError(env, "brief", err)
 	}
 	known := false
 	for _, t := range w.contracts.Types() {
-		known = known || t == name
+		known = known || t == arg
 	}
-	if !known {
-		return configError(env, "brief", fmt.Errorf("%q is not a type of %s; the types are %s",
-			name, model.File, strings.Join(w.contracts.Types(), ", ")))
+	_, statErr := os.Stat(filepath.Join(env.Dir, arg))
+	exists := statErr == nil
+	if known && exists {
+		return configError(env, "brief", fmt.Errorf("%q is both a type of %s and a path; name the document as ./%s", arg, model.File, arg))
 	}
-	typ, _ := modelType(w.model, name)
-	fmt.Fprint(env.Stdout, brief(w.model, typ, name, w.contracts.For(name)))
+	if known {
+		typ, _ := modelType(w.model, arg)
+		fmt.Fprint(env.Stdout, brief(w.model, typ, arg, w.contracts.For(arg)))
+		return ExitOK
+	}
+	if !exists {
+		return configError(env, "brief", fmt.Errorf("%q is not a type of %s, and no such path; the types are %s",
+			arg, model.File, strings.Join(w.contracts.Types(), ", ")))
+	}
+
+	// A path resolves to its type as check does: the same corpus, the same match.
+	root, _, err := repoRoot(ctx, env)
+	if err != nil {
+		return configError(env, "brief", err)
+	}
+	rel, err := rootRelative(env, root, arg)
+	if err != nil {
+		return configError(env, "brief", err)
+	}
+	if w, err = openWorkspaceWith(ctx, env, openOptions{named: []string{rel}}); err != nil {
+		return configError(env, "brief", err)
+	}
+	for _, r := range w.corpus.Rejected {
+		return configError(env, "brief", fmt.Errorf("%s: not a document: %s", r.Path, r.Reason))
+	}
+	d := w.corpus.Index.Doc(rel)
+	if d == nil {
+		return configError(env, "brief", fmt.Errorf("%s: not a document", rel))
+	}
+	head := fmt.Sprintf("Document %s: type %s (matched: %s)", d.Path, d.Type, d.Match.String())
+	if d.Retired {
+		head += "; retired, no rule runs on it"
+	}
+	fmt.Fprintln(env.Stdout, head)
+	fmt.Fprintln(env.Stdout)
+	typ, _ := modelType(w.model, d.Type)
+	fmt.Fprint(env.Stdout, brief(w.model, typ, d.Type, w.contracts.For(d.Type)))
 	return ExitOK
 }
 

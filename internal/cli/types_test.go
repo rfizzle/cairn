@@ -49,13 +49,56 @@ func TestBriefGolden(t *testing.T) {
 	}
 }
 
+func TestBriefOfADocument(t *testing.T) {
+	env, out, errOut := repoEnv(t, handbookDir(t))
+	if code := Run([]string{"brief", codeReview}, env); code != ExitOK {
+		t.Fatalf("exit code = %d; stderr %q", code, errOut)
+	}
+	golden(t, "brief/document.md", out.Bytes())
+	// After its header the output is the brief of the type, byte for byte.
+	env, want, _ := repoEnv(t, handbookDir(t))
+	if code := Run([]string{"brief", "standard"}, env); code != ExitOK {
+		t.Fatalf("brief standard: exit code = %d", code)
+	}
+	if !strings.HasSuffix(out.String(), "\n\n"+want.String()) {
+		t.Errorf("brief of a document does not end with the brief of its type:\n%s", out)
+	}
+}
+
+func TestBriefOfARetiredDocument(t *testing.T) {
+	c := newCIRepo(t)
+	c.retire(testing_)
+	code, out, errOut := run(t, c.root, "brief", testing_)
+	wantCode(t, code, out, errOut, ExitOK, "retired, no rule runs on it", "# Brief: standard")
+	golden(t, "brief/retired.md", []byte(out))
+}
+
+func TestBriefRefusesANameThatIsATypeAndAPath(t *testing.T) {
+	c := newCIRepo(t)
+	c.write("standard", "x\n")
+	code, out, errOut := run(t, c.root, "brief", "standard")
+	if code != ExitUsage || out != "" || !strings.Contains(errOut, `"standard" is both a type`) {
+		t.Errorf("code %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+func TestBriefRefusesAFileThatIsNotADocument(t *testing.T) {
+	env, out, errOut := repoEnv(t, handbookDir(t))
+	if code := Run([]string{"brief", "Drafts/Untitled Idea.md"}, env); code != ExitUsage {
+		t.Errorf("exit code = %d, want %d", code, ExitUsage)
+	}
+	if out.Len() != 0 || !strings.Contains(errOut.String(), "not a document: matches a corpus.exclude glob") {
+		t.Errorf("stdout %q, stderr %q", out, errOut)
+	}
+}
+
 func TestBriefErrors(t *testing.T) {
 	cases := []struct {
 		args []string
 		want string
 	}{
-		{[]string{"brief"}, "usage: cairn brief <type>"},
-		{[]string{"brief", "standard", "value"}, "usage: cairn brief <type>"},
+		{[]string{"brief"}, "usage: cairn brief <type|document>"},
+		{[]string{"brief", "standard", "value"}, "usage: cairn brief <type|document>"},
 		{[]string{"brief", "memo"}, `"memo" is not a type of .cairn/cairn.toml`},
 	}
 	for _, c := range cases {

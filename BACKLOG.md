@@ -318,7 +318,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 28: `brief <document>`
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 27, 29, 30, 31
 - Touches: `internal/cli/brief.go`, `testdata/golden/brief/*`, `docs/architecture.md` (10)
