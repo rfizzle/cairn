@@ -483,3 +483,18 @@ Follow-ups reported by implementers during increment 2. Parked: none changes a r
 - `tomlpos.At` joins quoted table-name parts without their quotes, so `["a.b"]` and `[a.b]` collide.
 - `brief` treats a directory named like a type as a path and refuses the name as ambiguous.
 - The "cannot be tolerated" note of `attest --tolerate` has no test, because no fixture rule reaches it.
+
+From the grading increment (2026-12-09), parked:
+
+- Bind a hand override to the criterion's item hash as well as the content hash, so a reworded criterion needs a fresh answer (waits for the owner).
+- Fold the criteria's item hashes into `calibrated_with`, so editing a criterion invalidates a calibration (waits for the owner).
+- Have the `ci` tripwire require a grade event's date to equal its record's date.
+- Name the mismatch (criterion or judge) in the `grade-unrecorded` message.
+- Count a hand-written quote in `bar` with the same normalisation the judge package uses.
+- Resolve symbolic links before the path checks of `grade --request` and `--accept`.
+- Remove a half-written request directory when `grade --request` fails partway.
+- Name the document in request file names.
+- Cap the total runs `--fresh` may store.
+- List unlabelled overrides in `calibrate --dry-run`.
+- Test `examples/judge-wrapper.sh` on a machine that has `jq`.
+- Decide whether `--uncalibrated` should pass a calibration file that does not parse.
