@@ -98,6 +98,8 @@ Cairn fits a repository of Markdown documents where documents have kinds and som
 4. **Check a document** with `cairn check "Standards/Code Review.md"`. Use `cairn brief standard` first to see the contract before writing. `cairn check --library` checks that the library holds the documents the model requires.
 5. **Hold the line in CI** with `cairn ci --base origin/main`. It fails a change that takes a document below a bar it has met.
 
+Or start from a complete setup in [`examples/`](examples/README.md): copy its configuration directory and change it.
+
 The [architecture](docs/architecture.md) has the full file formats. The [concept](docs/concept.md) follows one document from first draft to the highest bar.
 
 ## What Cairn will not do

@@ -103,6 +103,7 @@ internal/
   judge/llmjudge/ (planned, behind the build tag llm) the llm-library judge
   cli/            one file per command (check, types, brief, validate, impact, attest, adopt, ci, version); the only assembler
 testdata/handbook/  the fixture corpus (a neutral engineering handbook)
+examples/         copyable setups: a configuration and sample documents, each tested
 scripts/          docscheck and skillscheck (vendored); refgen writes docs/reference/
 ```
 
@@ -113,8 +114,9 @@ Dependencies point down: everything depends on `hash`, `markdown`, `gitx`,
 
 ## Invariants
 
-- **Nothing repository-specific in `internal/`.** The handbook fixture is the
-  only corpus the code knows, and only under `testdata/`.
+- **Nothing repository-specific in `internal/`.** Tests read the handbook
+  fixture under `testdata/` and the setups under `examples/`; the code knows
+  neither by path.
 - **Documents are read, never written**, except by `fix` on request. No
   command writes outside the state directory, `.cairn/docs/` (planned).
 - **No network.** The binary opens no socket except through a judge transport

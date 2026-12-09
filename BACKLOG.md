@@ -247,7 +247,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 22: examples mechanism and the security architecture example
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 17, 21
 - Parallel with: 23
 - Touches: `examples/README.md`, `examples/security-architecture/**`, `internal/cli/examples_test.go`, `AGENTS.md` (Invariants, Architecture), `README.md`, `docs/README.md`, `docs/reference/cairn-toml.md` (links), `scripts/docscheck` scope if needed (through `../skills`) (planned)
