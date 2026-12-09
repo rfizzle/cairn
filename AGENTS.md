@@ -43,6 +43,7 @@ rule); `sound-patterns` settles style (default to what the Go stdlib does).
 | Build the binary | `make build` |
 | Build for every platform | `make cross` |
 | Docs links, paths, targets and ids | `make docs-check` |
+| Regenerate `docs/reference/` after a key table changes | `make docs` |
 | Shared skills match their source | `make skills-check` |
 | Refresh shared skills from `../skills` | `make skills-sync` |
 | Everything CI runs | `make ci` |
@@ -87,6 +88,7 @@ internal/
   markdown/       line scanner: headers, H1, sections, links, tables
   gitx/           the Git interface, exec implementation, fake, gitfs
   tomlpos/        the TOML line locator shared by model, pack and contract
+  keys/           key tables and the page generator behind docs/reference/
   model/          cairn.toml to Model: bars, tiers, types, lifecycle
   pack/           pack.toml: resolvers, metadata sources, headers, rules
   contract/       contract files merged by layer, item hashes
@@ -100,11 +102,11 @@ internal/
   judge/llmjudge/ (planned, behind the build tag llm) the llm-library judge
   cli/            one file per command (check, types, brief, validate, attest, adopt, ci, version); the only assembler
 testdata/handbook/  the fixture corpus (a neutral engineering handbook)
-scripts/          docscheck and skillscheck (vendored)
+scripts/          docscheck and skillscheck (vendored); refgen writes docs/reference/
 ```
 
 Dependencies point down: everything depends on `hash`, `markdown`, `gitx`,
-`finding`, `tomlpos` and `judge`, which import nothing else from `internal/`.
+`finding`, `tomlpos`, `keys` and `judge`, which import nothing else from `internal/`.
 `cli` is the only package that imports `bar`, `drift`, `rule`, `state` and
 `judge` together.
 

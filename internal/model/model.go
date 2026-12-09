@@ -6,7 +6,9 @@
 // it reads. Every error names the TOML key and, when the key can be found in
 // the file, its line. The package only describes types: working out which
 // type a document has is the corpus package's job, using the match tables
-// exposed here, already compiled. It imports nothing else from the module.
+// exposed here, already compiled. It imports nothing else from the module but
+// tomlpos and keys, and exports the table of its keys (Keys) from which
+// docs/reference/cairn-toml.md is generated.
 //
 // See docs/architecture.md#corpus-model-cairncairntoml
 package model

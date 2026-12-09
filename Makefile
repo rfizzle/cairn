@@ -20,7 +20,7 @@ CROSS_ARCH=amd64 arm64
 # go build -o on the null device compiles and links without keeping a binary.
 CROSS_OUT=/dev/null
 
-.PHONY: all fmt fmt-check vet lint test check build cross docs-check skills-sync skills-check ci help
+.PHONY: all fmt fmt-check vet lint test check build cross docs docs-check skills-sync skills-check ci help
 
 all: help
 
@@ -58,6 +58,9 @@ check: ## Fast gate with standard tools only: gofmt, go vet, go test
 
 docs-check: ## Verify docs links, citations, paths and make targets exist, and no work-item id leaks
 	@$(HERMETIC_ENV) $(GOCMD) run ./scripts/docscheck -skip .plan,.cache,node_modules,vendor,bin,dist,testdata
+
+docs: ## Regenerate docs/reference/ from the key tables (make test fails when a page is stale)
+	@$(HERMETIC_ENV) $(GOCMD) run ./scripts/refgen
 
 skills-sync: ## Refresh the shared skills from $(SKILLS_SOURCE); add new ones with SKILLS="a b" (local only)
 	@$(SKILLS_SOURCE)/scripts/sync -C . $(SKILLS)

@@ -158,7 +158,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 14: docs edits (section 10 of this design) and `docs/reference/` (planned) goldens
 
 - Size: S
-- Status: part one done (docs aligned with the landed packages); reference pages wait for item 11
+- Status: part one done (docs aligned with the landed packages); `docs/reference/cairn-toml.md` done (item 18); the contract, pack and state pages remain (item 19)
 - Depends on: 0; the reference pages after 11
 - Parallel with: anything
 - Touches: `README.md`, `docs/architecture.md`, `docs/decisions.md`, `docs/reference/cairn-toml.md`, `contract.md`, `pack.md`, `state.md` (planned)
@@ -205,7 +205,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 18: key tables and `docs/reference/cairn-toml.md` (planned)
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 17
 - Parallel with: 19
 - Touches: `internal/model` (exported `Keys` table), `scripts/refgen/` (new, standard library only), `Makefile` (`docs` target, wired into `make check`), `docs/reference/cairn-toml.md`, `docs/README.md` (planned)
