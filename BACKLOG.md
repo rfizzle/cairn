@@ -158,7 +158,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 14: docs edits (section 10 of this design) and `docs/reference/` (planned) goldens
 
 - Size: S
-- Status: part one done (docs aligned with the landed packages); `docs/reference/cairn-toml.md` done (item 18); the contract, pack and state pages remain (item 19)
+- Status: done
 - Depends on: 0; the reference pages after 11
 - Parallel with: anything
 - Touches: `README.md`, `docs/architecture.md`, `docs/decisions.md`, `docs/reference/cairn-toml.md`, `contract.md`, `pack.md`, `state.md` (planned)
@@ -216,12 +216,13 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 19: contract, pack and state reference pages
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 18
 - Parallel with: 20
 - Touches: `internal/contract`, `internal/pack`, `internal/rule` (exported `Keys` tables; the rule parameters from `internal/rule/build.go`), `internal/state` (key table for the written format), `scripts/refgen/`, `docs/reference/contract.md`, `pack.md`, `state.md` (planned)
 - Acceptance: Pages contain what the design, part D'2 lists, including the parameters of each of the seven rule types and the criterion fields with the anchor guidance. The reflection test covers each decoder. Golden test as item 18. Item 14 is marked done.
 - Gate: `make check`
+- Note: `internal/keys` grew `TableArray` rows (`[[name]]`), a `Heading` override for a table that has one section for each value of a key (a rule's type), `Page.Sections` for prose, `Page.Lang` and `PathsTag`, which walks `json` tags and lists of structs as `name[].key`. The contract page is assembled in `internal/rule` from the `contract` and `rule` tables, because `rule` imports `contract`. The rule parameters are checked against what each builder reads, the pack and state tables against their parsers, and the state examples are what `Marshal` writes back byte for byte.
 
 ## Item 20: retired documents are skipped as check subjects
 
