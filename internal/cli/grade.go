@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rfizzle/cairn/internal/bar"
+	"github.com/rfizzle/cairn/internal/calibration"
 	"github.com/rfizzle/cairn/internal/contract"
 	"github.com/rfizzle/cairn/internal/corpus"
 	"github.com/rfizzle/cairn/internal/hash"
@@ -42,6 +44,7 @@ type gradeArgs struct {
 	runs                      int  // runs a criterion should have, from 1 to maxRuns
 	runsSet                   bool // --runs was given
 	fresh                     bool // add one run beside the stored ones
+	uncalibrated              bool // grade a type whose calibration names another judge or prompt
 }
 
 // maxRuns is the most runs --runs asks for: each is a call to a model, and
@@ -49,12 +52,12 @@ type gradeArgs struct {
 const maxRuns = 5
 
 // runGrade is `cairn grade <path>... [--criterion ID]... [--bar B]
-// [--runs N | --fresh] [--dry-run [--show-prompt]] [--by NAME]`, which grades the criteria of
+// [--runs N | --fresh] [--uncalibrated] [--dry-run [--show-prompt]] [--by NAME]`, which grades the criteria of
 // each document through the configured judge, and `cairn grade <path>
 // --override <criterion>=<pass|fail|unknown|none> --reason WHY [--by NAME]`,
 // which records, or removes, a named verdict with a history event and prints
-// the calibration example to paste. grade is the one command that runs a
-// judge; with --override or --dry-run it runs none.
+// the calibration example to paste. grade is, with calibrate, the one command
+// that runs a judge; with --override or --dry-run it runs none.
 //
 // See docs/architecture.md#8-grader-interface.
 func runGrade(args []string, env Env) int {
@@ -70,6 +73,7 @@ func runGrade(args []string, env Env) int {
 	fs.BoolVar(&g.showPrompt, "show-prompt", false, "with --dry-run, print the first prompt that would be sent")
 	fs.IntVar(&g.runs, "runs", 1, fmt.Sprintf("ask the judge until each criterion has this many `n` runs for the content now, 1 to %d; the majority decides", maxRuns))
 	fs.BoolVar(&g.fresh, "fresh", false, "add one new run beside the stored ones, even when enough exist, and skip nothing for an override")
+	fs.BoolVar(&g.uncalibrated, "uncalibrated", false, "grade a type whose calibration names another judge or prompt; each grade event records it")
 	paths, err := parseArgs(fs, args)
 	if err != nil {
 		return ExitUsage
@@ -84,6 +88,10 @@ func runGrade(args []string, env Env) int {
 	}
 	if g.runsSet || g.fresh {
 		fmt.Fprintln(env.Stderr, "cairn grade: --override takes no --runs or --fresh")
+		return ExitUsage
+	}
+	if g.uncalibrated {
+		fmt.Fprintln(env.Stderr, "cairn grade: --override runs no judge; it takes no --uncalibrated")
 		return ExitUsage
 	}
 	return runOverride(paths, g, env)
@@ -340,6 +348,9 @@ type gradeRun struct {
 	prompt string // the prompt hash
 	date   string
 	judge  judge.Judge
+	// uncalibrated is, for each type graded with --uncalibrated past the
+	// gate, the reason its grade events record.
+	uncalibrated map[string]string
 }
 
 // gradePlan is one document to grade: its criteria in contract order, each
@@ -454,10 +465,16 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 		}
 		return ExitOK
 	}
-	// Two seams, not built: the calibration gate would refuse here, before
-	// any call, a judge or prompt the type was not calibrated with; and the
-	// file transport would write the plans' requests here instead of running
-	// a command.
+	// The calibration gate refuses here, before any call, a judge or prompt
+	// a type was not calibrated with. One seam, not built: the file transport
+	// would write the plans' requests here instead of running a command.
+	msg, err = r.calibrationGate(plans)
+	switch {
+	case err != nil:
+		return usage("%v", err)
+	case msg != "":
+		return usage("%s", msg)
+	}
 	getenv := env.Getenv
 	if getenv == nil {
 		getenv = func(string) string { return "" }
@@ -505,6 +522,71 @@ func validPin(pin string) bool {
 	name, version, ok := strings.Cut(pin, "@")
 	bad := func(r rune) bool { return r == '/' || r == '@' || unicode.IsSpace(r) || !unicode.IsPrint(r) }
 	return ok && name != "" && version != "" && !strings.ContainsFunc(name, bad) && !strings.ContainsFunc(version, bad)
+}
+
+// calibrationGate is the rerun rule: before any call, for each type the run
+// would ask the judge about, the type's calibrated_with is compared with the
+// judge pinned and the prompt hashes now (calibrationStamp). A difference
+// refuses the run, every such type named in msg, unless --uncalibrated is
+// given: then the type is graded, the difference is printed, and
+// r.uncalibrated holds the reason its grade events record. A type with no
+// calibration file is graded with the warning of noCalibration.
+//
+// See docs/architecture.md#calibration.
+func (r *gradeRun) calibrationGate(plans []*gradePlan) (msg string, err error) {
+	var refused []string
+	seen := map[string]bool{}
+	for _, p := range plans {
+		typ := p.doc.Type
+		asks := false
+		for _, c := range p.calls {
+			asks = asks || len(c.reqs) > 0
+		}
+		if !asks || seen[typ] {
+			continue
+		}
+		seen[typ] = true
+		set, ok, err := calibration.Load(os.DirFS(r.ws.root), typ)
+		if err != nil {
+			return "", fmt.Errorf("%w\nrun cairn validate", err)
+		}
+		if !ok {
+			fmt.Fprintln(r.env.Stderr, noCalibration(typ))
+			continue
+		}
+		was := set.CalibratedWith
+		if was == "" {
+			was = "nothing"
+		}
+		var why string
+		switch now := calibrationStamp(r.ws, typ, r.pin); {
+		case r.pin == "":
+			// No pin: the judge a run would use is not known before it answers.
+			why = fmt.Sprintf("calibrated with %s, but judge.exec.model is not set, so the judge cannot be compared", was)
+		case set.CalibratedWith != now:
+			why = fmt.Sprintf("calibrated with %s; now %s", was, now)
+		default:
+			continue
+		}
+		if !r.g.uncalibrated {
+			refused = append(refused, fmt.Sprintf("type %s: %s: run cairn calibrate %s and paste its last line into %s, or give --uncalibrated", typ, why, typ, set.File))
+			continue
+		}
+		fmt.Fprintf(r.env.Stderr, "cairn grade: --uncalibrated: type %s: %s; each grade event records it\n", typ, why)
+		if r.uncalibrated == nil {
+			r.uncalibrated = map[string]string{}
+		}
+		r.uncalibrated[typ] = "uncalibrated: " + why
+	}
+	return strings.Join(refused, "\ncairn grade: "), nil
+}
+
+// noCalibration is the warning grade prints for a type with no calibration
+// file, and then grades: a new library must be able to grade before anyone
+// has labelled an example. Whether grade should refuse instead is an open
+// question for the owner; this is the default until it is answered.
+func noCalibration(typ string) string {
+	return fmt.Sprintf("cairn grade: warning: type %s has no %s, so its judge is not measured: run cairn calibrate %s", typ, calibration.File(typ), typ)
 }
 
 // plans builds the plan of every document named. msg says why the run is
@@ -757,7 +839,7 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 		}
 	}
 	if len(accepted) > 0 {
-		st := recordGrades(p.st, p.doc.ContentHash, accepted, r.g.by, r.date)
+		st := recordGrades(p.st, p.doc.ContentHash, accepted, r.g.by, r.date, r.uncalibrated[p.doc.Type])
 		if err := saveState(r.ws.root, p.from, p.doc.Path, st); err != nil {
 			fmt.Fprintf(r.env.Stderr, "cairn grade: %s: %v\n", p.doc.Path, err)
 			return ExitUsage
@@ -841,14 +923,15 @@ func (c gradeCall) runs() []runView {
 // recordGrades adds each result to st, nil when there is none, and returns
 // the state to save. Each verdict is stored under its key; each criterion
 // gets one grade event that names it, who ran it, the judge and the usage of
-// its runs added.
+// its runs added, and reason, which is "" unless the type was graded past the
+// calibration gate with --uncalibrated.
 // Before it is stored, the criterion's verdicts for the same content and
 // item under another prompt or judge are dropped, and so are its verdicts
 // for a content that is neither the content now nor one an attestation was
 // made on: the git history of the state file keeps them.
 //
 // See docs/architecture.md#cache.
-func recordGrades(st *state.Doc, content string, results []judge.Result, by, date string) *state.Doc {
+func recordGrades(st *state.Doc, content string, results []judge.Result, by, date, reason string) *state.Doc {
 	if st == nil {
 		st = &state.Doc{HashVersion: hash.HashVersion, History: []state.Event{}}
 	}
@@ -890,7 +973,7 @@ func recordGrades(st *state.Doc, content string, results []judge.Result, by, dat
 	for _, id := range order {
 		u := sumUsage(byID[id])
 		st.History = append(st.History, state.Event{
-			Date: date, Event: state.EventGrade, Criterion: id, By: by, Judge: byID[id][0].Judge,
+			Date: date, Event: state.EventGrade, Criterion: id, By: by, Reason: reason, Judge: byID[id][0].Judge,
 			PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, CostUSD: u.CostUSD,
 		})
 	}

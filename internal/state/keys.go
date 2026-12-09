@@ -166,7 +166,7 @@ var Keys = []keys.Key{
 	{Path: "history[].by", Type: "string", Default: "none", Required: "always written", Allowed: "a name",
 		Error: "expected a string", Description: "Who did it.", Example: "\"Platform Team\""},
 	{Path: "history[].reason", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "any text",
-		Error: "expected a string", Description: "Why. For a `move`, the old path.", Example: "\"legacy\""},
+		Error: "expected a string", Description: "Why. For a `move`, the old path. For a `grade` made with `--uncalibrated`, `uncalibrated:` and the calibration the type's file names against the one the run used.", Example: "\"legacy\""},
 	{Path: "history[].judge", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "`name@version`, without `/` or whitespace",
 		Error: "expected a string", Description: "The judge of a grade event.", Example: "\"example-judge@2026-12\""},
 	{Path: "history[].prompt_tokens", Type: "integer", Default: "left out", Required: "left out when zero", Allowed: "a whole number",

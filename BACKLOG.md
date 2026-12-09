@@ -424,7 +424,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 32g: calibration: labelled sets, the anchor check, `cairn calibrate`
 
 - Size: L
-- Status: todo
+- Status: done
 - Depends on: 32c, 32e
 - Parallel with: 32f
 - Touches: `internal/calibration/` (new: load `.cairn/calibration/<type>.toml`, key table, the rate rules of section 2.6), `internal/cli/calibrate.go`, `internal/cli/grade.go` (the `calibrated_with` gate, `--uncalibrated`, unlabelled overrides), `internal/cli/validate.go` (a stage for calibration files), `internal/cli/cli.go`, `docs/reference/calibration.md` (new, generated), `docs/README.md`, `testdata/golden/calibrate/*`, `testdata/handbook/.cairn/calibration/standard.toml`, `examples/security-architecture/.cairn/calibration/principle.toml` (the owner's labels), `docs/architecture.md` (8), `README.md` (planned)

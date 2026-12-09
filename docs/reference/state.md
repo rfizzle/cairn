@@ -121,7 +121,7 @@ Every change to the file, oldest first, one line each. It is what lets CI tell a
 | `history[].bar` | string | left out | left out when empty | a bar name | The bar the event is about. Example: `"structure"`. |
 | `history[].criterion` | string | left out | left out when empty | a criterion id | The criterion of an `override` event, recorded or removed, and of a `grade` event: `grade` writes one event for each criterion it stores a verdict for. Example: `"single-purpose"`. |
 | `history[].by` | string | none | always written | a name | Who did it. Example: `"Platform Team"`. |
-| `history[].reason` | string | left out | left out when empty | any text | Why. For a `move`, the old path. Example: `"legacy"`. |
+| `history[].reason` | string | left out | left out when empty | any text | Why. For a `move`, the old path. For a `grade` made with `--uncalibrated`, `uncalibrated:` and the calibration the type's file names against the one the run used. Example: `"legacy"`. |
 | `history[].judge` | string | left out | left out when empty | `name@version`, without `/` or whitespace | The judge of a grade event. Example: `"example-judge@2026-12"`. |
 | `history[].prompt_tokens` | integer | left out | left out when zero | a whole number | Prompt size of a grade event. Example: `1200`. |
 | `history[].completion_tokens` | integer | left out | left out when zero | a whole number | Answer size of a grade event. Example: `80`. |

@@ -49,7 +49,9 @@ bar         = "substance"
 section     = "appendix"
 `
 
-// withSectionCriteria adds sectionCriteria to the standard contract in root.
+// withSectionCriteria adds sectionCriteria to the standard contract in root,
+// and the section prompt hash to the type's calibrated_with, as a
+// recalibration with a section criterion would.
 func withSectionCriteria(t *testing.T, root string) {
 	t.Helper()
 	p := filepath.Join(root, ".cairn", "contracts", "standard.toml")
@@ -60,6 +62,7 @@ func withSectionCriteria(t *testing.T, root string) {
 	if err := os.WriteFile(p, append(b, sectionCriteria...), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	setCalibratedWith(t, root, "fake-judge@1 "+judge.PromptHash()+" "+judge.SectionPromptHash())
 }
 
 // A criterion that names a section sends that section's heading and body and

@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.14 | Draft | 2026-12-09 |
+| 0.15 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -701,7 +701,21 @@ Verdicts are stored per criterion in the state file, keyed by `<content_hash>/<c
 
 ### Calibration
 
-`contracts/calibration/<type>.toml` lists three to five real documents (path and commit) with expected verdicts. `cairn calibrate <type> [--runs 2]` runs the judge and prints agreement per criterion and the flip rate between runs. Run it when a criterion or the judge version changes; the contract records `calibrated_with` and `grade` warns when the judge differs. Start with the four most common types.
+A judge is measured before it is trusted, against a labelled set per type: `.cairn/calibration/<type>.toml`, beside `contracts/` and not under it, since the contract loader ignores folders there. A person writes it; Cairn never does. Each `[[example]]` is one criterion, the verdict a person expects (`pass` or `fail`), and either a document bound by `path` to the `content_hash` it was labelled at, or a passage in `text`, for a failure the library does not hold. The keys are in [the calibration reference](reference/calibration.md).
+
+`cairn calibrate <type> [--criterion id]... [--runs n]` sends every case through the same request path as `grade`, so the prompt, the quote rule and the pin are the same:
+
+| Part | What it does |
+|------|--------------|
+| Anchor check | Both anchors of every criterion, graded as text, expecting `pass` and `fail`. A fail anchor graded `pass` in any run fails the check (exit 1): such a judge is broken. A pass anchor not graded `pass` is reported. The anchors are in the prompt, so passing shows only that the judge and wrapper follow the rubric, not accuracy on documents; the report says so. |
+| Labelled set | Per criterion: the labelled counts, the true positives and true negatives, the `unknown` answers (in their class, not agreements) and, with `--runs 2` or more, the flips: examples whose runs disagreed. A class of fewer than five prints the count and "too few to state a rate"; from five a percentage, rounded down, is printed beside it. No interval, no kappa: the data cannot carry them. Each disagreement is listed. |
+| Stale labels | A `path` example whose document is gone or whose content hash differs is listed and skipped, never graded against text nobody labelled. |
+| Overrides | Every `pass` or `fail` override on the current content of a document of the type with no example of the same path, criterion and content hash is listed: an override feeds the set, through the `[[example]]` block `grade --override` prints. |
+| Last line | `calibrated_with = "<judge> <prompt hash>"` to paste into the file, withheld when the anchor check failed or a call was rejected. A type with a criterion that names a section adds the section prompt hash after the first, since such a criterion is graded under that prompt. |
+
+`calibrate` stores nothing, neither a rate nor a verdict. It needs `judge.exec.model`, because the value it prints names the judge. Exit 2 for a usage or configuration error or a rejected call.
+
+The rerun rule is enforced by `grade`: before any call, for each type it would ask about, it compares the file's `calibrated_with` with the pinned judge and the prompt hashes it would use. A difference, or a judge with no pin, refuses the run with exit 2 and says to run `cairn calibrate <type>` and paste its last line. `--uncalibrated` grades anyway, prints the difference, and records `uncalibrated:` with it in the reason of each `grade` event. A type with no calibration file is graded with a one-line warning, so a new library can grade before anyone has labelled; whether that should refuse instead is an open question for the owner. A change to a criterion's text changes its item hash but not `calibrated_with`: the owner reruns `calibrate` after editing a contract.
 
 ### Unknown, flips, overrides, and bias
 
@@ -710,7 +724,7 @@ Verdicts are stored per criterion in the state file, keyed by `<content_hash>/<c
 | `unknown` | Never passes. Fix hint: "the document does not give enough to decide; add the evidence". |
 | Override | `cairn grade <doc> --override <criterion>=<pass\|fail\|unknown> --reason "…" [--by "Name"]` records a named override in the state file for the document's content now, and a history event `override` naming who, when, which criterion and why. After an edit the criterion is not graded again. `--override <criterion>=none` removes it, with the same event. `--by` defaults to the git user name. It prints the calibration `[[example]]` block for the content, to paste into the type's labelled set. Cairn applies no permission rule to who may override; it records who did. |
 | Anchor echo | When a quote, normalised, is a criterion's pass or fail anchor word for word, `grade` prints a note. The verdict stands; a reviewer decides whether the passage was written to the anchor. |
-| Flip on identical input | The cache serves the first verdict. `--fresh` and `calibrate` keep both and report the flip rate; a criterion that flips often has weak anchors, and the fix is in the contract. |
+| Flip on identical input | The cache serves the first verdict. `--fresh` keeps both runs; `calibrate --runs 2` counts the examples that flip, and stores nothing. A criterion that flips often has weak anchors, and the fix is in the contract. |
 | Bias | A fresh subagent removes self-enhancement from the drafting transcript: the judge has not seen the author's reasoning or been asked to defend the text. It does not remove model-level leniency toward model-written prose, nor style bias. The calibration set is the only measure of that, and it is small. Treat a pass as "no criterion failed", not as proof of quality. |
 
 ## 9. Authorities registry
@@ -760,7 +774,7 @@ keywords = ["SemVer", "semantic version"]
 | `cairn check <paths \| --changed> [--bar b] [--type t] [--explain] [--format text\|json\|sarif]` | Rules, drift states, grade lookup, bar verdict. `--explain` adds, for each rule and criterion, the contract layer and file it came from, whether a lower layer replaced or disabled it, and the pattern that resolved the type. `cairn check --library [--format …]` takes no path: it compares the document counts with `[[require]]` and exits 1 on `required-missing` or `required-excess`, else 0 | Nothing |
 | `cairn attest <doc> --bar b [--tolerate rule=n --reason …] [--by …]` | Check, then record the bar met | State file |
 | `cairn attest <doc> --lower-to <b\|none> --by … --reason …` | Record a lowering | State file |
-| `cairn grade <doc>... [--criterion id]... [--bar b] [--runs n \| --fresh] [--by …] [--dry-run [--show-prompt]]` | Grades each criterion through the `exec` judge, one call per criterion and run, stores each verdict, with one `grade` event per criterion, prints each with its quote and reason, then the verdict of each bar (section 8, "The exec judge"). Exit 0 all pass, 1 any `fail` or `unknown`, 2 a usage or configuration error or a rejected call. `--dry-run` runs nothing and writes nothing. A retired or untracked document is refused with exit 2. Not built yet: `--request`, `--accept`, `--format` | State file |
+| `cairn grade <doc>... [--criterion id]... [--bar b] [--runs n \| --fresh] [--uncalibrated] [--by …] [--dry-run [--show-prompt]]` | Grades each criterion through the `exec` judge, one call per criterion and run, stores each verdict, with one `grade` event per criterion, prints each with its quote and reason, then the verdict of each bar (section 8, "The exec judge"). Refuses a type whose calibration names another judge or prompt unless `--uncalibrated` is given (section 8, "Calibration"). Exit 0 all pass, 1 any `fail` or `unknown`, 2 a usage or configuration error, a calibration refusal or a rejected call. `--dry-run` runs nothing and writes nothing. A retired or untracked document is refused with exit 2. Not built yet: `--request`, `--accept`, `--format` | State file |
 | `cairn grade <doc> --override <criterion>=<pass\|fail\|unknown\|none> --reason … [--by …]` | Records, or removes, a named verdict for the content now (section 8). It runs no judge. A retired or untracked document, or a criterion its contract does not have, is refused with exit 2 | State file |
 | `cairn impact <paths> [--depth N] [--format text\|markdown\|json] [--untracked]` | Who cites a document, by section and line, to depth N (default 1). Depth 1 lists every citer with its edge kind; deeper levels follow `derives` edges only, and a `related` citer is shown, not followed. A retired citer is listed and marked. One block per path. Exit 0 when the answer is printed, including "cited by nobody"; 2 for a path that is not a document, a bad flag or a configuration error; never 1. With drift, adds the state of each edge | Nothing |
 | `cairn report [--format text\|markdown\|json] [--untracked]` | The report for the whole library, built from the same assessment of every document: the documents, types and retired count; the score for the library (documents at target of those whose type has a target, the weighted share summed over them, how many documents have every blocking item met, and the criteria left out because they are not graded); a row per type with the documents none, below, at or above the target and the summed share; the required documents, as `check --library` decides them; the direction, the fixes that would raise the score most, ranked by weight and then by documents; the documents short of their target, worst first, each with its top fix; the counts of broken links, ambiguous links and tier-direction findings; and the retired documents, listed and not scored. Text and Markdown print at most ten rows of the direction and of the short documents and say how many more; JSON carries all of them and an empty `suspect` list reserved for drift. While any criterion is not graded the percentage says "of the graded weight". Nothing is stored and no share is an input to a bar, `check`, `ci` or `attest`. Exit 0 for any report, 2 for a bad flag, more than one path or a configuration error | Nothing |
@@ -768,12 +782,13 @@ keywords = ["SemVer", "semantic version"]
 | `cairn confirm`, `cairn deviate` | Section 4 | State file |
 | `cairn brief <type\|doc>` | Section 10 | Nothing |
 | `cairn types [patterns]` | List documents with their resolved type and the key that matched | Nothing |
-| `cairn validate [dir] [--format text\|json]` | Check the whole of `.cairn/` and report every problem as `file:line: key: message`. Runs the stages model, packs (all of them), contracts, rules, and names the stages it skipped because an earlier one failed. `dir`, when given, is the root, with no git lookup. Exit 0 with no error, 2 with any; warnings (`pack-unlisted`, `bar-unused`, `target-without-contract`, `type-matches-nothing`, `fallback-documents`) never change the code. The two document warnings read documents and run only when every stage is clean and the root holds a document | Nothing |
+| `cairn validate [dir] [--format text\|json]` | Check the whole of `.cairn/` and report every problem as `file:line: key: message`. Runs the stages model, packs (all of them), contracts, calibration files (once the contracts are clean), rules, and names the stages it skipped because an earlier one failed. `dir`, when given, is the root, with no git lookup. Exit 0 with no error, 2 with any; warnings (`pack-unlisted`, `bar-unused`, `target-without-contract`, `type-matches-nothing`, `fallback-documents`, `calibration-path-missing`) never change the code. The two document warnings read documents and run only when every stage is clean and the root holds a document | Nothing |
 | `cairn fix <doc> [--rule r]` | Apply named, reversible fixes (link syntax, header order). Never body prose | The document, on request |
 | `cairn adopt <patterns>` | For the documents that match the paths or globs given (for example `cairn adopt "Standards/**"`): pins at current, `structure` attestations with legacy tolerances | All of the above |
 | `cairn ci --base <ref>` | Section 5 and 7 | Nothing |
 | `cairn sweep` | Whole-corpus report: suspect documents by author, retired upstreams, stale attestations, attestations behind the contract, lowerings and tolerances of the period, tolerances that are higher than the current finding count and can be lowered, uses of `confirm --all-upstreams`, age info for zero-upstream documents | Nothing |
-| `cairn calibrate <type>`, `cairn authorities {suggest, pin}` | Sections 8 and 9 | Calibration report; registry pins |
+| `cairn calibrate <type> [--criterion id]... [--runs n]` | Grades the anchors and the labelled set of a type through the `exec` judge and prints the anchor check, the agreement per criterion, the stale labels, the overrides with no example and the `calibrated_with` value (section 8, "Calibration"). Exit 0 the anchor check passed, 1 a fail anchor graded pass, 2 a usage or configuration error or a rejected call | Nothing |
+| `cairn authorities {suggest, pin}` | Section 9 | Registry pins |
 
 ### Where the agent meets it
 
@@ -822,7 +837,7 @@ Model loader, document loader (headers, H2 sections, paragraphs, links through t
 | Keep a copy or index of document content, or any server process | State is bars, tolerances, pins, grades, deviations, overrides |
 | Hold repository-specific knowledge in core | The pack boundary is the test |
 | Compare all pairs of documents | Candidate pairs come from edges and authority keywords |
-| Send document text anywhere except the configured judge transport, and only on `grade` | Trust boundary in the diagram |
+| Send document text anywhere except the configured judge transport, and only on `grade` and `calibrate` | Trust boundary in the diagram |
 | Hand the grading request to the agent that drafted the text | Self-grading is the one bias the design can remove |
 | Accept a judge response whose evidence is not in the document | Prevents fabricated evidence from passing a bar |
 

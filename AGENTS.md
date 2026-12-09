@@ -103,7 +103,8 @@ internal/
   judge/          grading request and response, the prompt and its hash, validation of an answer
   judge/judgetest/  the judge fakes and the conformance suite every transport runs
   judge/execjudge/  the exec transport: runs the [judge.exec] command; imports judge only, imported by cli only
-  cli/            one file per command (check, types, brief, validate, impact, report, attest, adopt, ci, grade, version); the only assembler
+  calibration/    .cairn/calibration/<type>.toml: the labelled set, its keys, the rate rules; runs nothing
+  cli/            one file per command (check, types, brief, validate, impact, report, attest, adopt, ci, grade, calibrate, version); the only assembler
 testdata/handbook/  the fixture corpus (a neutral engineering handbook)
 examples/         copyable setups: a configuration and sample documents, each tested; judge-wrapper.sh
 scripts/          docscheck and skillscheck (vendored); refgen writes docs/reference/
@@ -123,7 +124,7 @@ and `judge`, which imports `hash` and `markdown` only.
 - **Documents are read, never written**, except by `fix` on request. No
   command writes outside the state directory, `.cairn/docs/` (planned).
 - **No network.** The binary opens no socket except through a judge transport
-  on `grade`.
+  on `grade` and `calibrate`.
 - **Every hash goes through `internal/hash`** and carries a domain prefix.
   Changing an input changes `HashVersion`.
 - **`rule` never imports `state`.** A rule result cannot depend on what was

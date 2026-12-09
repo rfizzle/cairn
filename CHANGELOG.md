@@ -24,9 +24,13 @@ Commands:
 - `cairn ci`: block a grade or override written into a state file with no `grade` or `override` event, and list each grade and override a change records.
 - `cairn ci`: a grade needs a `grade` event that names its criterion and, when both name one, its judge; an override removed with its event is listed. Every reading command reads a stored `pass` whose quote is shorter than 12 characters as `unknown`.
 - `cairn grade`: grade each criterion of a document through the command in `[judge.exec]`, one call per criterion. The command runs without a shell, with a timeout, a cap on its output and only the environment variables named. Each verdict that passes the mechanical checks is stored with a `grade` event of its own. A verdict for the current content, criterion, prompt and judge is reused. `--criterion`, `--bar` and `--dry-run` bound the run. `--runs <n>` (1 to 5) asks until each criterion has `n` runs and prints the majority, a split reading `unknown (runs: pass, fail)`; `--fresh` adds one run beside the stored ones; a criterion with an override for the current content is skipped. A pass whose quote is shorter than 12 characters reads as `unknown`.
+- `cairn calibrate <type>`: grade both anchors of every criterion and every example of the type's labelled set through the configured judge, and print the anchor check, the agreement with the labels per criterion (a rate only from five examples in a class), the stale labels, the overrides no example records, and last the `calibrated_with` value to paste. `--runs 2` counts the examples whose runs disagree. It writes nothing; exit 1 when a fail anchor is graded pass.
+- `cairn grade`: refuses, with exit 2, a type whose `calibrated_with` names another judge or prompt hash than the run would use; `--uncalibrated` grades it and records that on each `grade` event. A type with no calibration file is graded with a warning.
 - `cairn version`: print the version, the revision and the hash version.
 
 Configuration:
+
+- `.cairn/calibration/<type>.toml`: a type's labelled set, checked by `validate`.
 
 - Target bars: the bar each type of document is held to.
 - Required documents: the documents a handbook must contain.
@@ -35,7 +39,7 @@ Configuration:
 
 Reference pages:
 
-- One page each for `cairn.toml`, the contract, the pack and the state file, generated from the key tables.
+- One page each for `cairn.toml`, the contract, the pack, the state file and the calibration file, generated from the key tables.
 
 Examples:
 
