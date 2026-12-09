@@ -1,0 +1,26 @@
+{
+  "bars": {
+    "met": "substance",
+    "structure": {"by":"adoption","content_hash":"sha256:7a10","contract_items":{"required-section:purpose":"sha256:cc"},"date":"2026-11-27","tolerated":{"title-link-syntax":7}},
+    "substance": {"by":"Platform Team","content_hash":"sha256:9b2e","contract_items":{"required-section:requirements":"sha256:bb","value-derivation":"sha256:aa"},"date":"2026-12-09","tolerated":{}}
+  },
+  "content_hash": "sha256:9b2e",
+  "grades": {
+    "prescriptive-precision": {
+      "sha256:9b2e/sha256:4c1a/judge@2026-05": {"date":"2026-12-09","evidence":"Teams should consider reviewing changes promptly.","note":"","transport":"file","verdict":"fail"}
+    }
+  },
+  "hash_version": 1,
+  "history": [
+    {"bar":"structure","by":"adoption","date":"2026-11-27","event":"attest","reason":"legacy"},
+    {"by":"Platform Team","completion_tokens":80,"cost_usd":"0.012345","date":"2026-12-09","event":"grade","judge":"judge@2026-05","prompt_tokens":1200},
+    {"bar":"substance","by":"Platform Team","date":"2026-12-09","event":"attest"}
+  ],
+  "overrides": {
+    "prescriptive-precision": {"by":"Platform Team","date":"2026-12-09","note":"accepted","verdict":"pass"}
+  },
+  "pins": {
+    "Values/Review <Promptly> & Kindly.md": {"by":"Platform Team","confirmed":"2026-12-01","deviation":{"by":"Platform Team","date":"2026-12-02","reason":"we differ on purpose"},"norm_hash":"sha256:5e2d","note":"read in full"},
+    "Values/Small Reversible Changes.md": {"by":"Platform Team","commit":"3f9c2ab","confirmed":"2026-12-09","norm_hash":"sha256:4f1c","version":"1.3"}
+  }
+}

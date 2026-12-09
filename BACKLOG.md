@@ -108,10 +108,10 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 9: `state` types, read and write, move following
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 1
 - Parallel with: 8
-- Touches: `internal/state`, `testdata/golden/state/*` (planned)
+- Touches: `internal/state`, `testdata/golden/state/*`
 - Acceptance: Round trip of the architecture's example files byte for byte; sorted keys; one record per line; unknown key rejected with position; write by rename (test: a crash before rename leaves the old file); `Follow` by rename then by content hash; orphan with no match reported with its old path and met bar.
 - Gate: `make check`
 

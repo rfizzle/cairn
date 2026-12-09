@@ -90,7 +90,7 @@ internal/
   corpus/         (planned) discovery, Document loading, type resolution, index
   finding/        Finding, fingerprint, text, JSON and SARIF output
   rule/           (planned) the runner and the rule types
-  state/          (planned) .cairn/docs/<path>.json, atomic sorted writes
+  state/          .cairn/docs/<path>.json, atomic sorted writes
   drift/          (planned) pins, edge states, norm_hash, impact
   bar/            (planned) bar verdicts, attest, tolerances, the ratchet
   judge/          (planned) grading request and response, validation, registry
