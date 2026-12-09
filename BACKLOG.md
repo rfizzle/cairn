@@ -513,7 +513,7 @@ A trial graded real documents with a real model and compared the results with an
 ## Item 34d: `grade --override <id>=n/a`
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 34a
 - Parallel with: 34b, 34c, 34e
 - Touches: `internal/cli/grade.go` (`check` accepts the word; `writeOverride` prints no example for it; the fix line of `writeFix` names `n/a` among the words), `internal/bar/ratchet.go` (override vocabulary accepts `n/a`; grade-record vocabulary does not; one test pins both), `internal/state/keys.go` (`overrides.<criterion>.verdict` allowed words), `docs/reference/state.md` (regenerated), `testdata/golden/grade/override-*.txt`, `testdata/golden/ci/*`, `docs/architecture.md` (8: the override row)
