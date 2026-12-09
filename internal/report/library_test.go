@@ -78,6 +78,22 @@ func TestRenderLibraryCapsTextAndKeepsJSONWhole(t *testing.T) {
 	}
 }
 
+func TestLibraryCountsCriteriaThatDoNotApplyApartFromThoseNotGraded(t *testing.T) {
+	d := scored("A.md", "standard", "met", 10, 10)
+	d.Score.NotApplicable = 2
+	lib := NewLibrary(LibraryInput{Types: []TypeInfo{{"standard", "canonical", "structure"}}, Docs: []Document{d, d}})
+	if lib.Score.NotApplicable != 4 || lib.Score.NotGraded != 0 {
+		t.Errorf("score %+v, want 4 not applicable and none not graded", lib.Score)
+	}
+	var b bytes.Buffer
+	if err := RenderLibrary(&b, FormatText, lib); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "100% of the weight met (20 of 20); 4 criteria not applicable") || strings.Contains(b.String(), "not graded") {
+		t.Errorf("text:\n%s", b.String())
+	}
+}
+
 func TestWeightWordSaysGradedWhileCriteriaAreNotGraded(t *testing.T) {
 	if weightWord(0) != "weight" || weightWord(2) != "graded weight" {
 		t.Errorf("weightWord: %q, %q", weightWord(0), weightWord(2))

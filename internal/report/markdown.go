@@ -96,6 +96,15 @@ func renderMarkdown(w io.Writer, d Document) error {
 		p.f("\n")
 	}
 
+	if len(d.NotApplicable) > 0 {
+		p.f("## Criteria not applicable\n\n")
+		p.f("| Criterion | Bar | Question | Reason |\n|-----------|-----|----------|--------|\n")
+		for _, c := range d.NotApplicable {
+			p.f("| %s | %s | %s | %s |\n", cell(c.ID), cell(c.Bar), cell(c.Question), cell(c.Status))
+		}
+		p.f("\n")
+	}
+
 	mdCitations(p, "Cites", d.Cites)
 	mdCitations(p, "Cited by", d.CitedBy)
 

@@ -1,0 +1,175 @@
+{
+  "report_version": 1,
+  "date": "2026-12-09",
+  "identity": {
+    "path": "Standards/Code Review.md",
+    "type": "standard",
+    "tier": "canonical",
+    "matched": "directory \"Standards\"",
+    "orthogonal": false,
+    "tracked": true,
+    "retired": false
+  },
+  "bar": {
+    "met": "none",
+    "attestations": [],
+    "target": "substance",
+    "position": "none"
+  },
+  "bars": [
+    {
+      "bar": "structure",
+      "pass": true,
+      "findings": [],
+      "tolerated": []
+    },
+    {
+      "bar": "substance",
+      "pass": true,
+      "findings": [],
+      "tolerated": []
+    }
+  ],
+  "advisory": [
+    {
+      "rule": "paragraph-length",
+      "layer": "universal",
+      "level": "note",
+      "doc": "Standards/Code Review.md",
+      "region": {
+        "section": "Review Turnaround",
+        "line": 58
+      },
+      "message": "Split a paragraph of more than 100 words. The paragraph has 112 words, over 100.",
+      "fix": "split the paragraph",
+      "fingerprint": "sha256:459a8193c0393e0768fe627b42ce036b270d9cae5a17816a87be215f18996de0",
+      "source": "deterministic"
+    }
+  ],
+  "tolerances": [],
+  "not_graded": [],
+  "not_applicable": [
+    {
+      "id": "citation-form",
+      "layer": "type:standard",
+      "bar": "substance",
+      "question": "Does every framework citation use the required form?",
+      "status": "not applicable: nothing in the body matches (?i)\\b(PCI[ -]DSS|NIST)\\b"
+    }
+  ],
+  "cites": [
+    {
+      "path": "Glossary/Glossary.md",
+      "kind": "derives",
+      "sections": [
+        "Scope",
+        "How a review runs",
+        "What a reviewer checks",
+        "Requirements"
+      ]
+    },
+    {
+      "path": "Standards/Release Process.md",
+      "kind": "derives",
+      "sections": [
+        "Scope",
+        "Exceptions"
+      ]
+    },
+    {
+      "path": "Standards/Testing.md",
+      "kind": "derives",
+      "sections": [
+        "Scope",
+        "What a reviewer checks",
+        "Exceptions"
+      ]
+    },
+    {
+      "path": "Values/Own What You Ship.md",
+      "kind": "derives",
+      "sections": [
+        "Values",
+        "What a reviewer checks"
+      ]
+    },
+    {
+      "path": "Values/Small Reversible Changes.md",
+      "kind": "derives",
+      "sections": [
+        "Values",
+        "What a reviewer checks",
+        "Requirements"
+      ]
+    }
+  ],
+  "cited_by": [
+    {
+      "path": "Decisions/Pin Dependencies By Digest.md",
+      "kind": "derives",
+      "sections": [
+        "Decision"
+      ]
+    },
+    {
+      "path": "Proposals/Adopt Trunk-Based Development.md",
+      "kind": "derives",
+      "sections": [
+        "Motivation"
+      ]
+    },
+    {
+      "path": "Proposals/Introduce a Review Rota.md",
+      "kind": "derives",
+      "sections": [
+        "Motivation"
+      ]
+    },
+    {
+      "path": "Runbooks/Restore a Database Backup.md",
+      "kind": "derives",
+      "sections": [
+        "After the restore"
+      ]
+    },
+    {
+      "path": "Standards/Release Process.md",
+      "kind": "derives",
+      "sections": [
+        "Requirements"
+      ]
+    },
+    {
+      "path": "Standards/Testing.md",
+      "kind": "related",
+      "sections": [
+        "Related"
+      ]
+    }
+  ],
+  "history": [],
+  "score": {
+    "target": "substance",
+    "items_met": 20,
+    "items": 21,
+    "weight_met": 58,
+    "weight": 59,
+    "blocking_met": true,
+    "blocking_failing": 0,
+    "blocking_not_graded": 0,
+    "not_graded": 0,
+    "not_applicable": 1,
+    "tolerated": 0,
+    "fixes": [
+      {
+        "rule": "paragraph-length",
+        "layer": "universal",
+        "bar": "none",
+        "blocking": false,
+        "weight": 1,
+        "findings": 1,
+        "fix": "split the paragraph"
+      }
+    ]
+  }
+}

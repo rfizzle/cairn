@@ -90,6 +90,27 @@ func TestScoreLeavesCriteriaNotGradedOutOfTheShare(t *testing.T) {
 	}
 }
 
+func TestScoreLeavesACriterionThatDoesNotApplyOutOfTheShare(t *testing.T) {
+	items := []Item{
+		{ID: "r", Layer: "universal", Bar: "structure"},
+		{ID: "c1", Layer: "type:x", Bar: "substance", Criterion: true},
+		{ID: "c2", Layer: "type:x", Bar: "substance", Criterion: true},
+	}
+	s := NewScore(ScoreInput{
+		Bars: bars, Target: "substance", Items: items,
+		Grades: map[string]string{"c1": "pass", "c2": "n/a"},
+	})
+	if s.NotApplicable != 1 || s.NotGraded != 0 {
+		t.Errorf("NotApplicable = %d, NotGraded = %d, want 1 and 0", s.NotApplicable, s.NotGraded)
+	}
+	if s.Total != 2 || s.Met != 2 || s.TotalWeight != 2*WeightBlocking || s.MetWeight != 2*WeightBlocking || s.Percent() != 100 {
+		t.Errorf("share = %d of %d, weight %d of %d: want the rule and c1 only", s.Met, s.Total, s.MetWeight, s.TotalWeight)
+	}
+	if !s.BlockingMet || s.BlockingNotGraded != 0 || s.BlockingFailing != 0 || len(s.Fixes) != 0 {
+		t.Errorf("score = %+v: a criterion that does not apply blocks nothing and is never a fix", s)
+	}
+}
+
 func TestScoreCountsAGradedFailAsFailing(t *testing.T) {
 	f := judged("c", "type:x", "substance")
 	f.Fix = "edit the document, then run cairn grade"

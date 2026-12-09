@@ -224,16 +224,16 @@ func (w *workspace) documentReport(a assessment, date string) (report.Document, 
 		if graded {
 			grades[it.ID] = g.Verdict
 		}
-		// A pass or a fail is graded; unknown is listed with the others.
-		if !atOrBelow(a.bars, it.Bar, limit) || (graded && g.Verdict != bar.GradeUnknown) {
+		if !atOrBelow(a.bars, it.Bar, limit) {
 			continue
 		}
-		status := bar.NotGraded
-		if graded {
-			status = "graded " + bar.GradeUnknown
+		c, na, listed := unsettled(it, g, graded)
+		switch {
+		case na:
+			doc.NotApplicable = append(doc.NotApplicable, c)
+		case listed:
+			doc.NotGraded = append(doc.NotGraded, c)
 		}
-		q, _ := it.Fields["question"].(string)
-		doc.NotGraded = append(doc.NotGraded, report.Criterion{ID: it.ID, Layer: it.Layer, Bar: it.Bar, Question: q, Status: status})
 	}
 	if typ.Target != "" {
 		s := report.NewScore(report.ScoreInput{
@@ -245,6 +245,27 @@ func (w *workspace) documentReport(a assessment, date string) (report.Document, 
 		doc.Score = &s
 	}
 	return doc, nil
+}
+
+// unsettled says how a criterion at or below the target stands in the
+// report. A pass or a fail is graded and listed nowhere. n/a is listed as not
+// applicable with its reason as the status; unknown, or no grade, as not
+// graded.
+func unsettled(it contract.Item, g bar.Grade, graded bool) (c report.Criterion, notApplicable, notGraded bool) {
+	q, _ := it.Fields["question"].(string)
+	c = report.Criterion{ID: it.ID, Layer: it.Layer, Bar: it.Bar, Question: q}
+	switch {
+	case graded && g.Verdict == bar.GradeNA:
+		c.Status = g.Note
+		return c, true, false
+	case graded && g.Verdict != bar.GradeUnknown:
+		return c, false, false
+	case graded:
+		c.Status = "graded " + bar.GradeUnknown
+	default:
+		c.Status = bar.NotGraded
+	}
+	return c, false, true
 }
 
 // atOrBelow says whether name is a bar of the model at index limit or lower.

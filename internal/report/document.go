@@ -33,9 +33,13 @@ type Document struct {
 	// NotGraded are the criteria at or below the target bar (the top bar
 	// when there is none) that have no grade.
 	NotGraded []Criterion `json:"not_graded"`
-	Cites     []Citation  `json:"cites"`
-	CitedBy   []Citation  `json:"cited_by"`
-	History   []Event     `json:"history"`
+	// NotApplicable are the criteria at or below the target bar that do not
+	// apply to the document, each with the reason as its Status. They are
+	// left out of the score. The field is left out of the JSON while empty.
+	NotApplicable []Criterion `json:"not_applicable,omitempty"`
+	Cites         []Citation  `json:"cites"`
+	CitedBy       []Citation  `json:"cited_by"`
+	History       []Event     `json:"history"`
 	// Score is nil for a type with no target; Identity.Target is then empty.
 	Score *Score `json:"score"`
 }

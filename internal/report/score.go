@@ -25,6 +25,7 @@ const none = "none"
 const (
 	gradePass = "pass"
 	gradeFail = "fail"
+	gradeNA   = "n/a"
 )
 
 // Item is one rule or criterion of a document's contract, as the score reads
@@ -54,8 +55,9 @@ type ScoreInput struct {
 	// Tolerated are the rule findings a tolerance covers. An item whose only
 	// findings are tolerated is met.
 	Tolerated []finding.Finding
-	// Grades maps a criterion id to "pass", "fail" or "unknown". A criterion
-	// missing from it, or unknown, is not graded.
+	// Grades maps a criterion id to "pass", "fail", "unknown" or "n/a". A
+	// criterion missing from it, or unknown, is not graded; one that is n/a
+	// does not apply and is left out of the share.
 	Grades map[string]string
 }
 
@@ -91,6 +93,10 @@ type Score struct {
 	BlockingNotGraded int `json:"blocking_not_graded"`
 	// NotGraded counts the criteria left out of the share.
 	NotGraded int `json:"not_graded"`
+	// NotApplicable counts the criteria that do not apply to the document.
+	// They are left out of the share and are neither met nor not graded. The
+	// field is left out of the JSON while it is 0.
+	NotApplicable int `json:"not_applicable,omitempty"`
 	// Tolerated counts the items met only because a tolerance covers their
 	// findings.
 	Tolerated int `json:"tolerated"`
@@ -173,6 +179,8 @@ func NewScore(in ScoreInput) Score {
 			case gradeFail:
 				s.count(w, false)
 				s.fail(blocking, Fix{Rule: it.ID, Layer: it.Layer, Bar: it.Bar, Blocking: blocking, Weight: w, Findings: 1, Fix: judged[k].Fix})
+			case gradeNA:
+				s.NotApplicable++
 			default:
 				s.NotGraded++
 				if blocking {

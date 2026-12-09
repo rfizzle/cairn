@@ -52,6 +52,9 @@ func (l Library) scoreHead() string {
 	if s.NotGraded > 0 {
 		head += "; " + plural(s.NotGraded, "criterion", "criteria") + " not graded"
 	}
+	if s.NotApplicable > 0 {
+		head += "; " + plural(s.NotApplicable, "criterion", "criteria") + " not applicable"
+	}
 	return head
 }
 

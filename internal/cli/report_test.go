@@ -50,6 +50,49 @@ func TestReportGolden(t *testing.T) {
 	}
 }
 
+// A document with one criterion that does not apply lists it under Not
+// applicable in every format, with the reason, and scores the rest.
+func TestReportListsACriterionThatDoesNotApply(t *testing.T) {
+	root := citationRoot(t)
+	var jsonOut string
+	for _, f := range []struct{ ext, flag string }{{"txt", "text"}, {"md", "markdown"}, {"json", "json"}} {
+		code, out, errOut := run(t, root, "report", "--format", f.flag, codeReview)
+		if code != ExitOK || errOut != "" {
+			t.Fatalf("%s: exit %d, stderr %q", f.flag, code, errOut)
+		}
+		golden(t, "report/not-applicable."+f.ext, []byte(out))
+		if !strings.Contains(out, "citation-form") || !strings.Contains(out, "nothing in the body matches") {
+			t.Errorf("%s lacks the criterion and its reason:\n%s", f.flag, out)
+		}
+		if f.flag == "text" && !strings.Contains(out, "1 criterion not applicable, left out of the share") {
+			t.Errorf("text lacks the score line:\n%s", out)
+		}
+		if f.flag == "json" {
+			jsonOut = out
+		}
+	}
+	var rep struct {
+		Version       int `json:"report_version"`
+		NotGraded     []report.Criterion
+		NotApplicable []report.Criterion `json:"not_applicable"`
+		Score         report.Score       `json:"score"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep.Version != 1 || len(rep.NotGraded) != 0 || len(rep.NotApplicable) != 1 || rep.NotApplicable[0].ID != "citation-form" {
+		t.Errorf("version %d, not graded %v, not applicable %v", rep.Version, rep.NotGraded, rep.NotApplicable)
+	}
+	if rep.Score.NotApplicable != 1 || rep.Score.NotGraded != 0 || !rep.Score.BlockingMet {
+		t.Errorf("score %+v", rep.Score)
+	}
+	for _, f := range rep.Score.Fixes {
+		if f.Rule == "citation-form" {
+			t.Errorf("to raise it lists a criterion that does not apply: %+v", f)
+		}
+	}
+}
+
 func TestReportGoldenWithState(t *testing.T) {
 	root := toleratedHandbook(t)
 	for _, f := range []struct{ ext, flag string }{{"txt", "text"}, {"md", "markdown"}, {"json", "json"}} {

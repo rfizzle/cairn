@@ -108,6 +108,12 @@ func renderText(w io.Writer, d Document) error {
 			p.f("  %s   [%s]   %s\n", c.ID, c.Bar, c.Question)
 		}
 	}
+	if len(d.NotApplicable) > 0 {
+		p.f("Not applicable   %s\n", plural(len(d.NotApplicable), "criterion", "criteria"))
+		for _, c := range d.NotApplicable {
+			p.f("  %s   [%s]   %s\n", c.ID, c.Bar, c.Status)
+		}
+	}
 	textCitations(p, "Cites", d.Cites)
 	textCitations(p, "Cited by", d.CitedBy)
 	if len(d.History) == 0 {
@@ -197,6 +203,9 @@ func scoreLines(s Score) []string {
 	out := []string{blockingLine(s)}
 	if s.NotGraded > 0 {
 		out = append(out, fmt.Sprintf("%s not graded, left out of the share", plural(s.NotGraded, "criterion", "criteria")))
+	}
+	if s.NotApplicable > 0 {
+		out = append(out, fmt.Sprintf("%s not applicable, left out of the share", plural(s.NotApplicable, "criterion", "criteria")))
 	}
 	if s.Tolerated > 0 {
 		out = append(out, fmt.Sprintf("%s met by a tolerance", plural(s.Tolerated, "item", "items")))

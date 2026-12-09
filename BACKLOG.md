@@ -503,7 +503,7 @@ A trial graded real documents with a real model and compared the results with an
 ## Item 34c: report and score leave `n/a` out of the share
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 34a
 - Parallel with: 34b, 34d, 34e
 - Touches: `internal/report/document.go` (`NotApplicable []Criterion`), `internal/report/score.go` (`gradeNA`; `Score.NotApplicable`), `internal/report/text.go`, `markdown.go` (`Not applicable` block; the share line), `internal/cli/report.go` (fills the list with `Status` = why), `internal/report/score_test.go`, `render_test.go`, `testdata/golden/report/*`, `docs/architecture.md` (10, if the score's fields are listed there)
