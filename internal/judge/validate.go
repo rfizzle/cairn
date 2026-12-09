@@ -31,7 +31,14 @@ const (
 const (
 	DemotedNoQuote  = "a pass needs a quote"
 	DemotedNotFound = "the quote is not in the document"
+	DemotedShort    = "the quote is too short to support a pass"
 )
+
+// MinQuote is the fewest characters, after markdown.Normalize, a quote must
+// have to support a pass. A shorter one ("yes", a heading word) is found in
+// almost any document and shows nothing, so for a pass it is treated as not
+// found. A fail is not held to it: an absence has little to quote.
+const MinQuote = 12
 
 // maxIdentity is the longest name or version accepted, in characters.
 const maxIdentity = 100
@@ -94,8 +101,9 @@ type Result struct {
 // Then the quote is looked for, after markdown.Normalize, both in the
 // normalised text the request sent and in req.Quotable, the text the reading
 // commands search: found means found in both, so the judge saw it and every
-// later read finds it again. A pass with no quote, and a pass or fail whose quote
-// is not found, is read as Unknown, never as pass; a fail with no quote
+// later read finds it again. A pass with no quote, a pass whose quote is
+// shorter than MinQuote, and a pass or fail whose quote is not found, is read
+// as Unknown, never as pass; a fail with no quote
 // stands, as an absence has nothing to quote. Text the prompt did not carry,
 // an HTML comment among it, is never found. A reason is cut, never rejected.
 //
@@ -151,6 +159,9 @@ func Validate(req Request, resp Response, pin string) (Result, error) {
 	switch {
 	case quote == "" && a.Verdict == Pass:
 		r.Verdict, r.Demoted = Unknown, DemotedNoQuote
+	case a.Verdict == Pass && utf8.RuneCountInString(quote) < MinQuote:
+		r.Quote, r.Unfound = "", quote
+		r.Verdict, r.Demoted = Unknown, DemotedShort
 	case quote != "" && (!strings.Contains(markdown.Normalize(req.Text), quote) || !strings.Contains(req.Quotable, quote)):
 		r.Quote, r.Unfound = "", quote
 		if a.Verdict != Unknown {

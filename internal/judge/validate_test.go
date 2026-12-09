@@ -155,6 +155,10 @@ func TestValidateReadsAnUnquotedVerdictAsUnknown(t *testing.T) {
 		{"fail, quote found", rotaQuote, Fail, Fail, "", rotaQuote},
 		{"unknown, quote invented", "Invented.", Unknown, Unknown, "", ""},
 		{"pass, quote found", rotaQuote, Pass, Pass, "", rotaQuote},
+		{"pass, one-character quote found", "A", Pass, Unknown, DemotedShort, ""},
+		{"pass, quote of the minimum length", "named review", Pass, Pass, "", "named review"},
+		{"pass, quote under the minimum", "A named", Pass, Unknown, DemotedShort, ""},
+		{"fail, short quote found", "A named", Fail, Fail, "", "A named"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
