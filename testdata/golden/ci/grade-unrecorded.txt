@@ -22,6 +22,7 @@ type: standard
 state
   FAIL   grade-unrecorded   grades of value-derivation added with no new grade event in the history: the state file was edited by hand   [block]
          fix: restore .cairn/docs/Standards/Testing.md.json from the base, then record the verdict with cairn grade "Standards/Testing.md", or name one: cairn grade "Standards/Testing.md" --override value-derivation=<pass|fail|unknown> --reason WHY
+  note   grade-recorded   value-derivation: pass by fake-judge@1 on 2026-12-09 (exec)   [advisory]   [none]
 
 ratchet: BLOCK (1 block, 3 warnings)
 

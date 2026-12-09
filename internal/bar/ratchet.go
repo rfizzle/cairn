@@ -34,9 +34,11 @@ const (
 	RuleStateMoved      = "state-moved"
 	RuleDocumentRemoved = "document-removed"
 	// A grade or an override the change wrote with no history event to
-	// match it.
+	// match it, and one the change recorded with its event.
 	RuleGradeUnrecorded    = "grade-unrecorded"
 	RuleOverrideUnrecorded = "override-unrecorded"
+	RuleGradeRecorded      = "grade-recorded"
+	RuleOverrideRecorded   = "override-recorded"
 )
 
 // The words the ratchet puts in front of a message, and the message of a
@@ -127,8 +129,9 @@ func (s Subject) Bar() string {
 // with no history event, and a state file that does not parse block. A rule
 // the attestation did not record, a criterion with no grade for the current
 // content, drift and every finding of a document that has met no bar warn. A
-// lowering with a named, reasoned history entry is listed. Tolerated and
-// advisory findings are left out.
+// lowering with a named, reasoned history entry, and each grade and override
+// the change records, are listed. Tolerated and advisory findings are left
+// out.
 //
 // See docs/architecture.md#the-ratchet-in-ci.
 func Ratchet(s Subject) []finding.Finding {
@@ -407,7 +410,8 @@ type record struct {
 }
 
 // gradeChanges compares the grades and overrides now with those at the base,
-// the tripwire on the state file. A grade added, changed, or removed while it held its
+// the tripwire on the state file. Every grade and override the change adds or
+// changes is listed. A grade added, changed, or removed while it held its
 // criterion below pass for the content now, with no new grade event in the
 // history, blocks; so does an override with no new override event naming its
 // criterion, who and why. grade and grade --override write that event, so a
@@ -447,9 +451,14 @@ func gradeChanges(s Subject) []finding.Finding {
 		changes   []string
 	}
 	var gaps []*gap
+	var listed []finding.Finding
 	for _, r := range diffRecords(s.Base, s.Head) {
-		if r.change == recordRemoved && !heldBelowPass(r, s, items) {
-			continue
+		if r.change == recordRemoved {
+			if !heldBelowPass(r, s, items) {
+				continue
+			}
+		} else {
+			listed = append(listed, listing(doc, r))
 		}
 		if hasEvent(events, r) {
 			continue
@@ -476,7 +485,7 @@ func gradeChanges(s Subject) []finding.Finding {
 			fmt.Sprintf("grades of %s %s with no new grade event in the history: the state file was edited by hand", g.criterion, andList(g.changes)),
 			fmt.Sprintf("restore %s from the base, then record the verdict with cairn grade %q, or name one: cairn grade %q --override %s=<pass|fail|unknown> --reason WHY", file, doc, doc, g.criterion)))
 	}
-	return out
+	return append(out, listed...)
 }
 
 // diffRecords lists the grades and overrides that differ between base and
@@ -575,6 +584,29 @@ func hasEvent(events []state.Event, r record) bool {
 		}
 	}
 	return false
+}
+
+// listing is the line of the job output for a grade or override the change
+// records: criterion, verdict, judge or person, date, and transport.
+func listing(doc string, r record) finding.Finding {
+	if r.override {
+		o := r.ovr
+		return stateFinding(doc, RuleOverrideRecorded, Allow, "", r.criterion,
+			fmt.Sprintf("%s: overridden %s by %s on %s: %s", r.criterion, o.Verdict, o.By, o.Date, o.Note), "")
+	}
+	v := r.grade
+	judge, run := "a key of another shape", ""
+	if parts, ok := splitKey(r.key); ok {
+		judge, run = parts[3], parts[4]
+	}
+	msg := fmt.Sprintf("%s: %s by %s on %s", r.criterion, v.Verdict, judge, v.Date)
+	if run != "" && run != "1" {
+		msg += ", run " + run
+	}
+	if v.Transport != "" {
+		msg += " (" + v.Transport + ")"
+	}
+	return stateFinding(doc, RuleGradeRecorded, Allow, "", r.criterion+"\x00"+r.key, msg, "")
 }
 
 // andList joins words as "a, b and c".

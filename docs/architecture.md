@@ -529,6 +529,7 @@ Scope: documents in the diff against the base ref, plus direct dependents of cha
 | `bars.met` lowered or an attestation removed without such an entry | **block** | The state file was edited by hand |
 | A `grades` record added or changed with no new `grade` event in `history`, or an `overrides` record added or changed with no new `override` event naming its criterion, who and why | **block** | The state file was edited by hand. `cairn grade` and `cairn grade --override` write the event with the record. A forged `pass` can quote a real sentence, so the quote check alone does not catch it |
 | A `grades` or `overrides` record removed that held its criterion below `pass` for the current content, with no such event | **block** | Removing it can only raise the grade read. A `pass` removed leaves the criterion not graded, which warns (row above) |
+| A grade or an override recorded in the change | **allowed**, listed in the job output: criterion, verdict, judge or person, date, transport | A reviewer sees each new verdict without reading the state file |
 | Document has no `bars.met` | **warn** only; findings shown | It has met nothing, so it has nothing to lose. This is how a new document is never blocked |
 | Document is not in the diff but is a direct dependent of a changed or removed document | **warn** | Report only; the dependent's author gets the finding on their next edit |
 

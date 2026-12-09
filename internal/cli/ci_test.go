@@ -276,8 +276,8 @@ func TestCIReadsAPassForTheCurrentContent(t *testing.T) {
 	c.edit(testing_, "It does not cover manual exploratory testing.", "It does not cover manual testing.")
 	c.substance(testing_, passing)
 	code, out, errOut := c.ci(nil)
-	wantCode(t, code, out, errOut, ExitOK)
-	if strings.Contains(out, "[block]") || strings.Contains(out, "value-derivation") {
+	wantCode(t, code, out, errOut, ExitOK, "grade-recorded   value-derivation: pass by fake-judge@1 on 2026-12-09 (exec)")
+	if strings.Contains(out, "[block]") || strings.Contains(out, "FAIL   value-derivation") {
 		t.Errorf("a pass quoting the document is not read:\n%s", out)
 	}
 }
@@ -368,13 +368,14 @@ func TestCIBlocksAPassWrittenByHandWithNoEvent(t *testing.T) {
 	code, out, errOut := c.ci(nil)
 	wantCode(t, code, out, errOut, ExitFail,
 		"grade-unrecorded   grades of value-derivation added with no new grade event in the history: the state file was edited by hand   [block]",
-		`fix: restore .cairn/docs/Standards/Testing.md.json from the base, then record the verdict with cairn grade "Standards/Testing.md"`)
+		`fix: restore .cairn/docs/Standards/Testing.md.json from the base, then record the verdict with cairn grade "Standards/Testing.md"`,
+		"grade-recorded   value-derivation: pass by fake-judge@1 on 2026-12-09 (exec)")
 	golden(t, "ci/grade-unrecorded.txt", []byte(out))
 
 	// The same record with the event a grade run writes passes the tripwire.
 	c.recordGrades(testing_, map[string]string{"value-derivation": bar.GradePass})
 	code, out, errOut = c.ci(nil)
-	wantCode(t, code, out, errOut, ExitOK)
+	wantCode(t, code, out, errOut, ExitOK, "grade-recorded   value-derivation: pass by fake-judge@1 on 2026-12-09 (exec)")
 	if strings.Contains(out, bar.RuleGradeUnrecorded) {
 		t.Errorf("a grade with its event trips the state check:\n%s", out)
 	}
@@ -387,7 +388,7 @@ func TestCIBlocksAnOverrideWrittenByHandWithNoEvent(t *testing.T) {
 	c.commit()
 	c.cairn("grade", testing_, "--override", "reusable=pass", "--reason", "reviewed by hand", "--by", "Docs Guild")
 	code, out, errOut := c.ci(nil)
-	wantCode(t, code, out, errOut, ExitOK)
+	wantCode(t, code, out, errOut, ExitOK, "override-recorded   reusable: overridden pass by Docs Guild on 2026-12-09: reviewed by hand")
 	c.dropLastEvent(testing_)
 	code, out, errOut = c.ci(nil)
 	wantCode(t, code, out, errOut, ExitFail, "override-unrecorded   the override of reusable added with no new override event naming who and why", "[block]")
@@ -403,10 +404,13 @@ func TestCIPassesAGradeAndAnAttestInOneChange(t *testing.T) {
 	c.cairn("grade", testing_, "--override", "reusable=pass", "--reason", "reviewed by hand", "--by", "Docs Guild")
 	c.cairn("attest", testing_, "--bar", "substance")
 	code, out, errOut := c.ci(nil)
-	wantCode(t, code, out, errOut, ExitOK, "substance on 2026-12-09 by Platform Team")
+	wantCode(t, code, out, errOut, ExitOK, "substance on 2026-12-09 by Platform Team",
+		"grade-recorded   single-purpose: pass by fake-judge@1 on 2026-12-09 (exec)",
+		"override-recorded   reusable: overridden pass by Docs Guild on 2026-12-09: reviewed by hand")
 	if strings.Contains(out, "[block]") || strings.Contains(out, "[warn]") {
 		t.Errorf("a recorded grade and attest is flagged:\n%s", out)
 	}
+	golden(t, "ci/grade-recorded.txt", []byte(out))
 }
 
 // A document that has met no bar is never blocked, even by a record written

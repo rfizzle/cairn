@@ -394,7 +394,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 32d: `ci` checks stored grades mechanically
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 32a
 - Parallel with: 32b, 32c
 - Touches: `internal/bar/ratchet.go` (new `grades` or `overrides` lines with no new `grade` or `override` event block; the quote recheck through `Subject.Normalized` is already in `Grades`), `internal/bar/ratchet_test.go`, `internal/cli/ci.go` (the per-criterion line in the job output), `testdata/golden/ci/*`, `docs/architecture.md` (5: two new rows in the ratchet table)

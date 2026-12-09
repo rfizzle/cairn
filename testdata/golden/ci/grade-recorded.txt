@@ -1,0 +1,18 @@
+Base       main, merge base 0b1e2c3d
+Changed    1 document, 0 removed
+
+Document   Standards/Testing.md
+Type       standard
+Tier       canonical
+Bar        substance
+Attested   substance on 2026-12-09 by Platform Team
+
+state
+  note   grade-recorded   prescriptive-precision: pass by fake-judge@1 on 2026-12-09 (exec)   [advisory]   [none]
+  note   override-recorded   reusable: overridden pass by Docs Guild on 2026-12-09: reviewed by hand   [advisory]   [none]
+  note   grade-recorded   single-purpose: pass by fake-judge@1 on 2026-12-09 (exec)   [advisory]   [none]
+  note   grade-recorded   value-derivation: pass by fake-judge@1 on 2026-12-09 (exec)   [advisory]   [none]
+
+ratchet: PASS
+
+ci: PASS

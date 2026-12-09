@@ -27,8 +27,10 @@ import (
 // runCI is `cairn ci --base <ref> [--format text|json|sarif]`: the ratchet
 // over the documents in the change against the merge base of ref and HEAD,
 // and, when the change touches the model, a pack or a contract, the
-// contract-change report. It exits 1 when a finding blocks and 0 when there
-// are only warnings. It is read-only and never calls a judge.
+// contract-change report. Each grade and override the change records is
+// listed, so a reviewer sees it without reading the state file. It exits 1
+// when a finding blocks and 0 when there are only warnings. It is read-only
+// and never calls a judge.
 //
 // See docs/architecture.md#the-ratchet-in-ci and docs/architecture.md#ci-job.
 func runCI(args []string, env Env) int {
