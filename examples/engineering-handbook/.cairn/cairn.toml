@@ -1,0 +1,61 @@
+# The model of the engineering handbook example: a generic team handbook.
+# No pack: documents carry plain front matter, and links are ordinary
+# relative Markdown links.
+[corpus]
+name    = "engineering-handbook"
+include = ["**/*.md"]
+exclude = ["README.md"]
+
+[bars]
+order = ["structure", "substance"]
+[bars.structure]
+description = "Metadata, required sections, links resolve, tier direction, must-reference."
+[bars.substance]
+description = "Structure, plus every pass/fail criterion passes."
+
+# A link may go to the same tier or an earlier one. The glossary is
+# orthogonal: any document may link it, and it may link any document.
+[tiers]
+order      = ["foundational", "canonical", "applied"]
+orthogonal = ["glossary"]
+
+[types.value]
+tier   = "foundational"
+target = "structure"
+match  = { directory = "Values" }
+
+[types.standard]
+tier           = "canonical"
+target         = "substance"
+match          = { directory = "Standards" }
+must_reference = ["value"]
+
+[types.decision]
+tier           = "applied"
+target         = "substance"
+match          = { directory = "Decisions" }
+must_reference = ["standard | value"]
+
+[types.runbook]
+tier           = "applied"
+target         = "structure"
+match          = { directory = "Runbooks" }
+must_reference = ["standard"]
+
+[types.glossary]
+target = "structure"
+match  = { directory = "Glossary" }
+
+# The handbook holds at most one glossary, at least one value and at least
+# one runbook. Run `cairn check --library` to check this.
+[[require]]
+type = "glossary"
+max  = 1
+
+[[require]]
+type = "value"
+min  = 1
+
+[[require]]
+type = "runbook"
+min  = 1

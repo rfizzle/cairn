@@ -1,0 +1,70 @@
+[contract]
+type = "standard"
+purpose = """
+Rules for one topic that every team follows. Each rule traces to a value
+with a link, carries MUST, SHOULD or MAY, and names concrete parameters, so
+a reader can apply it without asking the author.
+"""
+
+[[section]]
+id          = "scope"
+match       = ["Scope", "Purpose and Scope"]
+description = "What the standard governs, and what it does not."
+required    = true
+bar         = "structure"
+
+[[section]]
+id            = "values"
+match         = ["Values", "Why"]
+description   = "The values the rules follow, each linked."
+required      = true
+derivation    = true
+bar           = "structure"
+
+[[section]]
+id            = "requirements"
+match         = ["Requirements", "Rules"]
+description   = "The rules, each with a requirement level and a parameter."
+required      = true
+authoritative = true
+bar           = "structure"
+
+[[rule]]
+id      = "requirement-level-case"
+type    = "pattern"
+scope   = "sections:requirements"
+find    = '\b(MUST|SHOULD|MAY)( NOT)?\b'
+bar     = "structure"
+message = "Write requirement levels in capitals: MUST, SHOULD, MAY."
+
+[[criterion]]
+id          = "value-derivation"
+question    = "Does every rule trace to a value that the Values section links?"
+evidence    = "Quote one rule and the value it traces to."
+pass_anchor = "Each rule names the value it follows, and each value is a link to a page in the Values directory."
+fail_anchor = "Values are listed without links, or rules are stated with no value named."
+bar         = "substance"
+
+[[criterion]]
+id          = "concrete-parameters"
+question    = "Does every MUST and SHOULD rule state a number, a scope or a named condition?"
+evidence    = "Quote the vaguest rule, or the most exact one if none is vague."
+pass_anchor = "A change MUST NOT exceed 400 changed lines, excluding generated files."
+fail_anchor = "A change SHOULD be reasonably small and reviewed promptly."
+bar         = "substance"
+
+[[criterion]]
+id          = "same-reading"
+question    = "Would two teams reading the requirements make the same choice without talking to each other?"
+evidence    = "Quote the requirement most open to two readings."
+pass_anchor = "Each rule has one condition and one outcome; a SHOULD states when a team may deviate."
+fail_anchor = "Rules use words such as appropriately or where possible with no condition."
+bar         = "substance"
+
+[[criterion]]
+id          = "deviation-owner"
+question    = "Does the standard say who may approve a deviation from a rule and where it is recorded?"
+evidence    = "Quote the sentence that names the role and the record."
+pass_anchor = "The owning team may waive a rule for six months and records the waiver in the change description."
+fail_anchor = "Teams may deviate when they have a good reason."
+bar         = "substance"

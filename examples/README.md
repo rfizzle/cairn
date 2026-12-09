@@ -7,6 +7,7 @@ An example is a starting point to change, not a standard to follow. Replace its 
 | Example | For | Shows |
 |---------|-----|-------|
 | [security-architecture](security-architecture/README.md) | A security architecture team's handbook | A charter that links its roles, principles, a pattern and a playbook; three tiers; a library that must hold one charter |
+| [engineering-handbook](engineering-handbook/README.md) | An engineering team's handbook | Values, standards, decisions and runbooks over three tiers; an orthogonal glossary; full contracts for standards and decisions |
 
 The engineering handbook under `testdata/handbook/` is a test fixture with deliberate faults. It is not an example to copy.
 

@@ -1,0 +1,36 @@
+# Rules every document in the handbook follows, whatever its type.
+
+[metadata]
+version      = { required = true, pattern = '^\d+\.\d+$', bar = "structure" }
+last_updated = { required = true, format = "YYYY-MM-DD", bar = "structure" }
+
+[[rule]]
+id      = "placeholder"
+type    = "pattern"
+scope   = "body"
+forbid  = '\b(TODO|TBD|FIXME)\b'
+bar     = "structure"
+message = "Replace the placeholder with the content, or remove it."
+
+[[rule]]
+id      = "empty-section"
+type    = "section"
+empty   = false
+bar     = "structure"
+message = "A section needs a body."
+
+[[rule]]
+id      = "paragraph-length"
+type    = "pattern"
+scope   = "body"
+max     = { words = 100 }
+bar     = "none"
+message = "Split a paragraph of more than 100 words."
+
+[[criterion]]
+id          = "single-purpose"
+question    = "Does the first paragraph say what the document is for, and does every section serve that purpose?"
+evidence    = "Quote the sentence that says what the document is for."
+pass_anchor = "Opens with: This standard sets how every change is reviewed before it merges."
+fail_anchor = "Opens with the history of the team and reaches the subject of the document in the fourth section."
+bar         = "substance"

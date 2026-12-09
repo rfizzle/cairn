@@ -1,0 +1,11 @@
+[contract]
+type = "glossary"
+purpose = """
+The terms the handbook uses, each defined once.
+"""
+
+[[section]]
+id       = "terms"
+match    = ["Terms"]
+required = true
+bar      = "structure"

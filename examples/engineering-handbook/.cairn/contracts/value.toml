@@ -1,0 +1,17 @@
+[contract]
+type = "value"
+purpose = """
+One belief the team holds, stated plainly. Standards trace their rules to it.
+"""
+
+[[section]]
+id       = "statement"
+match    = ["Statement"]
+required = true
+bar      = "structure"
+
+[[section]]
+id       = "why"
+match    = ["Why"]
+required = true
+bar      = "structure"

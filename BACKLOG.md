@@ -280,7 +280,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 24a: example: engineering handbook
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 22
 - Parallel with: 23
 - Touches: `examples/engineering-handbook/**` (planned), `examples/README.md` (planned)

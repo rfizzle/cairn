@@ -1,0 +1,24 @@
+[contract]
+type = "runbook"
+purpose = """
+The steps to handle one situation, written so that someone on call can
+follow them without asking the author.
+"""
+
+[[section]]
+id       = "when"
+match    = ["When to use it", "When"]
+required = true
+bar      = "structure"
+
+[[section]]
+id       = "steps"
+match    = ["Steps"]
+required = true
+bar      = "structure"
+
+[[section]]
+id       = "verify"
+match    = ["Verify", "How to check it worked"]
+required = true
+bar      = "structure"

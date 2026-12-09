@@ -1,0 +1,10 @@
+# Canonical documents are followed by every team, so a reader must be able
+# to apply one without asking its author.
+
+[[criterion]]
+id          = "applicable-as-written"
+question    = "Could a team that did not write this document apply it to its own service as written?"
+evidence    = "Quote the sentence that most depends on context the reader may not have."
+pass_anchor = "Each term is defined or linked, and each rule names a role, not a person or a named system."
+fail_anchor = "A rule says: ask whoever set up the old pipeline, because the steps are not written down."
+bar         = "substance"

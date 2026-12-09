@@ -1,0 +1,67 @@
+[contract]
+type = "decision"
+purpose = """
+One choice the team made, with the options it weighed. A reader later can
+see what was decided, why, what it costs and when to look at it again.
+"""
+
+[[section]]
+id          = "context"
+match       = ["Context"]
+description = "The situation that forced a choice."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "options"
+match       = ["Options"]
+description = "The options weighed, including the one not chosen."
+required    = true
+bar         = "structure"
+
+[[section]]
+id          = "decision"
+match       = ["Decision"]
+description = "The choice, and the standard or value it follows."
+required    = true
+derivation  = true
+bar         = "structure"
+
+[[section]]
+id          = "consequences"
+match       = ["Consequences"]
+description = "What the choice gives and what it costs."
+required    = true
+bar         = "structure"
+
+[[criterion]]
+id          = "rejected-option"
+question    = "Does the document name at least one option that was not chosen, with the reason it was set aside?"
+evidence    = "Quote the sentence that names the rejected option and the reason."
+pass_anchor = "A shared database was set aside because one team's schema change would block every other team's release."
+fail_anchor = "Several options were considered and the best one was picked."
+bar         = "substance"
+
+[[criterion]]
+id          = "names-cost"
+question    = "Does the document name something the choice costs, or something the team gives up?"
+evidence    = "Quote the sentence that names the cost."
+pass_anchor = "A report that joins two services now needs a copy of the data, which takes a pipeline to maintain."
+fail_anchor = "The choice has no downside and every team benefits."
+bar         = "substance"
+
+[[criterion]]
+id          = "revisit-trigger"
+question    = "Does the document name an event or a date after which the decision is looked at again?"
+evidence    = "Quote the sentence that names the event or the date."
+pass_anchor = "Look at this again if more than three reports need data from two services."
+fail_anchor = "The decision stands until someone proposes a change."
+bar         = "substance"
+
+[[criterion]]
+id          = "cites-grounds"
+question    = "Does the Decision section link the standard or value the choice follows?"
+evidence    = "Quote the sentence and name the link."
+pass_anchor = "The choice follows the standard Service Ownership, linked in the Decision section."
+fail_anchor = "The Decision section states the choice and links nothing."
+bar         = "substance"
