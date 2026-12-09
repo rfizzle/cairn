@@ -82,8 +82,8 @@ func TestGradesReadsACriterionThatDoesNotApplyAsNA(t *testing.T) {
 	}
 }
 
-// Nothing stores n/a: a grade record or an override that says it was written
-// by hand, and reads as unknown, which never passes.
+// No grade record holds n/a: one that says it was written by hand, and reads
+// as unknown, which never passes. Only an override may say it.
 func TestGradesReadsAStoredNAAsUnknown(t *testing.T) {
 	st := metState("substance", nil)
 	store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", 1),
@@ -93,11 +93,35 @@ func TestGradesReadsAStoredNAAsUnknown(t *testing.T) {
 	}
 	grade(st, "single-purpose", GradePass, "2026-12-08")
 	wantRatchets(t, Ratchet(subject(st, st)), "value-derivation block")
+}
 
-	st = metState("substance", nil)
-	st.Overrides = map[string]state.Override{"value-derivation": {Verdict: GradeNA, By: "Docs Guild", Date: "2026-12-09", Note: "no values", ContentHash: content}}
-	if v := verdictOf(st); v != GradeUnknown {
-		t.Errorf("an n/a override reads %q, want unknown", v)
+// An override may say n/a, on any criterion: it reads n/a with a note worded as
+// the mechanical reason is, whether or not the test says so; for other content
+// it is ignored; an override of another word still reads as before.
+func TestGradesReadsAnNAOverride(t *testing.T) {
+	ovr := func(content string) *state.Doc {
+		st := metState("substance", nil)
+		grade(st, "value-derivation", GradeFail, "2026-12-08")
+		st.Overrides = map[string]state.Override{"value-derivation": {Verdict: GradeNA, By: "Docs Guild", Date: "2026-12-09", Note: "no values", ContentHash: content}}
+		return st
+	}
+	want := Grade{Verdict: GradeNA, Date: "2026-12-09", Override: true, By: "Docs Guild", Note: "not applicable: overridden by Docs Guild on 2026-12-09: no values"}
+	for name, notApplicable := range map[string]map[string]string{"no test": nil, "a test that says n/a": na} {
+		if g := Grades(ovr(content), content, text, items(), notApplicable)["value-derivation"]; g != want {
+			t.Errorf("%s: grade = %+v, want %+v", name, g, want)
+		}
+	}
+	in := input("substance")
+	in.Grades = map[string]Grade{
+		"value-derivation": want,
+		"single-purpose":   {Verdict: GradePass, Judge: "judge@1", Date: "2026-12-08"},
+	}
+	if r, err := Verdict(in); err != nil || !r.Pass || len(r.NotApplicable) != 1 {
+		t.Errorf("verdict = %+v, %v; want a pass with the criterion not applicable", r, err)
+	}
+	// For other content it is ignored, like any override.
+	if g := Grades(ovr("sha256:content-then"), content, text, items(), nil)["value-derivation"]; g.Override || g.Verdict != GradeFail {
+		t.Errorf("an override of other content: grade = %+v, want the stored fail", g)
 	}
 }
 

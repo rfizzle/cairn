@@ -15,9 +15,13 @@ const None = "none"
 // content.
 const NotGraded = "not graded"
 
-// The grade verdicts a criterion can have. GradeNA is never stored and never
-// a judge's: Grades derives it from the caller's applicability test on every
-// read, and it meets the bar.
+// NotApplicablePrefix opens the reason of a criterion read as GradeNA, whether
+// its test said so or a person's override did.
+const NotApplicablePrefix = "not applicable: "
+
+// The grade verdicts a criterion can have. GradeNA is never in a grade record
+// and never a judge's: Grades derives it from the caller's applicability test
+// on every read, or reads it from a named override, and it meets the bar.
 const (
 	GradePass    = "pass"
 	GradeFail    = "fail"

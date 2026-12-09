@@ -104,7 +104,7 @@ The override of one criterion, one line. `<criterion>` is its id.
 
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|
-| `overrides.<criterion>.verdict` | string | none | always written | pass, fail or unknown | The verdict that counts. Any other value reads as `unknown`. Example: `"pass"`. |
+| `overrides.<criterion>.verdict` | string | none | always written | pass, fail, unknown or n/a | The verdict that counts. `n/a` says the criterion does not apply to this content: it is met and left out of the score. Any other value reads as `unknown`. Example: `"pass"`. |
 | `overrides.<criterion>.content_hash` | string | none | always written by `grade --override` | a content hash | The content the override was made on. It counts only while the document has this content; after an edit the criterion is not graded again. An override without it counts for no content. Example: `"sha256:4444..."`. |
 | `overrides.<criterion>.by` | string | none | always written | a name | Who decided. Example: `"Platform Team"`. |
 | `overrides.<criterion>.date` | string | none | always written | YYYY-MM-DD | The day of the decision. Example: `"2026-12-09"`. |

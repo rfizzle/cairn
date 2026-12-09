@@ -31,7 +31,9 @@ Commands:
 - `cairn grade`: a quote is found whether or not it keeps the inline markup of its passage (emphasis, code ticks, link syntax, a heading's `#`, curly quotation marks); every reading command searches the same form, and a quote stored before is still found.
 - `cairn report`: list a criterion that does not apply to a document under `Not applicable` with its reason, and leave it out of the score, the library headline and the fixes; `report_version` is unchanged.
 - `cairn grade`: a criterion that does not apply to the document (`applies_when`) is printed `n/a` with why, also by `--dry-run`, asks nothing under `--fresh`, `--runs`, `--criterion` or `--request`, is refused by `--accept`, is counted as `N not applicable` and is met for the exit code.
-- `cairn calibrate`: list an example the criterion does not apply to under `not applicable (not sent)` with file, line and reason, send it nowhere and leave it out of every count and rate; `expect = "n/a"` is a `validate` error.- `cairn version`: print the version, the revision and the hash version.
+- `cairn calibrate`: list an example the criterion does not apply to under `not applicable (not sent)` with file, line and reason, send it nowhere and leave it out of every count and rate; `expect = "n/a"` is a `validate` error.
+- `cairn version`: print the version, the revision and the hash version.
+- `cairn grade --override <criterion>=n/a --reason WHY`: record that a criterion does not apply to the document's current content, for any criterion. It reads `n/a`, meets the bar, is left out of the score, and every command shows it as `not applicable: overridden by <name> on <date>: <reason>`. It prints no calibration example; `ci` lists it and blocks it written without its `override` event. A grade record that says `n/a` still reads `unknown`.
 
 Configuration:
 
@@ -40,6 +42,7 @@ Configuration:
 - Target bars: the bar each type of document is held to.
 - Required documents: the documents a handbook must contain.
 - `judge.exec.env` and `judge.exec.timeout`: the environment variables a judge command gets, by name, and how long one call may take.
+- `applies_when` on a `[[criterion]]`: one test, `section = "<id>"` or `find = '<pattern>'` with an optional `scope`, for when the criterion applies. A document the test does not pass reads `n/a` for it: the criterion meets its bar, no grader is asked and nothing is stored. It is not in the item hash. `validate` checks the shape, the pattern and that both anchors match a `find`.
 - `section` on a `[[criterion]]`: the id of a `[[section]]`. `grade` sends that section's heading and body only, under a section prompt that names the section, and a quote must come from it, so a sentence elsewhere in the document reads `unknown`. A document without the section is printed as `not present; not graded`, asks nothing and stores nothing, and the bar reads the criterion as not graded. `validate` reports a section id no contract defines, with file and line. The key is in the item hash, so adding it asks that criterion again once. The section prompt is a second template with a hash of its own; the whole-document template and its hash are unchanged, so no stored whole-document grade is asked again.
 
 Reference pages:

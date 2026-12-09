@@ -143,8 +143,8 @@ var Keys = []keys.Key{
 
 	{Path: "overrides", Type: keys.Table, Heading: "overrides", Description: "A named decision that replaces the verdict of a criterion. Written by `cairn grade --override`. Left out when empty."},
 	{Path: "overrides.<criterion>", Type: keys.Table, Heading: "overrides.<criterion>", Description: "The override of one criterion, one line. `<criterion>` is its id."},
-	{Path: "overrides.<criterion>.verdict", Type: "string", Default: "none", Required: "always written", Allowed: "pass, fail or unknown",
-		Error: "expected a string", Description: "The verdict that counts. Any other value reads as `unknown`.", Example: "\"pass\""},
+	{Path: "overrides.<criterion>.verdict", Type: "string", Default: "none", Required: "always written", Allowed: "pass, fail, unknown or n/a",
+		Error: "expected a string", Description: "The verdict that counts. `n/a` says the criterion does not apply to this content: it is met and left out of the score. Any other value reads as `unknown`.", Example: "\"pass\""},
 	{Path: "overrides.<criterion>.content_hash", Type: "string", Default: "none", Required: "always written by `grade --override`", Allowed: "a content hash",
 		Error: "expected a string", Description: "The content the override was made on. It counts only while the document has this content; after an edit the criterion is not graded again. An override without it counts for no content.", Example: "\"sha256:4444...\""},
 	{Path: "overrides.<criterion>.by", Type: "string", Default: "none", Required: "always written", Allowed: "a name",

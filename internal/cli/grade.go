@@ -67,7 +67,7 @@ const maxRuns = 5
 // runGrade is `cairn grade <path>... [--criterion ID]... [--bar B]
 // [--runs N | --fresh] [--uncalibrated] [--dry-run [--show-prompt]] [--by NAME]`, which grades the criteria of
 // each document through the configured judge, and `cairn grade <path>
-// --override <criterion>=<pass|fail|unknown|none> --reason WHY [--by NAME]`,
+// --override <criterion>=<pass|fail|unknown|n/a|none> --reason WHY [--by NAME]`,
 // which records, or removes, a named verdict with a history event and prints
 // the calibration example to paste. `--request <dir>` writes the requests a
 // run would send to files instead, for a grader with a fresh context, and
@@ -80,7 +80,7 @@ func runGrade(args []string, env Env) int {
 	fs := flag.NewFlagSet("grade", flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
 	var g gradeArgs
-	fs.StringVar(&g.override, "override", "", "record a named verdict for one criterion of the content now: `criterion=verdict`, the verdict pass, fail, unknown, or none to remove it")
+	fs.StringVar(&g.override, "override", "", "record a named verdict for one criterion of the content now: `criterion=verdict`, the verdict pass, fail, unknown, n/a (it does not apply), or none to remove it")
 	fs.StringVar(&g.reason, "reason", "", "why: required with --override")
 	fs.StringVar(&g.by, "by", "", "the `name` to record (default: the git user name)")
 	fs.StringVar(&g.bar, "bar", "", "grade the criteria at this `bar` and below, advisory ones included (default: the type's target, else the highest bar)")
@@ -225,12 +225,12 @@ func (g gradeArgs) check(paths []string) (id, verdict, msg string) {
 	case len(paths) != 1:
 		return "", "", "--override names one document"
 	case !ok || id == "":
-		return "", "", fmt.Sprintf("--override %q: want criterion=pass|fail|unknown|none", g.override)
+		return "", "", fmt.Sprintf("--override %q: want criterion=pass|fail|unknown|n/a|none", g.override)
 	}
 	switch verdict {
-	case bar.GradePass, bar.GradeFail, bar.GradeUnknown, overrideNone:
+	case bar.GradePass, bar.GradeFail, bar.GradeUnknown, bar.GradeNA, overrideNone:
 	default:
-		return "", "", fmt.Sprintf("--override %s=%s: the verdict is pass, fail, unknown or none", id, verdict)
+		return "", "", fmt.Sprintf("--override %s=%s: the verdict is pass, fail, unknown, n/a or none", id, verdict)
 	}
 	if strings.TrimSpace(g.reason) == "" {
 		return "", "", "--override needs --reason"
@@ -400,6 +400,7 @@ type gradeCall struct {
 	asked    []askedRun      // one per request, once asked
 	override *state.Override // the override for the content now, nil when none
 	skipped  bool            // an override stands and --fresh is not given: nothing is asked
+	beaten   bool            // the criterion's own test says n/a, and the override decides instead
 	section  string          // the section id the criterion names, "" for the whole document
 	absent   bool            // the criterion names a section the document lacks: nothing is asked or stored
 	na       string          // why the criterion does not apply to the document now: nothing is asked or stored; "" when it applies
@@ -768,15 +769,28 @@ func (r *gradeRun) call(d *corpus.Document, st *state.Doc, it contract.Item) (gr
 		if o, ok := st.Overrides[it.ID]; ok && o.ContentHash == d.ContentHash {
 			c.override = &o
 			c.skipped = !r.g.fresh
+			if o.Verdict == bar.GradeNA {
+				// A person decided it does not apply: nothing is asked, even
+				// with --fresh, and the line reads as check does.
+				c.skipped = false
+				c.na = fmt.Sprintf("%soverridden by %s on %s: %s", bar.NotApplicablePrefix, o.By, o.Date, o.Note)
+				return c, nil
+			}
 		}
 	}
 	if c.skipped {
 		return c, nil
 	}
 	// A criterion that does not apply to the document now is not asked, and
-	// nothing is stored for it: check reads it as n/a.
+	// nothing is stored for it: check reads it as n/a. An override for the
+	// content decides first, so its line is shown, not the test's.
 	// See docs/architecture.md#not-applicable.
 	if ok, why := rule.Applies(d, it); !ok {
+		if c.override != nil {
+			c.skipped = true
+			c.beaten = true
+			return c, nil
+		}
 		c.na = why
 		return c, nil
 	}
@@ -1290,6 +1304,16 @@ const (
 	detailIndent  = "           "
 )
 
+// skipNote is the line of a criterion an override decides. When the
+// criterion's own test says n/a, the override's verdict is named beside it.
+func (c gradeCall) skipNote() string {
+	s := "overridden by " + printable(c.override.By)
+	if c.beaten {
+		s += ": reads " + printable(c.override.Verdict) + "; the test of the criterion says n/a"
+	}
+	return s
+}
+
 // absentNote says why a criterion that names a section is not graded.
 func (c gradeCall) absentNote() string {
 	return "section " + c.section + " not present; not graded"
@@ -1306,7 +1330,7 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall, transport st
 	}
 	id := c.item.ID
 	if c.skipped {
-		fmt.Fprintf(b, "  %-8s %s   overridden by %s\n", labelSkip, id, printable(c.override.By))
+		fmt.Fprintf(b, "  %-8s %s   %s\n", labelSkip, id, c.skipNote())
 		return
 	}
 	if c.absent {
@@ -1484,7 +1508,7 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 				fmt.Fprintf(&b, "\n%s\n", layerHeading(c.item.Layer))
 			case c.skipped:
 				skipped++
-				fmt.Fprintf(&b, "  %-8s %s   overridden by %s\n", labelSkip, c.item.ID, printable(c.override.By))
+				fmt.Fprintf(&b, "  %-8s %s   %s\n", labelSkip, c.item.ID, c.skipNote())
 			case c.absent:
 				absent++
 				fmt.Fprintf(&b, "  %-8s %s   %s\n", labelAbsent, c.item.ID, c.absentNote())
@@ -1801,6 +1825,8 @@ func (r *gradeRun) match(p *gradePlan, resp judge.Response, echo judge.FileEcho)
 			continue
 		}
 		switch {
+		case c.beaten:
+			return judge.Request{}, fmt.Errorf("%s does not apply to the document, so no request was written for it; an override for the content now decides it", id)
 		case c.skipped:
 			return judge.Request{}, fmt.Errorf("an override for the content now decides %s: give --fresh to accept a run anyway", id)
 		case c.absent:

@@ -583,7 +583,7 @@ func heldBelowPass(r record, s Subject, items map[string]string) bool {
 		return false
 	}
 	if r.override {
-		return r.ovr.ContentHash == s.ContentHash && vocabulary(r.ovr.Verdict) != GradePass
+		return r.ovr.ContentHash == s.ContentHash && overrideVocabulary(r.ovr.Verdict) != GradePass
 	}
 	if _, na := s.NotApplicable[r.criterion]; na {
 		return false
@@ -845,8 +845,9 @@ func (g Grade) message() string {
 // to why, as the caller decides it from the contract and the text; bar knows
 // neither. Such a criterion reads GradeNA with why as its Note, whatever
 // state there is, unless an override for the content decides first; its
-// stored verdicts are not read. Nothing stores GradeNA: a stored verdict
-// that says it is outside the vocabulary.
+// stored verdicts are not read. No grade record holds GradeNA: a stored
+// verdict that says it is outside the vocabulary. An override may say it, and
+// then reads GradeNA with its Note worded as a reason, for any criterion.
 //
 // See docs/architecture.md#bar-verdict and docs/architecture.md#cache.
 func Grades(st *state.Doc, contentHash, quotable string, items []contract.Item, notApplicable map[string]string) map[string]Grade {
@@ -861,7 +862,13 @@ func Grades(st *state.Doc, contentHash, quotable string, items []contract.Item, 
 		}
 		if usable {
 			if o, ok := st.Overrides[it.ID]; ok && o.ContentHash == contentHash {
-				out[it.ID] = Grade{Verdict: vocabulary(o.Verdict), Date: o.Date, Override: true, By: o.By, Note: o.Note}
+				g := Grade{Verdict: overrideVocabulary(o.Verdict), Date: o.Date, Override: true, By: o.By, Note: o.Note}
+				if g.Verdict == GradeNA {
+					// Worded as the mechanical reason is, so every command
+					// shows who decided it and why, apart from a failed test.
+					g.Note = fmt.Sprintf("%soverridden by %s on %s: %s", NotApplicablePrefix, o.By, o.Date, o.Note)
+				}
+				out[it.ID] = g
 				continue
 			}
 		}
@@ -882,14 +889,24 @@ func Grades(st *state.Doc, contentHash, quotable string, items []contract.Item, 
 	return out
 }
 
-// vocabulary returns v when it is a verdict a judge or a person can record,
-// else GradeUnknown. GradeNA is not one.
+// vocabulary returns v when it is a verdict a judge can record, else
+// GradeUnknown. GradeNA is not one: a grade record that says it reads unknown.
 func vocabulary(v string) string {
 	switch v {
 	case GradePass, GradeFail, GradeUnknown:
 		return v
 	}
 	return GradeUnknown
+}
+
+// overrideVocabulary returns v when it is a verdict a named person can record
+// in an override, else GradeUnknown. It is vocabulary and GradeNA: only a
+// person decides that a criterion does not apply when its test says it does.
+func overrideVocabulary(v string) string {
+	if v == GradeNA {
+		return v
+	}
+	return vocabulary(v)
 }
 
 // run is one stored verdict of a group, as read.
