@@ -84,7 +84,7 @@ The pack's own settings.
 
 ### `[links]`
 
-Extra link syntax the scanner reads in every document. Standard `[text](target)` links are always read.
+Extra link syntax the scanner reads in every document. Standard Markdown links are always read.
 
 | Key | Type | Default | Required | Allowed | Meaning |
 |-----|------|---------|----------|---------|---------|

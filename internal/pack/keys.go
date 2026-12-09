@@ -147,7 +147,7 @@ var Keys = []keys.Key{
 	{Path: "pack.description", Type: "string", Default: "none", Required: "no", Allowed: "any text",
 		Description: "What the pack is for, in a sentence.", Example: "\"Id links and revision tables.\""},
 
-	{Path: "links", Type: keys.Table, Description: "Extra link syntax the scanner reads in every document. Standard `[text](target)` links are always read."},
+	{Path: "links", Type: keys.Table, Description: "Extra link syntax the scanner reads in every document. Standard Markdown links are always read."},
 	{Path: "links.wikilinks", Type: "boolean", Default: "false", Required: "no", Allowed: "true or false",
 		Description: "Read `[[Target]]` and `[[Target|alias]]` as links to `Target`.", Example: "true"},
 
