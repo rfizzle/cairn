@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/rfizzle/cairn/internal/calibration"
 	"github.com/rfizzle/cairn/internal/keys"
 	"github.com/rfizzle/cairn/internal/model"
 	"github.com/rfizzle/cairn/internal/pack"
@@ -26,6 +27,7 @@ func pages() []keys.Page {
 		rule.ContractReference,
 		pack.Reference,
 		state.Reference,
+		calibration.Reference,
 	}
 }
 
