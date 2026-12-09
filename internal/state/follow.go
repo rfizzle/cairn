@@ -1,12 +1,21 @@
 package state
 
-import "sort"
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
 
 // How a move was found.
 const (
 	ByRename  = "rename"  // git reported the rename
 	ByContent = "content" // the new document's content hash equals the orphan's
 )
+
+// EventMove is the history event of a state file that followed its document.
+const EventMove = "move"
 
 // Rename is one rename git reported.
 type Rename struct{ Old, New string }
@@ -18,6 +27,32 @@ type Move struct {
 	To   string // the new document path, "" when there is no match
 	By   string // ByRename or ByContent, "" when there is no match
 	Met  string // the bar the document had met
+}
+
+// Relocate writes d as the state of the document at to, through Save, then
+// removes the state file of the document at from and any directory under Dir
+// that this leaves empty. When the write fails the old file is kept.
+func Relocate(root, from, to string, d *Doc) error {
+	if err := checkPath(from); err != nil {
+		return err
+	}
+	if from == to {
+		return fmt.Errorf("state: %q is already the path", to)
+	}
+	if err := Save(root, to, d); err != nil {
+		return err
+	}
+	old := filepath.Join(root, filepath.FromSlash(File(from)))
+	if err := os.Remove(old); err != nil {
+		return err
+	}
+	base := filepath.Join(root, filepath.FromSlash(Dir))
+	for dir := filepath.Dir(old); dir != base && strings.HasPrefix(dir, base); dir = filepath.Dir(dir) {
+		if os.Remove(dir) != nil { // not empty, or already gone: stop
+			break
+		}
+	}
+	return nil
 }
 
 // Follow matches each orphan to the document it became: first by a rename git

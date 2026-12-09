@@ -288,7 +288,7 @@ The one cost of path identity is the move or rename. There is no move command. T
 |------|--------------------------|
 | 1. Notice | A state file names a path with no document, and a document exists with no state file. |
 | 2. Match | Git says the file was renamed (`git diff --find-renames`), or the new document's content hash equals the hash recorded in the orphan state. |
-| 3. Carry over | Every command treats the matched state as belonging to the new path, in memory. The next command that writes state (`attest`, `confirm`, `grade`) moves the state file to mirror the new path. |
+| 3. Carry over | Every command treats the matched state as belonging to the new path, in memory. The next command that writes state (`attest`, `confirm`, `grade`) moves the state file to mirror the new path. `attest` does so today: it writes the state at the new path, removes the old file, and adds a `move` event to the history that names the old path in `reason`. For `attest`, git's renames are those of the working tree against `HEAD`. |
 | 4. Pins | A pin names its upstream by path and records the upstream's content hash. When a dependent has a pin whose path no longer exists and an unpinned link to a document with the same hash, the pin is carried to the new path the same way. |
 
 What happens when no match is found, for example a move combined with a heavy rewrite in one commit:

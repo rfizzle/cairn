@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -75,6 +77,13 @@ func runAttest(args []string, env Env) int {
 		return ExitUsage
 	}
 	date := env.Now().Format("2006-01-02")
+	var moves map[string]state.Move
+	if a.lowerTo == "" {
+		if moves, err = followMoves(ctx, env, ws, rels); err != nil {
+			fmt.Fprintln(env.Stderr, "cairn attest:", err)
+			return ExitUsage
+		}
+	}
 	code := ExitOK
 	for i, p := range rels {
 		if i > 0 {
@@ -84,7 +93,7 @@ func runAttest(args []string, env Env) int {
 		if a.lowerTo != "" {
 			c = lowerOne(env, ws, p, a, date)
 		} else {
-			c = attestOne(ctx, env, ws, p, a, date)
+			c = attestOne(ctx, env, ws, p, a, date, moves)
 		}
 		code = max(code, c)
 	}
@@ -112,7 +121,7 @@ func (a attestArgs) check(paths []string) string {
 
 // attestOne checks one document at the bar and records the attestation when
 // it passes.
-func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestArgs, date string) int {
+func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestArgs, date string, moves map[string]state.Move) int {
 	d := ws.corpus.Index.Doc(p)
 	if d == nil {
 		fmt.Fprintf(env.Stderr, "cairn attest: %s: %s\n", p, ws.rejection(p))
@@ -136,6 +145,17 @@ func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestAr
 	if err != nil {
 		fmt.Fprintln(env.Stderr, "cairn attest:", err)
 		return ExitUsage
+	}
+	// The state of a document with none is the one of the path it moved from.
+	// See docs/architecture.md#identity.
+	from := ""
+	if mv, ok := moves[p]; ok && st == nil {
+		if st, err = loadState(ws.root, mv.From); err != nil {
+			fmt.Fprintln(env.Stderr, "cairn attest:", err)
+			return ExitUsage
+		}
+		st.History = append(st.History, state.Event{Date: date, Event: state.EventMove, By: a.by, Reason: mv.From})
+		from = mv.From
 	}
 	findings, err := ws.rules.Check(ctx, d, ws.corpus.Index, a.bar)
 	if err != nil {
@@ -166,11 +186,70 @@ func attestOne(ctx context.Context, env Env, ws *workspace, p string, a attestAr
 	if !out.Attested {
 		return ExitFail
 	}
-	if err := state.Save(ws.root, p, out.Doc); err != nil {
+	if from != "" {
+		err = state.Relocate(ws.root, from, p, out.Doc)
+	} else {
+		err = state.Save(ws.root, p, out.Doc)
+	}
+	if err != nil {
 		fmt.Fprintln(env.Stderr, "cairn attest:", err)
 		return ExitUsage
 	}
 	return ExitOK
+}
+
+// followMoves matches the state files whose document is gone to the named
+// documents that have no state file: by a rename git reports against HEAD,
+// then by content hash. It returns the moves by new path, and warns once for
+// each state file that matched nothing; that file is left as it is.
+//
+// See docs/architecture.md#identity.
+func followMoves(ctx context.Context, env Env, ws *workspace, named []string) (map[string]state.Move, error) {
+	hasState := func(doc string) bool {
+		_, err := os.Stat(filepath.Join(ws.root, filepath.FromSlash(state.File(doc))))
+		return err == nil
+	}
+	wanted := false
+	for _, p := range named {
+		wanted = wanted || !hasState(p)
+	}
+	if !wanted {
+		return nil, nil
+	}
+	orphans, err := state.Orphans(ws.root, ws.corpus.Paths)
+	if err != nil || len(orphans) == 0 {
+		return nil, err
+	}
+	var renames []state.Rename
+	if env.Git != nil {
+		// No commit to compare with, or no repository: content alone then.
+		if changes, err := env.Git.Changed(ctx, ws.root, "HEAD"); err == nil {
+			for _, c := range changes {
+				if c.Kind == 'R' {
+					renames = append(renames, state.Rename{Old: c.OldPath, New: c.Path})
+				}
+			}
+		}
+	}
+	hashes := map[string]string{}
+	for _, d := range ws.corpus.Index.Documents() {
+		if !hasState(d.Path) {
+			hashes[d.Path] = d.ContentHash
+		}
+	}
+	moves := map[string]state.Move{}
+	for _, m := range state.Follow(orphans, renames, hashes) {
+		if m.To == "" {
+			met := m.Met
+			if met == "" {
+				met = "none"
+			}
+			fmt.Fprintf(env.Stderr, "cairn attest: warning: the state of %s (bar met: %s) matches no document and is left as it is\n", m.From, met)
+			continue
+		}
+		moves[m.To] = m
+	}
+	return moves, nil
 }
 
 // writeAttest prints the findings that fail the bar and the advisory ones,

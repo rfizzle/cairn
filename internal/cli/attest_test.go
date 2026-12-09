@@ -408,3 +408,87 @@ func TestAdoptUsageErrors(t *testing.T) {
 		}
 	}
 }
+
+const movedTo = "Standards/Peer Review.md"
+
+// attestThenMove attests Code Review, then moves its document to movedTo with
+// text appended, as an author would with git mv and an edit.
+func attestThenMove(t *testing.T, root, extra string) {
+	t.Helper()
+	if code, _, errOut := run(t, root, "attest", codeReview, "--bar", "structure"); code != ExitOK {
+		t.Fatalf("attest: exit %d, stderr %s", code, errOut)
+	}
+	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(codeReview)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(codeReview))); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(root, movedTo, string(b)+extra); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAttestFollowsAMoveByContent(t *testing.T) {
+	root := handbook(t, true)
+	attestThenMove(t, root, "")
+	code, out, errOut := run(t, root, "attest", movedTo, "--bar", "structure")
+	if code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	golden(t, "attest/moved.txt", []byte(out))
+	golden(t, "attest/moved.state.json", readState(t, root, movedTo))
+	noState(t, root, codeReview)
+	d, err := state.Load(root, movedTo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := d.History[len(d.History)-2]
+	if ev.Event != state.EventMove || ev.Reason != codeReview || ev.By != "Platform Team" || ev.Date != "2026-12-09" {
+		t.Errorf("move event = %+v", ev)
+	}
+}
+
+func TestAttestFollowsARenameWithAnEdit(t *testing.T) {
+	root := handbook(t, true)
+	attestThenMove(t, root, "\nA closing line.\n")
+	env, _, errOut := repoEnv(t, root)
+	g := env.Git.(gitx.Fake)
+	g.Changes = map[string][]gitx.Change{"HEAD": {{Kind: 'R', Path: movedTo, OldPath: codeReview, Similarity: 90}}}
+	env.Git = g
+	if code := Run([]string{"attest", movedTo, "--bar", "structure"}, env); code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	noState(t, root, codeReview)
+	d, err := state.Load(root, movedTo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Bars.Met != "structure" || d.History[len(d.History)-2].Reason != codeReview {
+		t.Errorf("state = %+v", d)
+	}
+}
+
+func TestAttestWarnsOfAMoveWithNoMatch(t *testing.T) {
+	root := handbook(t, true)
+	attestThenMove(t, root, "\nA closing line.\n")
+	before := readState(t, root, codeReview)
+	code, _, errOut := run(t, root, "attest", movedTo, "--bar", "structure")
+	if code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	if !strings.Contains(errOut, "the state of "+codeReview+" (bar met: structure) matches no document and is left as it is") {
+		t.Errorf("stderr:\n%s", errOut)
+	}
+	if got := readState(t, root, codeReview); !bytes.Equal(got, before) {
+		t.Errorf("the old state changed:\n%s", got)
+	}
+	d, err := state.Load(root, movedTo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.History) != 1 {
+		t.Errorf("history = %+v, want the attest only", d.History)
+	}
+}

@@ -329,7 +329,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 29: `attest` applies a followed move
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 27, 28, 30, 31
 - Touches: `internal/cli/attest.go`, `internal/state` (a `Rename` write that uses `Save` only), `testdata/golden/attest/moved.*`, `docs/architecture.md` (3, "Identity")
