@@ -15,7 +15,7 @@ Bar met: none   (target substance, standing none)
 
 ## Score
 
-97% of the weight met (46 of 47); 16 of 17 items met, up to substance
+97% of the graded weight met (46 of 47); 16 of 17 items met, up to substance
 
 - every blocking item met: no (4 not graded)
 - 4 criteria not graded, left out of the share

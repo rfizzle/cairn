@@ -17,7 +17,7 @@ Bar met: structure   (target substance, standing below)
 
 ## Score
 
-93% of the weight met (44 of 47); 16 of 17 items met, up to substance
+93% of the graded weight met (44 of 47); 16 of 17 items met, up to substance
 
 - every blocking item met: no (1 failing, 4 not graded)
 - 4 criteria not graded, left out of the share

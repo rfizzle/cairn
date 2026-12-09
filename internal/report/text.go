@@ -166,8 +166,18 @@ func (d Document) scoreHead() string {
 	if s.TotalWeight == 0 {
 		return fmt.Sprintf("none: no item of the contract is at or below %s", target)
 	}
-	return fmt.Sprintf("%d%% of the weight met (%d of %d); %d of %d items met, up to %s",
-		s.Percent(), s.MetWeight, s.TotalWeight, s.Met, s.Total, s.Target)
+	return fmt.Sprintf("%d%% of the %s met (%d of %d); %d of %d items met, up to %s",
+		s.Percent(), weightWord(s.NotGraded), s.MetWeight, s.TotalWeight, s.Met, s.Total, s.Target)
+}
+
+// weightWord is what a percentage is a share of. While any criterion is not
+// graded it says "graded weight", so the percentage never reads as a clean
+// result over a contract that was only partly read.
+func weightWord(notGraded int) string {
+	if notGraded > 0 {
+		return "graded weight"
+	}
+	return "weight"
 }
 
 // tierName is the tier, or "orthogonal" for a type outside the tiers.
