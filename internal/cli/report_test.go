@@ -102,7 +102,6 @@ func TestReportUsage(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"no path", []string{"report"}, "usage: cairn report <path>"},
 		{"two paths", []string{"report", codeReview, testing_}, "name one document"},
 		{"bad format", []string{"report", "--format", "sarif", codeReview}, `--format "sarif"`},
 	}

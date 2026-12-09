@@ -11,13 +11,14 @@ import (
 	"github.com/rfizzle/cairn/internal/corpus"
 	"github.com/rfizzle/cairn/internal/finding"
 	"github.com/rfizzle/cairn/internal/hash"
+	"github.com/rfizzle/cairn/internal/library"
 	"github.com/rfizzle/cairn/internal/report"
 	"github.com/rfizzle/cairn/internal/state"
 )
 
-// runReport is `cairn report <path> [--format text|markdown|json]
+// runReport is `cairn report [path] [--format text|markdown|json]
 // [--untracked]`: the whole standing of one document, from the same
-// assessment `check` renders. It exits 0 whenever a report is printed, and 2
+// assessment `check` renders, or with no path of the library. It exits 0 whenever a report is printed, and 2
 // for a usage or configuration error or a path that is not a document; a
 // finding never makes it exit 1. It reads documents and state, writes nothing
 // and never calls a model.
@@ -29,7 +30,7 @@ func runReport(args []string, env Env) int {
 	format := fl.String("format", report.FormatText, "output `format`: text, markdown or json")
 	untracked := fl.Bool("untracked", false, "count files git does not track as documents")
 	fl.Usage = func() {
-		fmt.Fprintln(env.Stderr, "usage: cairn report <path> [--format text|markdown|json] [--untracked]")
+		fmt.Fprintln(env.Stderr, "usage: cairn report [path] [--format text|markdown|json] [--untracked]")
 		fl.PrintDefaults()
 	}
 	paths, err := parseArgs(fl, args)
@@ -42,16 +43,15 @@ func runReport(args []string, env Env) int {
 		fmt.Fprintf(env.Stderr, "cairn report: --format %q: use text, markdown or json\n", *format)
 		return ExitUsage
 	}
-	switch {
-	case len(paths) == 0:
-		fl.Usage()
-		return ExitUsage
-	case len(paths) > 1:
+	if len(paths) > 1 {
 		fmt.Fprintln(env.Stderr, "cairn report: name one document; use cairn check for a list")
 		return ExitUsage
 	}
 
 	ctx := context.Background()
+	if len(paths) == 0 {
+		return runLibraryReport(ctx, env, *format, *untracked)
+	}
 	root, _, err := repoRoot(ctx, env)
 	if err != nil {
 		return configError(env, "report", err)
@@ -78,6 +78,54 @@ func runReport(args []string, env Env) int {
 		return configError(env, "report", err)
 	}
 	if err := report.Render(env.Stdout, *format, doc); err != nil {
+		fmt.Fprintf(env.Stderr, "cairn report: %v\n", err)
+		return ExitUsage
+	}
+	return ExitOK
+}
+
+// runLibraryReport is `cairn report` with no path: every document is assessed
+// once, as check assesses it, and the library report is built from the
+// document reports, so the two forms use the same numbers. Nothing is stored.
+func runLibraryReport(ctx context.Context, env Env, format string, untracked bool) int {
+	w, err := openWorkspaceWith(ctx, env, openOptions{untracked: untracked})
+	if err != nil {
+		return configError(env, "report", err)
+	}
+	date := env.Now().Format("2006-01-02")
+	in := report.LibraryInput{Date: date, Name: w.model.Corpus.Name}
+	for _, t := range w.model.Types {
+		in.Types = append(in.Types, report.TypeInfo{Name: t.Name, Tier: t.Tier, Target: t.Target})
+	}
+	for _, d := range w.corpus.Index.Documents() {
+		a, err := w.assess(ctx, d)
+		if err != nil {
+			return configError(env, "report", err)
+		}
+		doc, err := w.documentReport(a, date)
+		if err != nil {
+			return configError(env, "report", err)
+		}
+		in.Docs = append(in.Docs, doc)
+	}
+	counts, _, _ := libraryCounts(w)
+	failed := map[string]finding.Finding{}
+	for _, f := range library.Check(w.model, counts) {
+		failed[f.Region.Section] = f
+	}
+	for i, r := range w.model.Require {
+		paths := append([]string(nil), counts[r.Type]...)
+		sort.Strings(paths)
+		f, bad := failed[fmt.Sprintf("require[%d]", i)]
+		row := report.RequiredRow{Pass: !bad, Type: r.Type, Count: requireRange(len(paths), r), Documents: paths, Fix: f.Fix}
+		if bad {
+			in.Required.Fail++
+		} else {
+			in.Required.Pass++
+		}
+		in.Required.Rows = append(in.Required.Rows, row)
+	}
+	if err := report.RenderLibrary(env.Stdout, format, report.NewLibrary(in)); err != nil {
 		fmt.Fprintf(env.Stderr, "cairn report: %v\n", err)
 		return ExitUsage
 	}

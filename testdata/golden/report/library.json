@@ -1,0 +1,204 @@
+{
+  "report_version": 1,
+  "date": "2026-12-09",
+  "name": "engineering-handbook",
+  "documents": 11,
+  "types": 6,
+  "retired": 0,
+  "score": {
+    "documents_with_target": 5,
+    "documents_at_target": 0,
+    "weight_met": 209,
+    "weight": 211,
+    "documents_blocking_met": 2,
+    "criteria_not_graded": 12
+  },
+  "by_type": [
+    {
+      "type": "decision",
+      "tier": "applied",
+      "target": "",
+      "documents": 2,
+      "none": 0,
+      "below": 0,
+      "met": 0,
+      "above": 0,
+      "weight_met": 0,
+      "weight": 0
+    },
+    {
+      "type": "glossary",
+      "tier": "",
+      "target": "",
+      "documents": 1,
+      "none": 0,
+      "below": 0,
+      "met": 0,
+      "above": 0,
+      "weight_met": 0,
+      "weight": 0
+    },
+    {
+      "type": "proposal",
+      "tier": "applied",
+      "target": "",
+      "documents": 2,
+      "none": 0,
+      "below": 0,
+      "met": 0,
+      "above": 0,
+      "weight_met": 0,
+      "weight": 0
+    },
+    {
+      "type": "runbook",
+      "tier": "applied",
+      "target": "",
+      "documents": 1,
+      "none": 0,
+      "below": 0,
+      "met": 0,
+      "above": 0,
+      "weight_met": 0,
+      "weight": 0
+    },
+    {
+      "type": "standard",
+      "tier": "canonical",
+      "target": "substance",
+      "documents": 3,
+      "none": 3,
+      "below": 0,
+      "met": 0,
+      "above": 0,
+      "weight_met": 139,
+      "weight": 141
+    },
+    {
+      "type": "value",
+      "tier": "foundational",
+      "target": "structure",
+      "documents": 2,
+      "none": 2,
+      "below": 0,
+      "met": 0,
+      "above": 0,
+      "weight_met": 70,
+      "weight": 70
+    }
+  ],
+  "required": {
+    "pass": 2,
+    "fail": 0,
+    "rows": [
+      {
+        "pass": true,
+        "type": "glossary",
+        "count": "1 of 1 allowed",
+        "documents": [
+          "Glossary/Glossary.md"
+        ],
+        "fix": ""
+      },
+      {
+        "pass": true,
+        "type": "runbook",
+        "count": "1 of at least 1",
+        "documents": [
+          "Runbooks/Restore a Database Backup.md"
+        ],
+        "fix": ""
+      }
+    ]
+  },
+  "direction": [
+    {
+      "rule": "paragraph-length",
+      "layer": "universal",
+      "blocking": false,
+      "weight": 2,
+      "documents": 2,
+      "findings": 2,
+      "fix": "split the paragraph"
+    }
+  ],
+  "short_of_target": [
+    {
+      "path": "Standards/Code Review.md",
+      "type": "standard",
+      "target": "substance",
+      "met": "none",
+      "position": "none",
+      "weight_met": 46,
+      "weight": 47,
+      "top_rule": "paragraph-length",
+      "top_fix": "split the paragraph"
+    },
+    {
+      "path": "Standards/Release Process.md",
+      "type": "standard",
+      "target": "substance",
+      "met": "none",
+      "position": "none",
+      "weight_met": 46,
+      "weight": 47,
+      "top_rule": "paragraph-length",
+      "top_fix": "split the paragraph"
+    },
+    {
+      "path": "Standards/Testing.md",
+      "type": "standard",
+      "target": "substance",
+      "met": "none",
+      "position": "none",
+      "weight_met": 47,
+      "weight": 47,
+      "top_rule": "",
+      "top_fix": ""
+    },
+    {
+      "path": "Values/Own What You Ship.md",
+      "type": "value",
+      "target": "structure",
+      "met": "none",
+      "position": "none",
+      "weight_met": 35,
+      "weight": 35,
+      "top_rule": "",
+      "top_fix": ""
+    },
+    {
+      "path": "Values/Small Reversible Changes.md",
+      "type": "value",
+      "target": "structure",
+      "met": "none",
+      "position": "none",
+      "weight_met": 35,
+      "weight": 35,
+      "top_rule": "",
+      "top_fix": ""
+    }
+  ],
+  "links": [
+    {
+      "rule": "broken-link",
+      "findings": 0,
+      "documents": 0,
+      "first": []
+    },
+    {
+      "rule": "ambiguous-link",
+      "findings": 0,
+      "documents": 0,
+      "first": []
+    },
+    {
+      "rule": "hierarchy-upward",
+      "findings": 0,
+      "documents": 0,
+      "first": []
+    }
+  ],
+  "retired_documents": [],
+  "suspect": []
+}
