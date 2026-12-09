@@ -183,11 +183,20 @@ func runCalibrate(args []string, env Env) int {
 	if err != nil {
 		return usage("%v", err)
 	}
+	// The cases' calls run through the pool grade uses; their answers come
+	// back in case and run order, so the report reads as a sequential run's.
+	var reqs []judge.Request
+	for _, c := range cases {
+		reqs = append(reqs, c.reqs...)
+	}
+	answers := askAll(ctx, j, reqs, cfg.Parallel, nil, nil)
 	rejected := 0
 	for i := range cases {
 		c := &cases[i]
 		for _, req := range c.reqs {
-			resp, err := j.Grade(ctx, req)
+			a := answers[0]
+			answers = answers[1:]
+			resp, err := a.resp, a.err
 			var res judge.Result
 			if err == nil {
 				res, err = judge.Validate(req, resp, cfg.Model)

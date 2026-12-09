@@ -586,7 +586,7 @@ The design is `docs/research/2026-12-09-grading-cost-design.md`; read the sectio
 ## Item 40c: `judge.exec.parallel`
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 40a
 - Parallel with: 40b
 - Touches: `internal/model/model.go`, `validate.go`, `keys.go` (the key, 1 to 8), `docs/reference/cairn-toml.md` (regenerated), `internal/cli/grade.go` (`gradeDoc`: first request alone, then a pool of `parallel`; results collected, printed in contract order), `internal/cli/calibrate.go` (the same pool over cases), `internal/cli/grade_judge_test.go` (a fake that blocks until two calls are in flight proves the fan-out and that the first call ran alone), `docs/architecture.md` (8: the Call row), `CHANGELOG.md`

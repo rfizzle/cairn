@@ -7,9 +7,11 @@
 #   command = ["./scripts/judge.sh"]
 #   model   = "example-judge@2026-12"   # what this script answers as
 #   env     = ["HOME"]                   # what your model tool needs
+#   parallel = 1                         # calls at once, 1 to 8
 #
 # Cairn runs it once per criterion, without a shell, from the repository
-# root. One request (cairn.grade.request/1) arrives on stdin; one response
+# root; with parallel above 1 several copies run at once, so keep no state
+# in a fixed file. One request (cairn.grade.request/1) arrives on stdin; one response
 # (cairn.grade.response/1) goes to stdout. Exit non-zero on any failure: the
 # first line of stderr is shown. It needs jq.
 set -eu

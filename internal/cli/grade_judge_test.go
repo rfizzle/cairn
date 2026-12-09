@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/rfizzle/cairn/internal/bar"
@@ -48,6 +49,10 @@ func TestJudgeHelperProcess(t *testing.T) {
 	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
 		fmt.Fprintln(os.Stderr, "bad request:", err)
 		os.Exit(4)
+	}
+	if args[0] == "trace" { // records the call's start and end in the file named, then answers as the mode after it
+		traceCall(args[1], req)
+		args = args[2:]
 	}
 	name := "fake-judge"
 	a := judge.Answer{Quote: purposeQuote, Reason: "The passage settles it.", Verdict: judge.Pass}
@@ -125,6 +130,14 @@ func TestJudgeHelperProcess(t *testing.T) {
 		omitCost = true
 	case "short": // a pass whose quote is one word of the document
 		a.Quote = "Review"
+	case "broken": // value-derivation outlasts any timeout, prescriptive-precision exits 3, the rest pass
+		switch id {
+		case "value-derivation":
+			time.Sleep(time.Minute)
+		case "prescriptive-precision":
+			fmt.Fprintln(os.Stderr, "this criterion fails on purpose")
+			os.Exit(3)
+		}
 	case "count": // records the call in the file named, then passes
 		f, err := os.OpenFile(extra[0], os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err == nil {

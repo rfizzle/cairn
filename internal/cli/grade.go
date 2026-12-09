@@ -658,6 +658,7 @@ func (r *gradeRun) configure() string {
 	if r.cfg.Timeout <= 0 {
 		r.cfg.Timeout = model.DefaultJudgeTimeout
 	}
+	r.cfg.Parallel = max(r.cfg.Parallel, 1)
 	if r.pin != "" && !validPin(r.pin) {
 		return fmt.Sprintf("judge.exec.model %q is not name@version, the form a judge names itself in: no response could match it", r.pin)
 	}
@@ -1015,34 +1016,21 @@ func storedRuns(st *state.Doc, id, content, item, prompt, pin string) (string, [
 	return who, runs
 }
 
-// gradeDoc asks the judge each criterion of p not reused, one call at a
-// time, stores what passes judge.Validate, and prints the result. It returns
-// the exit code: 2 when a call was rejected, else 1 when a criterion is not
-// a pass, else 0.
+// gradeDoc asks the judge each criterion of p not reused, up to
+// judge.exec.parallel calls at once, stores what passes judge.Validate, and
+// prints the result. It returns the exit code: 2 when a call was rejected,
+// else 1 when a criterion is not a pass, else 0.
 func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
+	r.ask(ctx, p)
 	var accepted []judge.Result
 	var redone []gradeCall
 	for i := range p.calls {
 		c := &p.calls[i]
 		var mine []judge.Result
-		for _, req := range c.reqs {
-			if r.stop != "" {
-				c.unasked++
-				c.stopped = r.stop
-				continue
-			}
-			a := askedRun{}
-			resp, err := r.judge.Grade(ctx, req)
-			if err == nil {
-				r.count(resp)
-				// The pin is enforced here: a response from any other judge is
-				// rejected, and nothing of it is stored.
-				a.res, err = judge.Validate(req, resp, r.pin)
-			}
-			if a.err = err; err == nil {
+		for _, a := range c.asked {
+			if a.err == nil {
 				mine = append(mine, a.res)
 			}
-			c.asked = append(c.asked, a)
 		}
 		if len(c.replace) > 0 && len(mine) < len(c.reqs) {
 			// A redo is whole or not at all: with a run rejected, or left
@@ -1099,6 +1087,180 @@ func (r *gradeRun) gradeDoc(ctx context.Context, p *gradePlan) int {
 		code = max(code, ExitUsage)
 	}
 	return code
+}
+
+// ask sends the requests of every criterion of p to the judge through
+// askAll and fills in each criterion's asked runs, in run order, and the runs
+// left unasked once --budget stopped the run. The budget is checked before
+// each call is sent, so the calls already running when it is reached finish,
+// and are counted and kept. Each response is checked by judge.Validate here,
+// in contract order.
+//
+// The runs asked of a criterion are always its first ones: they share one
+// prefix, so askAll sends them in order, and once it stops it sends nothing
+// more.
+func (r *gradeRun) ask(ctx context.Context, p *gradePlan) {
+	var reqs []judge.Request
+	var of []int // the index in p.calls of each request
+	for i, c := range p.calls {
+		for _, req := range c.reqs {
+			reqs = append(reqs, req)
+			of = append(of, i)
+		}
+	}
+	answers := askAll(ctx, r.judge, reqs, r.cfg.Parallel, func() bool { return r.stop == "" }, r.count)
+	for k, a := range answers {
+		c := &p.calls[of[k]]
+		if !a.asked {
+			c.unasked++
+			c.stopped = r.stop
+			continue
+		}
+		run := askedRun{err: a.err}
+		if a.err == nil {
+			// The pin is enforced here: a response from any other judge is
+			// rejected, and nothing of it is stored.
+			run.res, run.err = judge.Validate(reqs[k], a.resp, r.pin)
+		}
+		c.asked = append(c.asked, run)
+	}
+}
+
+// answer is what one request of askAll came back with: the response, or the
+// error the call returned. asked is false for a request never sent, because
+// more said to stop first.
+type answer struct {
+	resp  judge.Response
+	err   error
+	asked bool
+}
+
+// askAll sends reqs to j, at most limit at once, and returns their answers in
+// the order of reqs, whatever order the calls finish in. The first request
+// runs alone. After it, the first request of each other shared prefix
+// finishes before any other request with that prefix starts, so a provider
+// can cache the prefix; the rest go out lowest index first, up to limit at
+// once. With limit 1 the requests are sent one after another, in order.
+//
+// more is asked before each request is sent; once it says false nothing more
+// is sent, the calls already running finish, and the requests left are not
+// asked. done is told of each call that returned without an error, in the
+// order they finish. Both run in the calling goroutine, as does everything
+// but the calls themselves. No error stops the others: a rejected or failed
+// call is one answer among the rest, and a cancelled ctx ends the running
+// commands through j while each request left still goes to j, which answers
+// it with ctx's error, as when the requests are sent one by one.
+//
+// See docs/architecture.md#the-exec-judge.
+func askAll(ctx context.Context, j judge.Judge, reqs []judge.Request, limit int, more func() bool, done func(judge.Response)) []answer {
+	p := &pool{
+		j: j, reqs: reqs, out: make([]answer, len(reqs)), sent: make([]bool, len(reqs)),
+		state: map[string]prefixState{}, back: make(chan finished, len(reqs)),
+		limit: max(limit, 1), more: more, done: done,
+	}
+	if len(reqs) == 0 {
+		return p.out
+	}
+	// The first request runs alone and finishes before any other starts.
+	if p.send(ctx, 0) {
+		p.receive()
+	}
+	for !p.stopped {
+		for p.running < p.limit && !p.stopped {
+			i := p.next()
+			if i < 0 || !p.send(ctx, i) {
+				break
+			}
+		}
+		if p.running == 0 {
+			break
+		}
+		p.receive()
+	}
+	for p.running > 0 {
+		p.receive()
+	}
+	return p.out
+}
+
+// prefixState is how far the first request of a shared prefix has got.
+type prefixState int
+
+const (
+	prefixNew     prefixState = iota // no request with the prefix has been sent
+	prefixPriming                    // its first request is running
+	prefixPrimed                     // its first request has returned
+)
+
+// finished is a call of askAll that returned, with the index of its request.
+type finished struct {
+	i    int
+	resp judge.Response
+	err  error
+}
+
+// pool is the state of one askAll. Only the calling goroutine reads or
+// writes it; the goroutine of a call sends its result on back and touches
+// nothing else.
+type pool struct {
+	j       judge.Judge
+	reqs    []judge.Request
+	out     []answer
+	sent    []bool
+	state   map[string]prefixState // by shared prefix
+	back    chan finished
+	limit   int
+	running int
+	stopped bool // more said false: nothing more is sent
+	more    func() bool
+	done    func(judge.Response)
+}
+
+// next is the lowest index not yet sent whose prefix lets it start: its
+// prefix's first request has returned, or nothing with its prefix has been
+// sent, and it is then the first. -1 when none may start now.
+func (p *pool) next() int {
+	for i, req := range p.reqs {
+		if !p.sent[i] && p.state[req.SharedPrefix] != prefixPriming {
+			return i
+		}
+	}
+	return -1
+}
+
+// send starts the call of request i, unless more says to stop; it says
+// whether it started one.
+func (p *pool) send(ctx context.Context, i int) bool {
+	if p.more != nil && !p.more() {
+		p.stopped = true
+		return false
+	}
+	req := p.reqs[i]
+	p.sent[i] = true
+	p.out[i].asked = true
+	if p.state[req.SharedPrefix] == prefixNew {
+		p.state[req.SharedPrefix] = prefixPriming
+	}
+	p.running++
+	j, back := p.j, p.back
+	go func() {
+		resp, err := j.Grade(ctx, req)
+		back <- finished{i: i, resp: resp, err: err}
+	}()
+	return true
+}
+
+// receive waits for one call to return and records its answer.
+func (p *pool) receive() {
+	f := <-p.back
+	p.running--
+	p.out[f.i].resp, p.out[f.i].err = f.resp, f.err
+	if prefix := p.reqs[f.i].SharedPrefix; p.state[prefix] == prefixPriming {
+		p.state[prefix] = prefixPrimed
+	}
+	if f.err == nil && p.done != nil {
+		p.done(f.resp)
+	}
 }
 
 // count adds the cost a response reports to what this invocation has spent
