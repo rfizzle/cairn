@@ -566,6 +566,15 @@ func (r *gradeRun) configure() string {
 	if r.pin != "" && !validPin(r.pin) {
 		return fmt.Sprintf("judge.exec.model %q is not name@version, the form a judge names itself in: no response could match it", r.pin)
 	}
+	if r.pin == "" && (r.g.runs > 1 || r.g.fresh) {
+		// Runs are counted per judge: unpinned, each run may name another
+		// judge, and runs by different judges never make one majority.
+		flag := fmt.Sprintf("--runs %d", r.g.runs)
+		if r.g.fresh {
+			flag = "--fresh"
+		}
+		return flag + " needs judge.exec.model: without a pin each run may come from another judge, and runs by different judges are kept apart, so they make no majority"
+	}
 	if r.g.bar != "" && !slices.Contains(r.ws.barNames(), r.g.bar) {
 		return fmt.Sprintf("--bar %q: not a bar of %s; the bars are %s", r.g.bar, model.File, strings.Join(r.ws.barNames(), ", "))
 	}

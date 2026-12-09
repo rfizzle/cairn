@@ -520,3 +520,30 @@ func TestGradeFileTransportUsageErrors(t *testing.T) {
 	}
 	noState(t, root, codeReview)
 }
+
+// Repeat runs need a pinned judge: unpinned, runs by different judges never
+// make one majority.
+func TestGradeRunsNeedAPin(t *testing.T) {
+	root := handbook(t, true)
+	calls := filepath.Join(t.TempDir(), "calls")
+	withJudge(t, root, nil, "count", calls)
+	b := readFile(t, filepath.Join(root, ".cairn", "cairn.toml"))
+	if err := write(root, ".cairn/cairn.toml", strings.Replace(b, `model = "fake-judge@1"`+"\n", "", 1)); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{codeReview, "--runs", "2"},
+		{codeReview, "--fresh"},
+		{codeReview, "--runs", "3", "--dry-run"},
+		{codeReview, "--runs", "2", "--request", filepath.Join(t.TempDir(), "requests")},
+	} {
+		code, out, errOut := grade(t, root, nil, args...)
+		if code != ExitUsage || out != "" || !strings.Contains(errOut, "needs judge.exec.model") {
+			t.Errorf("%v: exit %d\n%s%s", args, code, out, errOut)
+		}
+	}
+	if _, err := os.Stat(calls); !os.IsNotExist(err) {
+		t.Errorf("a refused run called the judge (stat: %v)", err)
+	}
+	noState(t, root, codeReview)
+}

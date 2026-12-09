@@ -434,7 +434,7 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 32h: the agent transport: `--request` and `--accept`
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: 32c
 - Parallel with: 32g
 - Touches: `internal/judge/judge.go` (the file forms of `Request` and `Response`), `internal/cli/grade.go` (`--request <dir>` writes one file per criterion and run; `--accept <file>...` validates and stores with `transport = "file"`), `testdata/golden/grade/request-*.json`, `docs/architecture.md` (8: the two transports in their new order), `docs/decisions.md` (D13 consequence), `README.md` (planned)
