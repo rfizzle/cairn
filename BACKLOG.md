@@ -453,6 +453,16 @@ Later, not in this increment: section-scoped reuse (a section hash in the key's 
 - Acceptance: In `ci`, a new or changed grade record needs a new `grade` event that names its criterion; an event with no criterion covers nothing. When the event and the record's key both name a judge, they must be equal. A stored `pass` whose quote is shorter than the minimum the judge package enforces reads as `unknown` in every command; `bar` keeps its import rule, and a test fails if the two minimums differ. A removed override (`--override x=none`) appears in the `ci` listing. The failure-mode row in the architecture is updated to say what is now caught and what is not.
 - Gate: `make check`
 
+## Item 32j: calibrate states only what it measured
+
+- Size: S
+- Status: todo
+- Depends on: 32g
+- Parallel with: 32h
+- Touches: `internal/cli/calibrate.go`, `internal/cli/calibrate_test.go`, `testdata/golden/calibrate/`, `docs/architecture.md` (8)
+- Acceptance: A `calibrate` run limited with `--criterion` prints its counts and withholds the `calibrated_with` line, saying why. `calibrate --dry-run` lists the anchors and examples it would send, and the stale ones, makes no call and writes nothing.
+- Gate: `make check`
+
 ## Item 33: drift increment (to be split when started)
 
 - Size: L
