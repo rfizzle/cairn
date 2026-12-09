@@ -374,10 +374,10 @@ The design behind items 16 to 33 is in `docs/research/2026-12-09-increment-2-des
 ## Item 32b: the `judge` package: request, response, prompt, validation, fake
 
 - Size: M
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 32a
-- Touches: `internal/judge/judge.go` (`Request`, `Response`, `Identity`, `Verdict`, the two schema constants, the `Judge` interface), `internal/judge/prompt.go` (the template, `Render`, `PromptHash`), `internal/judge/validate.go` (the checks of section 2.2, in order, each with its message), `internal/judge/judgetest/fake.go` (`Fake` returns what it is given; `Fabricating` returns a quote not in the text), `internal/hash/hash.go` (`PrefixPrompt`), `testdata/golden/grade/prompt.txt`, `testdata/hashes.json` (a vector for the prompt hash), `AGENTS.md` (Architecture: `judge` imports `hash` and `markdown`; Testing: the fake exists) (planned)
+- Touches: `internal/judge/judge.go` (`Request`, `Response`, `Identity`, `Verdict`, the two schema constants, the `Judge` interface), `internal/judge/prompt.go` (the template, `Render`, `PromptHash`), `internal/judge/validate.go` (the checks of section 2.2, in order, each with its message), `internal/judge/judgetest/fake.go` (`Fake` returns what it is given; `Fabricating` returns a quote not in the text), `internal/judge/judgetest/suite.go` (the conformance suite), `internal/hash/hash.go` (`PrefixPrompt`), `internal/markdown/normalize.go` (`StripComments`), `testdata/golden/judge/prompt.txt`, `testdata/golden/judge/request.json`, `docs/architecture.md` (8), `testdata/hashes.json` (a vector for the prompt hash), `AGENTS.md` (Architecture: `judge` imports `hash` and `markdown`; Testing: the fake exists) (planned)
 - Acceptance: The rendered prompt for a fixture document and criterion matches the golden; the hash changes when one word of the template changes and not when the document changes; validation rejects, with a named reason, each of: wrong schema, missing or malformed identity, identity not equal to a given pin, wrong criterion or content hash, verdict outside the vocabulary, quote not found, quote over 600 characters, answer that is not one JSON object; a quote inside an HTML comment is not found; a `pass` with a missing quote becomes `unknown`, never `pass`. The package imports nothing from `internal/` but `hash` and `markdown`.
 - Gate: `make check`
 
