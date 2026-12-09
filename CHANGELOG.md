@@ -57,6 +57,7 @@ Examples:
 
 - Two complete handbooks to copy: an engineering handbook and a security architecture handbook.
 - A judge wrapper that shows the exec protocol, with a placeholder for the model call.
+- `cairn grade`: each request names its `shared_prefix`, the part of the prompt that repeats across the criteria of one document, so a wrapper can mark it for a provider cache; a response may report `cached_prompt_tokens` in `usage`, which `grade` records on the `grade` event and prints in its summary line. Neither changes a prompt hash or a stored verdict.
 
 ### Fixed
 

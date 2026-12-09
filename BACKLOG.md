@@ -566,7 +566,7 @@ The design is `docs/research/2026-12-09-grading-cost-design.md`; read the sectio
 ## Item 40a: the shared prefix is explicit in the request and cached tokens are recorded
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: none
 - Parallel with: 41b, 42
 - Touches: `internal/judge/prompt.go` (split `promptTail` into shared and own parts; `promptTemplate` bytes unchanged; render the shared part for the field), `internal/judge/judge.go` (`Request.SharedPrefix`, `Usage.CachedPromptTokens`), `internal/judge/validate.go` (decode and bound the new count), `internal/judge/prompt_test.go` (prefix equal across criteria of one document; `prompt == shared_prefix + rest`; hash and `testdata/golden/judge/prompt.txt` unchanged), `testdata/golden/judge/request.json`, `internal/cli/grade.go` (sum and print cached tokens), `internal/state/types.go`, `internal/state/keys.go` (`history[].cached_prompt_tokens`), `docs/reference/state.md` (regenerated), `examples/judge-wrapper.sh` (the three comment lines), `docs/architecture.md` (8: request table, Cache paragraph), `CHANGELOG.md`

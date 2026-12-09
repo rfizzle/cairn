@@ -111,6 +111,13 @@ func TestJudgeHelperProcess(t *testing.T) {
 			writeResponse(req, name, "I think it passes.")
 			os.Exit(0)
 		}
+	case "cached": // passes with the quote given, after checking the request names a shared prefix, and reports 600 prompt tokens cached
+		if req.SharedPrefix == "" || !strings.HasPrefix(req.Prompt, req.SharedPrefix) || strings.Contains(req.SharedPrefix, "Criterion: ") {
+			fmt.Fprintln(os.Stderr, "the request has no usable shared_prefix")
+			os.Exit(3)
+		}
+		a.Quote = extra[0]
+		reportCached = 600
 	case "short": // a pass whose quote is one word of the document
 		a.Quote = "Review"
 	case "count": // records the call in the file named, then passes
@@ -156,11 +163,19 @@ func sentText(prompt string) string {
 	return ""
 }
 
+// reportCached is the cached prompt token count the helper reports; zero
+// leaves the key out, as a judge that does not report it does.
+var reportCached int
+
 func writeResponse(req judge.Request, name, answer string) {
+	usage := map[string]any{"prompt_tokens": 1000, "completion_tokens": 20, "cost_usd": "0.0025"}
+	if reportCached > 0 {
+		usage["cached_prompt_tokens"] = reportCached
+	}
 	out, _ := json.Marshal(map[string]any{
 		"schema": judge.ResponseSchema, "criterion": req.Criterion.ID, "content_hash": req.Doc.ContentHash,
 		"judge": map[string]string{"name": name, "version": "1"}, "answer": answer,
-		"usage": map[string]any{"prompt_tokens": 1000, "completion_tokens": 20, "cost_usd": "0.0025"},
+		"usage": usage,
 	})
 	if _, err := os.Stdout.Write(out); err != nil {
 		os.Exit(5)
@@ -249,6 +264,38 @@ func TestGradeStoresAVerdictPerCriterion(t *testing.T) {
 	code, out, _ = run(t, root, "check", codeReview, "--bar", "substance")
 	if code != ExitFail || !strings.Contains(out, "FAIL   reusable   graded fail by fake-judge@1 on 2026-12-09") || !strings.Contains(out, "substance: FAIL (3 criteria)") {
 		t.Errorf("check after grade: exit %d\n%s", code, out)
+	}
+}
+
+// A judge that reports cached prompt tokens gets them summed per criterion
+// onto the grade event and printed in the summary line; one that does not
+// report them leaves both as they were.
+func TestGradeRecordsCachedPromptTokens(t *testing.T) {
+	root := handbook(t, true)
+	withJudge(t, root, nil, "cached", purposeQuote)
+	code, out, errOut := grade(t, root, nil, codeReview)
+	if code != ExitOK {
+		t.Fatalf("exit %d\n%s%s", code, out, errOut)
+	}
+	want := "4000 prompt tokens, 80 completion tokens (2400 of the prompt tokens cached), $0.0100"
+	if !strings.Contains(out, want) {
+		t.Errorf("summary lacks %q:\n%s", want, out)
+	}
+	st, err := state.Load(root, codeReview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range st.History {
+		if e.Event == state.EventGrade {
+			n++
+			if e.CachedPromptTokens != 600 || e.PromptTokens != 1000 {
+				t.Errorf("event %+v", e)
+			}
+		}
+	}
+	if n != 4 {
+		t.Errorf("%d grade events, want 4", n)
 	}
 }
 

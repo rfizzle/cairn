@@ -173,6 +173,8 @@ var Keys = []keys.Key{
 		Error: "expected an integer", Description: "Prompt size of a grade event.", Example: "1200"},
 	{Path: "history[].completion_tokens", Type: "integer", Default: "left out", Required: "left out when zero", Allowed: "a whole number",
 		Error: "expected an integer", Description: "Answer size of a grade event.", Example: "80"},
+	{Path: "history[].cached_prompt_tokens", Type: "integer", Default: "left out", Required: "left out when zero", Allowed: "a whole number, at most `prompt_tokens`",
+		Error: "expected an integer", Description: "The part of the prompt of a grade event that the provider served from its prompt cache, when the judge reports it.", Example: "900"},
 	{Path: "history[].cost_usd", Type: "string", Default: "left out", Required: "left out when empty", Allowed: "a decimal number as text",
 		Error: "expected a string", Description: "Cost of a grade event, in US dollars.", Example: "\"0.0123\""},
 }

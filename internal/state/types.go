@@ -95,7 +95,9 @@ type Event struct {
 	Judge            string `json:"judge,omitempty"`
 	PromptTokens     int    `json:"prompt_tokens,omitempty"`
 	CompletionTokens int    `json:"completion_tokens,omitempty"`
-	CostUSD          string `json:"cost_usd,omitempty"` // a decimal string
+	// CachedPromptTokens is the part of PromptTokens served from a prompt cache.
+	CachedPromptTokens int    `json:"cached_prompt_tokens,omitempty"`
+	CostUSD            string `json:"cost_usd,omitempty"` // a decimal string
 }
 
 // UnmarshalJSON reads "met" and takes every other key as a bar name.

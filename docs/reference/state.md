@@ -125,6 +125,7 @@ Every change to the file, oldest first, one line each. It is what lets CI tell a
 | `history[].judge` | string | left out | left out when empty | `name@version`, without `/` or whitespace | The judge of a grade event. Example: `"example-judge@2026-12"`. |
 | `history[].prompt_tokens` | integer | left out | left out when zero | a whole number | Prompt size of a grade event. Example: `1200`. |
 | `history[].completion_tokens` | integer | left out | left out when zero | a whole number | Answer size of a grade event. Example: `80`. |
+| `history[].cached_prompt_tokens` | integer | left out | left out when zero | a whole number, at most `prompt_tokens` | The part of the prompt of a grade event that the provider served from its prompt cache, when the judge reports it. Example: `900`. |
 | `history[].cost_usd` | string | left out | left out when empty | a decimal number as text | Cost of a grade event, in US dollars. Example: `"0.0123"`. |
 
 ## Errors
@@ -169,6 +170,7 @@ The message a state file gives when it cannot be read. A command prints it as `f
 | `history[].judge` | expected a string |
 | `history[].prompt_tokens` | expected an integer |
 | `history[].completion_tokens` | expected an integer |
+| `history[].cached_prompt_tokens` | expected an integer |
 | `history[].cost_usd` | expected a string |
 
 ## Minimal state file

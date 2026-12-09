@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.24 | Draft | 2026-12-09 |
+| 0.25 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -680,8 +680,8 @@ One call grades one criterion of one document, at one run. Every transport carri
 
 | Message | Keys |
 |---------|------|
-| Request (`cairn.grade.request/1`) | `schema`, `doc` (path, content hash), `criterion` (id, item hash), `prompt_hash`, `run` (from 1), `prompt` (the rendered prompt: the only text the judge is given) |
-| Response (`cairn.grade.response/1`) | `schema`, `criterion` and `content_hash` (copied from the request), `judge` (name, version), `answer` (the model's output as text), and optionally `usage` (prompt tokens, completion tokens, cost in US dollars as a decimal string) |
+| Request (`cairn.grade.request/1`) | `schema`, `doc` (path, content hash), `criterion` (id, item hash), `prompt_hash`, `run` (from 1), `prompt` (the rendered prompt: the only text the judge is given), `shared_prefix` (the start of `prompt`, up to the byte before the line that starts the criterion part: the same for every criterion of one document, or of one section for a section criterion) |
+| Response (`cairn.grade.response/1`) | `schema`, `criterion` and `content_hash` (copied from the request), `judge` (name, version), `answer` (the model's output as text), and optionally `usage` (prompt tokens, completion tokens, optionally the cached prompt tokens, at most the prompt tokens, and cost in US dollars as a decimal string) |
 
 The answer must be one JSON object, alone or inside one Markdown code fence, with exactly the keys `quote`, `reason` and `verdict`; the prompt asks for them in that order, so the evidence comes before the verdict. The judge's identity is self-reported under every transport: it is checked, not proven.
 
@@ -754,6 +754,8 @@ When the test fails, the criterion reads `n/a`: it meets its bar, `check` counts
 ### Cache
 
 Verdicts are stored per criterion in the state file, keyed by `<content_hash>/<criterion item hash>/<prompt hash>/<judge>/<run>`, and committed. The judge is written `name@version`. A contract change that touches one criterion invalidates only that criterion's verdicts. Committing grades makes `check` and CI deterministic: they read; they never ask. They read a verdict when its content hash and item hash are the current ones, whatever its prompt and judge (see "Bar verdict"). A verdict keeps its quote and a reason of one line, at most 300 characters.
+
+A provider's prompt cache is a second, separate cache, and Cairn only makes it possible to use. Every request names its `shared_prefix`: the instructions and the document, the same bytes for each criterion of one document, which a wrapper may hand to its provider as the part to cache, sending the rest of `prompt` after it. The prefix is not in the prompt hash or the stored key, and a wrapper that ignores it behaves as before. A cache is written when the first call that carries the prefix completes, so `grade` finishes the first request of a document before the next and keeps the calls of one document together. When the judge reports `cached_prompt_tokens`, `grade` adds them per criterion onto its `grade` event and prints the total beside the prompt tokens.
 
 ### Calibration
 

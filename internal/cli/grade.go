@@ -1069,7 +1069,7 @@ func recordGrades(st *state.Doc, content string, results []judge.Result, by, dat
 		u := sumUsage(byID[id])
 		st.History = append(st.History, state.Event{
 			Date: date, Event: state.EventGrade, Criterion: id, By: by, Reason: reason, Judge: byID[id][0].Judge,
-			PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, CostUSD: u.CostUSD,
+			PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, CachedPromptTokens: u.CachedPromptTokens, CostUSD: u.CostUSD,
 		})
 	}
 	st.ContentHash = content
@@ -1088,6 +1088,7 @@ func sumUsage(results []judge.Result) judge.Usage {
 		u := boundedUsage(res.Usage)
 		sum.PromptTokens += u.PromptTokens
 		sum.CompletionTokens += u.CompletionTokens
+		sum.CachedPromptTokens += u.CachedPromptTokens
 		v, ok := new(big.Rat).SetString(u.CostUSD)
 		if !ok || u.CostUSD == "" {
 			costed = false
@@ -1117,6 +1118,11 @@ func boundedUsage(u judge.Usage) judge.Usage {
 	if u.CompletionTokens > maxTokens {
 		u.CompletionTokens = 0
 	}
+	if u.CachedPromptTokens > u.PromptTokens {
+		// Over the bound, or the prompt count was left out: no cached count
+		// is better than one larger than its whole.
+		u.CachedPromptTokens = 0
+	}
 	if len(u.CostUSD) > maxCost {
 		u.CostUSD = ""
 	}
@@ -1126,7 +1132,7 @@ func boundedUsage(u judge.Usage) judge.Usage {
 // gradeCounts are the totals of one document's report.
 type gradeCounts struct {
 	pass, fail, unknown, calls, reused, skipped, absent, na, rejected int
-	promptTokens, completionTokens                                    int
+	promptTokens, completionTokens, cachedTokens                      int
 	cost                                                              *big.Rat // nil when no call reported one
 	file                                                              bool     // the calls were response files accepted
 }
@@ -1166,6 +1172,7 @@ func (n *gradeCounts) add(c gradeCall) {
 		u := boundedUsage(a.res.Usage)
 		n.promptTokens += u.PromptTokens
 		n.completionTokens += u.CompletionTokens
+		n.cachedTokens += u.CachedPromptTokens
 		if v, ok := new(big.Rat).SetString(u.CostUSD); ok && u.CostUSD != "" {
 			if n.cost == nil {
 				n.cost = new(big.Rat)
@@ -1196,6 +1203,9 @@ func (n gradeCounts) String() string {
 	}
 	if n.promptTokens+n.completionTokens > 0 || n.cost != nil {
 		s += fmt.Sprintf("; %d prompt tokens, %d completion tokens", n.promptTokens, n.completionTokens)
+		if n.cachedTokens > 0 {
+			s += fmt.Sprintf(" (%d of the prompt tokens cached)", n.cachedTokens)
+		}
 		if n.cost != nil {
 			s += ", $" + n.cost.FloatString(4)
 		}
