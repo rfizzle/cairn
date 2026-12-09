@@ -88,7 +88,7 @@ internal/
   pack/           (planned) pack.toml: resolvers, metadata sources, headers, rules
   contract/       (planned) contract files merged by layer, item hashes
   corpus/         (planned) discovery, Document loading, type resolution, index
-  finding/        (planned) Finding, fingerprint, text, JSON and SARIF output
+  finding/        Finding, fingerprint, text, JSON and SARIF output
   rule/           (planned) the runner and the rule types
   state/          (planned) .cairn/docs/<path>.json, atomic sorted writes
   drift/          (planned) pins, edge states, norm_hash, impact

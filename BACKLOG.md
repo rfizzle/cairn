@@ -88,7 +88,7 @@ Seams the implementer must respect: `model`, `pack` and `contract` take an `fs.F
 ## Item 7: `finding` type, fingerprint, renderers
 
 - Size: S
-- Status: todo
+- Status: done
 - Depends on: 1
 - Parallel with: 5, 6
 - Touches: `internal/finding`, `testdata/golden/render/*` (planned)

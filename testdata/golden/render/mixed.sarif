@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "cairn",
+          "rules": [
+            {
+              "id": "drift-suspect"
+            },
+            {
+              "id": "missing-section"
+            },
+            {
+              "id": "paragraph-length"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "paragraph-length",
+          "level": "note",
+          "message": {
+            "text": "paragraph has 112 words, over 100"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Standards/Code Review.md"
+                },
+                "region": {
+                  "startLine": 58
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "cairn/v1": "sha256:ab3a1981ffd4ce42a5cd2b222981ec20dfe7bddcae3f625f539e25f387a91ad2"
+          },
+          "properties": {
+            "layer": "universal",
+            "section": "Review Turnaround",
+            "source": "deterministic"
+          }
+        },
+        {
+          "ruleId": "missing-section",
+          "level": "error",
+          "message": {
+            "text": "required section \"Exceptions\" is missing <here> & now"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Standards/Code Review.md"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "cairn/v1": "sha256:47a7a1511d11f26eb4d92b6a0468dac3ab16e2ab0f2f5f0fa9da2a3ac675d3ed"
+          },
+          "properties": {
+            "layer": "type",
+            "bar": "structure",
+            "fix": "add a \"## Exceptions\" section",
+            "source": "deterministic"
+          }
+        },
+        {
+          "ruleId": "drift-suspect",
+          "level": "warning",
+          "message": {
+            "text": "upstream \"Small Reversible Changes\" changed 1.3 -> 1.4"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Standards/Code Review.md"
+                },
+                "region": {
+                  "startLine": 41
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "cairn/v1": "sha256:d2a280d17403827f276e3ed488ca50ad67d51d682913b82c4541327da5f7181d"
+          },
+          "properties": {
+            "layer": "drift",
+            "bar": "substance",
+            "section": "Values",
+            "fix": "cairn confirm \"<path>\" --upstream \"<upstream path>\" --note \"...\"",
+            "ratchet": "warn",
+            "source": "deterministic"
+          }
+        }
+      ]
+    }
+  ]
+}
