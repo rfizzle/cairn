@@ -20,6 +20,7 @@ type vectors struct {
 		Want   string
 	} `json:"item"`
 	Fingerprint []struct{ Name, Doc, Rule, Section, Text, Want string } `json:"fingerprint"`
+	Prompt      []struct{ Name, Input, Want string }                    `json:"prompt"`
 }
 
 func loadVectors(t *testing.T) vectors {
@@ -62,6 +63,16 @@ func TestVectors(t *testing.T) {
 		t.Run("fingerprint/"+c.Name, func(t *testing.T) {
 			if got := Fingerprint(c.Doc, c.Rule, c.Section, c.Text); got != c.Want {
 				t.Errorf("Fingerprint = %s, want %s", got, c.Want)
+			}
+		})
+	}
+	if len(v.Prompt) == 0 {
+		t.Error("no prompt vectors")
+	}
+	for _, c := range v.Prompt {
+		t.Run("prompt/"+c.Name, func(t *testing.T) {
+			if got := Prompt(c.Input); got != c.Want {
+				t.Errorf("Prompt = %s, want %s", got, c.Want)
 			}
 		})
 	}

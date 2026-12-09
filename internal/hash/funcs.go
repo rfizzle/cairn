@@ -77,6 +77,13 @@ func Fingerprint(doc, rule, section, text string) string {
 	return sum(PrefixFingerprint, doc, "\x00", rule, "\x00", section, "\x00", text)
 }
 
+// Prompt hashes a grading prompt template: the template text alone, never a
+// prompt rendered from it, so the hash names the instructions and not the
+// document or the criterion they were filled with.
+func Prompt(template string) string {
+	return sum(PrefixPrompt, template)
+}
+
 // Canonical is the JSON every hashed or stored map is written in: encoding/json
 // Marshal, so map keys are sorted, with no indentation. It panics on a value
 // JSON cannot hold; callers pass decoded TOML or JSON.

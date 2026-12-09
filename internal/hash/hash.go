@@ -21,4 +21,5 @@ const (
 	PrefixNorm        = "cairn-norm/1\n"
 	PrefixItem        = "cairn-item/1\n"
 	PrefixFingerprint = "cairn-fp/1\n"
+	PrefixPrompt      = "cairn-prompt/1\n"
 )

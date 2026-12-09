@@ -189,5 +189,22 @@
       "text": "d",
       "want": "sha256:6b5207307391b4129b442bff65d07926a55b0a48d315c93a1e4087f00e90b4ad"
     }
+  ],
+  "prompt": [
+    {
+      "name": "template",
+      "input": "Grade {{.Text}}.",
+      "want": "sha256:1beaf53a3a630880f39be9740bce5b778e729fbd962310d4a1a9a22616d4fb36"
+    },
+    {
+      "name": "one character changed",
+      "input": "Grade {{.Text}}!",
+      "want": "sha256:7507989f591c700498d27d9130a8f5cbd2750b3e75e08c0acc7973595d02795f"
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "want": "sha256:91dbd75080f722bc4b6f5a82f022a014cf62f48a8acc7ef1358bc8d634462983"
+    }
   ]
 }
