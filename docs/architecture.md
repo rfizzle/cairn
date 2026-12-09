@@ -2,7 +2,7 @@
 
 | Version | Status | Last Updated |
 |---------|--------|--------------|
-| 0.11 | Draft | 2026-12-09 |
+| 0.12 | Draft | 2026-12-09 |
 
 Cairn is a quality gate and drift check for a corpus of typed Markdown documents. It guides an author while they write, says whether a document meets a named bar, and tells the author when a document no longer agrees with the documents it depends on. It is one Go binary, `cairn`, with two small library dependencies (a TOML parser and a `**` glob matcher) and no runtime dependency beyond `git`, which it uses when the repository is under git. It keeps no server, no index, and no database.
 
@@ -462,6 +462,7 @@ Criteria are not run by `check`. `check` reads the committed grade for the curre
 | An override made on the current content | the override's verdict | `overridden by <name> on <date>: <note>` |
 | Verdicts for the current content and item | the majority of the runs of the latest prompt and judge; a tie is `unknown` | `graded <verdict> by <judge> on <date>` |
 | A `pass` whose quote is not in the document now, or a `fail` that quotes text not in it | `unknown` | `graded <verdict> but the quote is not in the document` |
+| A `pass` whose quote, with its whitespace collapsed, is shorter than the 12 characters `grade` requires of a new one | `unknown` | `graded pass but the quote is too short to support a pass` |
 
 The quote is compared with the document's text after normalisation (comments removed, links reduced to their text, whitespace collapsed), so a quote taken from an HTML comment is never found. `unknown` never passes a bar. The prompt and judge of a stored verdict are not compared with the present ones on read, so a new binary does not change what `check` or `ci` answers.
 
@@ -522,14 +523,14 @@ Scope: documents in the diff against the base ref, plus direct dependents of cha
 | A local rule at or below the met bar fails, and its item hash is in `contract_items` | **block** | A regression caused by this change, with a mechanical fix in the file being edited |
 | A local rule at or below the met bar fails, and its item hash is **not** in `contract_items` (new or changed rule) | **warn** "contract moved; re-attest" | This editor did not cause it. The contract author's own change gets the whole-corpus report (below) |
 | A tolerated count rose | **block** | Shrink-only |
-| A criterion at or below the met bar has a grade for the current content hash, and it is `fail` or `unknown`, or an override for the current content says so | **block** | The author graded, saw the result, and committed anyway. A stored `pass` whose quote is no longer in the document reads as `unknown` |
+| A criterion at or below the met bar has a grade for the current content hash, and it is `fail` or `unknown`, or an override for the current content says so | **block** | The author graded, saw the result, and committed anyway. A stored `pass` whose quote is no longer in the document, or is too short, reads as `unknown` |
 | A criterion at or below the met bar has no grade for the current content hash | **warn** "substance not re-attested for this revision" | CI never calls a model, and forcing a grade on every typo fix would make the gate hated. The warning names the gap instead of passing silently |
 | `drift-suspect`, `upstream-retired`, `authority-cites` pin changed | **warn** | Caused by another document's change. Clearing it needs a judgment (`confirm`, `deviate`), not a mechanical fix. Blocking would punish an unrelated edit |
 | `bars.met` lowered or an attestation removed, with a `history` entry carrying `by` and `reason` | **allowed**, listed in the job output | A recorded decision |
 | `bars.met` lowered or an attestation removed without such an entry | **block** | The state file was edited by hand |
-| A `grades` record added or changed with no new `grade` event in `history`, or an `overrides` record added or changed with no new `override` event naming its criterion, who and why | **block** | The state file was edited by hand. `cairn grade` and `cairn grade --override` write the event with the record. A forged `pass` can quote a real sentence, so the quote check alone does not catch it |
-| A `grades` or `overrides` record removed that held its criterion below `pass` for the current content, with no such event | **block** | Removing it can only raise the grade read. A `pass` removed leaves the criterion not graded, which warns (row above) |
-| A grade or an override recorded in the change | **allowed**, listed in the job output: criterion, verdict, judge or person, date, transport | A reviewer sees each new verdict without reading the state file |
+| A `grades` record added or changed with no new `grade` event in `history` naming who and its criterion, and, when the event names a judge, the judge of the record's key; or an `overrides` record added or changed with no new `override` event naming its criterion, who and why | **block** | The state file was edited by hand. `cairn grade` writes one `grade` event per criterion it grades, covering every run of that criterion, and `cairn grade --override` writes the `override` event with the record. A `grade` event that names no criterion covers nothing. A forged `pass` can quote a real sentence, so the quote check alone does not catch it |
+| A `grades` or `overrides` record removed that held its criterion below `pass` for the current content, with no such event | **block** | Removing it can only raise the grade read. A `grades` record removed needs a `grade` event for its criterion, of any judge, because a run of a new judge replaces the old judge's records. A `pass` removed leaves the criterion not graded, which warns (row above) |
+| A grade or an override recorded in the change, or an override removed with its event (`--override <criterion>=none`) | **allowed**, listed in the job output: criterion, verdict, judge or person, date, transport; for a removal, the verdict removed, who, date and why | A reviewer sees each new verdict, and each override taken away, without reading the state file |
 | Document has no `bars.met` | **warn** only; findings shown | It has met nothing, so it has nothing to lose. This is how a new document is never blocked |
 | Document is not in the diff but is a direct dependent of a changed or removed document | **warn** | Report only; the dependent's author gets the finding on their next edit |
 
@@ -553,7 +554,7 @@ When `.cairn/contracts/**` or `cairn.toml` changes, CI also runs `cairn check --
 | Tolerances used to pass everything | Every tolerance has a name, a reason, and a date, and is listed in the sweep. The social cost is the control; Cairn does not try to be smarter than that. |
 | Two authors attest different bars for the same document in parallel branches | The state file conflicts in git and must be resolved by hand, like any other file. One file per document keeps this rare. |
 | Someone deletes the state file while the document is still there | `bars.met` disappears without a `history` entry: block. A deleted or moved document is a different case and never blocks (section 3). |
-| Someone with write access to `.cairn/docs/` writes a `pass` that quotes a real sentence of the document | Without a new `grade` event: block. With a forged event as well: **not caught**. Cairn has no secret to sign a verdict with, so a record and its event written by hand pass both the event check and the quote check. The pull request shows the record's judge, transport and quote beside the event; a review rule on changes under `.cairn/docs/`, such as a code owner, is the control, and it is outside Cairn. A `grade` event that names no criterion covers every grade the change records, so records written by hand beside a real run are not caught either. |
+| Someone with write access to `.cairn/docs/` writes a `pass` by hand | Caught, block: a record with no new `grade` event; a record beside a `grade` event that names no criterion, another criterion, or another judge than the record's key, so a record slipped in beside a real run of other criteria blocks; and a `pass` whose quote is absent, not in the document or too short, which reads as `unknown`. **Not caught**: a record with a real quote of at least 12 characters and a forged `grade` event naming its criterion and judge. Cairn has no secret to sign a verdict with, so a record and its event written by hand pass both the event check and the quote check. A record slipped in beside a real run of the same criterion is not caught either, since one event covers every run of its criterion. The pull request shows the record's judge, transport and quote beside the event; a review rule on changes under `.cairn/docs/`, such as a code owner, is the control, and it is outside Cairn. |
 
 ## 6. One lifecycle fact: retired
 

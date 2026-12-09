@@ -3,8 +3,10 @@ package cli
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -218,10 +220,15 @@ func TestCIBlocksATolerancedCountThatRose(t *testing.T) {
 // testingQuote is a passage of Testing.md that the tests' edits leave in place.
 const testingQuote = "A fixed fault MUST have a test that reproduces it."
 
+// gradeEvent is the history event a grade run writes for criterion.
+func gradeEvent(criterion string) state.Event {
+	return state.Event{Date: "2026-12-09", Event: state.EventGrade, Criterion: criterion, By: "Platform Team", Judge: "fake-judge@1"}
+}
+
 // substance gives doc's state a substance attestation over the contract now,
 // with the grades given stored for the content now, each quoting
-// testingQuote, and a grade event, as a judge's grade would be stored. The
-// structure attestation it builds on is attest's own.
+// testingQuote, and a grade event for each, as a judge's grade would be
+// stored. The structure attestation it builds on is attest's own.
 func (c *ciRepo) substance(doc string, grades map[string]string) {
 	c.t.Helper()
 	env, _, _ := repoEnv(c.t, c.root)
@@ -245,9 +252,9 @@ func (c *ciRepo) substance(doc string, grades map[string]string) {
 			st.Grades[it.ID] = map[string]state.Verdict{
 				gradeKey(d.ContentHash, it.Hash, 1): {Date: "2026-12-09", Evidence: testingQuote, Transport: "exec", Verdict: v},
 			}
+			st.History = append(st.History, gradeEvent(it.ID))
 		}
 	}
-	st.History = append(st.History, state.Event{Date: "2026-12-09", Event: state.EventGrade, By: "Platform Team", Judge: "fake-judge@1"})
 	st.Bars.Met = "substance"
 	st.Bars.Level["substance"] = state.Attestation{ContentHash: d.ContentHash, ContractItems: items, Date: "2026-12-09", By: "Platform Team", Tolerated: map[string]int{}}
 	if err := state.Save(c.root, doc, st); err != nil {
@@ -311,8 +318,14 @@ func TestCIWarnsOnACriterionWithNoGradeForTheCurrentContent(t *testing.T) {
 
 // recordGrades stores the verdicts given for doc's content now, each quoting
 // testingQuote, beside the grades already stored, with the grade event a
-// judge's run writes.
+// judge's run writes for each criterion, in criterion order.
 func (c *ciRepo) recordGrades(doc string, verdicts map[string]string) {
+	c.t.Helper()
+	c.recordQuoted(doc, testingQuote, verdicts)
+}
+
+// recordQuoted is recordGrades with each verdict quoting evidence.
+func (c *ciRepo) recordQuoted(doc, evidence string, verdicts map[string]string) {
 	c.t.Helper()
 	content, items := criteria(c.t, c.root, doc)
 	st, err := loadState(c.root, doc)
@@ -325,16 +338,16 @@ func (c *ciRepo) recordGrades(doc string, verdicts map[string]string) {
 	if st.Grades == nil {
 		st.Grades = map[string]map[string]state.Verdict{}
 	}
-	for id, v := range verdicts {
+	for _, id := range slices.Sorted(maps.Keys(verdicts)) {
 		it, ok := items[id]
 		if !ok {
 			c.t.Fatalf("%s is not a criterion of %s", id, doc)
 		}
 		st.Grades[id] = map[string]state.Verdict{
-			gradeKey(content, it.Hash, 1): {Date: "2026-12-09", Evidence: testingQuote, Note: "a reason", Transport: "exec", Verdict: v},
+			gradeKey(content, it.Hash, 1): {Date: "2026-12-09", Evidence: evidence, Note: "a reason", Transport: "exec", Verdict: verdicts[id]},
 		}
+		st.History = append(st.History, gradeEvent(id))
 	}
-	st.History = append(st.History, state.Event{Date: "2026-12-09", Event: state.EventGrade, By: "Platform Team", Judge: "fake-judge@1"})
 	if err := state.Save(c.root, doc, st); err != nil {
 		c.t.Fatal(err)
 	}
@@ -392,6 +405,76 @@ func TestCIBlocksAnOverrideWrittenByHandWithNoEvent(t *testing.T) {
 	c.dropLastEvent(testing_)
 	code, out, errOut = c.ci(nil)
 	wantCode(t, code, out, errOut, ExitFail, "override-unrecorded   the override of reusable added with no new override event naming who and why", "[block]")
+}
+
+// editLastEvent changes the last history entry of doc's state: the hand edit
+// that writes a record beside an event that does not record it.
+func (c *ciRepo) editLastEvent(doc string, edit func(*state.Event)) {
+	c.t.Helper()
+	st, err := state.Load(c.root, doc)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	edit(&st.History[len(st.History)-1])
+	if err := state.Save(c.root, doc, st); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// A grade event records only the criterion it names, under the judge it
+// names: a pass written by hand beside any other event blocks.
+func TestCIBlocksAGradeWhoseEventDoesNotNameIt(t *testing.T) {
+	for name, edit := range map[string]func(*state.Event){
+		"no criterion":      func(e *state.Event) { e.Criterion = "" },
+		"another criterion": func(e *state.Event) { e.Criterion = "single-purpose" },
+		"another judge":     func(e *state.Event) { e.Judge = "other-judge@1" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCIRepo(t)
+			c.cairn("attest", testing_, "--bar", "structure")
+			c.substance(testing_, passing)
+			c.commit()
+			c.edit(testing_, "It does not cover manual exploratory testing.", "It does not cover manual testing.")
+			c.recordGrades(testing_, map[string]string{"value-derivation": bar.GradePass})
+			c.editLastEvent(testing_, edit)
+			code, out, errOut := c.ci(nil)
+			wantCode(t, code, out, errOut, ExitFail,
+				"grade-unrecorded   grades of value-derivation added with no new grade event in the history: the state file was edited by hand   [block]")
+		})
+	}
+}
+
+// A stored pass needs a quote as long as a new one does, whatever event
+// records it.
+func TestCIBlocksAPassWhoseQuoteIsTooShort(t *testing.T) {
+	c := newCIRepo(t)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.substance(testing_, passing)
+	c.commit()
+	c.edit(testing_, "It does not cover manual exploratory testing.", "It does not cover manual testing.")
+	c.substance(testing_, passing)
+	c.recordQuoted(testing_, "fixed fault", map[string]string{"value-derivation": bar.GradePass})
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitFail, "value-derivation   graded pass but the quote is too short to support a pass   [block]")
+	if strings.Contains(out, bar.RuleGradeUnrecorded) {
+		t.Errorf("a grade with its event trips the state check:\n%s", out)
+	}
+}
+
+// grade --override x=none removes an override with its event: the change
+// lists the removal.
+func TestCIListsAnOverrideRemovedWithItsEvent(t *testing.T) {
+	c := newCIRepo(t)
+	c.cairn("attest", testing_, "--bar", "structure")
+	c.substance(testing_, passing)
+	c.cairn("grade", testing_, "--override", "reusable=pass", "--reason", "reviewed by hand", "--by", "Docs Guild")
+	c.commit()
+	c.cairn("grade", testing_, "--override", "reusable=none", "--reason", "regrade with a judge", "--by", "Docs Guild")
+	code, out, errOut := c.ci(nil)
+	wantCode(t, code, out, errOut, ExitOK, "override-removed   reusable: override pass removed by Docs Guild on 2026-12-09: regrade with a judge   [advisory]   [none]")
+	if strings.Contains(out, "[block]") {
+		t.Errorf("a recorded removal blocks:\n%s", out)
+	}
 }
 
 // The path a real change takes: verdicts graded with their event, an override

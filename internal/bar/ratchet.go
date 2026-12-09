@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rfizzle/cairn/internal/contract"
 	"github.com/rfizzle/cairn/internal/finding"
@@ -34,11 +35,13 @@ const (
 	RuleStateMoved      = "state-moved"
 	RuleDocumentRemoved = "document-removed"
 	// A grade or an override the change wrote with no history event to
-	// match it, and one the change recorded with its event.
+	// match it, one the change recorded with its event, and an override
+	// the change removed with its event.
 	RuleGradeUnrecorded    = "grade-unrecorded"
 	RuleOverrideUnrecorded = "override-unrecorded"
 	RuleGradeRecorded      = "grade-recorded"
 	RuleOverrideRecorded   = "override-recorded"
+	RuleOverrideRemoved    = "override-removed"
 )
 
 // The words the ratchet puts in front of a message, and the message of a
@@ -411,11 +414,12 @@ type record struct {
 
 // gradeChanges compares the grades and overrides now with those at the base,
 // the tripwire on the state file. Every grade and override the change adds or
-// changes is listed. A grade added, changed, or removed while it held its
-// criterion below pass for the content now, with no new grade event in the
-// history, blocks; so does an override with no new override event naming its
-// criterion, who and why. grade and grade --override write that event, so a
-// record without one was written by hand. A document that has met no bar is
+// changes is listed, and so is every override it removes with its event. A
+// grade added, changed, or removed while it held its criterion below pass for
+// the content now, with no new grade event naming its criterion (see
+// hasEvent), blocks; so does an override with no new override event naming
+// its criterion, who and why. grade and grade --override write that event, so
+// a record without one was written by hand. A document that has met no bar is
 // warned instead. A pass removed is not caught here: its criterion reads as
 // not graded, which warns.
 //
@@ -453,6 +457,13 @@ func gradeChanges(s Subject) []finding.Finding {
 	var gaps []*gap
 	var listed []finding.Finding
 	for _, r := range diffRecords(s.Base, s.Head) {
+		if r.change == recordRemoved && r.override {
+			if e, ok := overrideEvent(events, r.criterion); ok {
+				listed = append(listed, stateFinding(doc, RuleOverrideRemoved, Allow, "", r.criterion,
+					fmt.Sprintf("%s: override %s removed by %s on %s: %s", r.criterion, r.ovr.Verdict, e.By, e.Date, e.Reason), ""))
+				continue
+			}
+		}
 		if r.change == recordRemoved {
 			if !heldBelowPass(r, s, items) {
 				continue
@@ -571,19 +582,40 @@ func heldBelowPass(r record, s Subject, items map[string]string) bool {
 	return ok && parts[0] == s.ContentHash && parts[1] == item && quoted(r.grade, s.Normalized).verdict != GradePass
 }
 
-// hasEvent says whether events hold the event that records r: a grade event
-// that names who, for this criterion or for every criterion graded in its
-// run, or an override event that names the criterion, who and why.
+// hasEvent says whether events hold the event that records r: an override
+// event that names the criterion, who and why, or a grade event that names
+// who and the criterion, as grade writes one per criterion a run grades. A
+// grade event that names no criterion records nothing. When the event and
+// the key of a grade added or changed both name a judge, they are the same
+// judge. A grade removed needs no judge to match: a run of a new judge
+// removes the records of the old one.
 func hasEvent(events []state.Event, r record) bool {
+	if r.override {
+		_, ok := overrideEvent(events, r.criterion)
+		return ok
+	}
+	judge := ""
+	if parts, ok := splitKey(r.key); ok && r.change != recordRemoved {
+		judge = parts[3]
+	}
 	for _, e := range events {
-		switch {
-		case r.override && e.Event == state.EventOverride && e.Criterion == r.criterion && e.By != "" && e.Reason != "":
-			return true
-		case !r.override && e.Event == state.EventGrade && e.By != "" && (e.Criterion == "" || e.Criterion == r.criterion):
+		if e.Event == state.EventGrade && e.By != "" && e.Criterion == r.criterion &&
+			(judge == "" || e.Judge == "" || e.Judge == judge) {
 			return true
 		}
 	}
 	return false
+}
+
+// overrideEvent returns the last of events that records an override of
+// criterion: one that names it, who and why.
+func overrideEvent(events []state.Event, criterion string) (state.Event, bool) {
+	for i := len(events) - 1; i >= 0; i-- {
+		if e := events[i]; e.Event == state.EventOverride && e.Criterion == criterion && e.By != "" && e.Reason != "" {
+			return e, true
+		}
+	}
+	return state.Event{}, false
 }
 
 // listing is the line of the job output for a grade or override the change
@@ -747,16 +779,26 @@ type Grade struct {
 	Override bool
 	By, Note string
 	// Unquoted is the verdict a judge stored with a quote that is not in the
-	// document now, which was read as GradeUnknown; "" when every quote read
-	// was found.
+	// document now, or a pass with a quote shorter than MinQuote, which was
+	// read as GradeUnknown; "" when every quote read was found.
 	Unquoted string
+	// Short is set when the quote Unquoted names was too short for a pass.
+	Short bool
 }
+
+// MinQuote is the fewest characters a stored pass's quote must have, after
+// its whitespace collapses, to be read as a pass. It is the minimum the judge
+// package holds a new pass to; bar may not import it, so a test outside both
+// packages keeps the two equal.
+const MinQuote = 12
 
 // message is the finding message of a grade that does not pass.
 func (g Grade) message() string {
 	switch {
 	case g.Override:
 		return fmt.Sprintf("overridden by %s on %s: %s", g.By, g.Date, g.Note)
+	case g.Short && g.Verdict == GradeUnknown:
+		return "graded " + g.Unquoted + " but the quote is too short to support a pass"
 	case g.Unquoted != "" && g.Verdict == GradeUnknown:
 		return "graded " + g.Unquoted + " but the quote is not in the document"
 	}
@@ -773,11 +815,12 @@ func (g Grade) message() string {
 // prompt: grade alone re-asks when they differ.
 //
 // normalized is the document's text after markdown.Normalize. A stored pass
-// whose quote, with its whitespace collapsed, is not in it reads as
-// GradeUnknown, and so does a fail that quotes something not in it; a fail
-// with no quote stands, since an absence has nothing to quote. A verdict or
-// an override outside the vocabulary reads as GradeUnknown. A key not of the
-// shape <content>/<item>/<prompt>/<judge>/<run> is ignored. A criterion with
+// whose quote, with its whitespace collapsed, is shorter than MinQuote or not
+// in it reads as GradeUnknown, and so does a fail that quotes something not
+// in it; a fail with no quote stands, since an absence has nothing to quote.
+// An override needs no quote. A verdict or an override outside the
+// vocabulary reads as GradeUnknown. A key not of the shape
+// <content>/<item>/<prompt>/<judge>/<run> is ignored. A criterion with
 // nothing for the content is missing, which is "not graded". A state of
 // another hash version has no usable grade.
 //
@@ -815,6 +858,7 @@ func vocabulary(v string) string {
 type run struct {
 	verdict  string
 	unquoted string
+	short    bool
 }
 
 // group is the stored verdicts of one prompt and judge.
@@ -827,7 +871,9 @@ type group struct {
 // there is none.
 func stored(byKey map[string]state.Verdict, content, item, normalized string) (Grade, bool) {
 	groups := map[string]*group{}
-	for k, v := range byKey {
+	// In key order, so the quote a grade names does not depend on map order.
+	for _, k := range sortedKeys(byKey) {
+		v := byKey[k]
 		parts, ok := splitKey(k)
 		if !ok || parts[0] != content || parts[1] != item {
 			continue
@@ -855,7 +901,7 @@ func stored(byKey map[string]state.Verdict, content, item, normalized string) (G
 	for _, r := range pick.runs {
 		// A pass without its quote is the one to name, whatever the order.
 		if r.unquoted != "" && out.Unquoted != GradePass {
-			out.Unquoted = r.unquoted
+			out.Unquoted, out.Short = r.unquoted, r.short
 		}
 	}
 	return out, true
@@ -881,13 +927,16 @@ func validJudge(j string) bool {
 	return ok && name != "" && version != "" && !strings.ContainsAny(j, " \t\r\n\v\f")
 }
 
-// quoted is a stored verdict checked against the document now: a pass, or a
-// fail that quotes, whose quote is not found reads as unknown.
+// quoted is a stored verdict checked against the document now: a pass whose
+// quote is shorter than MinQuote, and a pass or a fail that quotes whose
+// quote is not found, read as unknown.
 func quoted(v state.Verdict, normalized string) run {
 	verdict := vocabulary(v.Verdict)
 	q := strings.Join(strings.Fields(v.Evidence), " ")
 	found := q != "" && strings.Contains(normalized, q)
 	switch {
+	case verdict == GradePass && q != "" && utf8.RuneCountInString(q) < MinQuote:
+		return run{verdict: GradeUnknown, unquoted: verdict, short: true}
 	case verdict == GradePass && !found, verdict == GradeFail && q != "" && !found:
 		return run{verdict: GradeUnknown, unquoted: verdict}
 	}

@@ -348,8 +348,13 @@ func graded() *state.Doc {
 	return st
 }
 
-// gradeEvent is the history event a grade run writes.
-var gradeEvent = state.Event{Date: "2026-12-09", Event: state.EventGrade, By: "Platform Team", Judge: "judge@1"}
+// gradeEvent is the history event a grade run writes for criterion.
+func gradeEvent(criterion string) state.Event {
+	return state.Event{Date: "2026-12-09", Event: state.EventGrade, Criterion: criterion, By: "Platform Team", Judge: "judge@1"}
+}
+
+// gradeEvents are the events a grade run of both criteria writes.
+var gradeEvents = []state.Event{gradeEvent("single-purpose"), gradeEvent("value-derivation")}
 
 // A pass with a real quote and no event: the quote check reads it as a pass,
 // so only the missing event shows the hand edit.
@@ -386,34 +391,72 @@ func TestRatchetBlocksAGradeWrittenWithNoEvent(t *testing.T) {
 
 func TestRatchetPassesAGradeRecordedWithItsEvent(t *testing.T) {
 	head := graded()
-	head.History = append(head.History, gradeEvent)
+	head.History = append(head.History, gradeEvents...)
 	got := Ratchet(subject(head, metState("substance", nil)))
 	wantRatchets(t, got, "grade-recorded none", "grade-recorded none")
 	if got[1].Message != "value-derivation: pass by judge@1 on 2026-12-09 (exec)" {
 		t.Errorf("message = %q", got[1].Message)
 	}
 
-	// An event that names another criterion does not record this one, and
-	// one that names nobody records nothing.
+	// An event that names no criterion, another criterion, another judge or
+	// nobody does not record value-derivation; nor does an event the base
+	// already held.
+	single := gradeEvent("single-purpose")
 	for name, e := range map[string]state.Event{
-		"another criterion": {Date: "2026-12-09", Event: state.EventGrade, Criterion: "single-purpose", By: "Platform Team"},
-		"nobody":            {Date: "2026-12-09", Event: state.EventGrade},
+		"no criterion":      {Date: "2026-12-09", Event: state.EventGrade, By: "Platform Team", Judge: "judge@1"},
+		"another criterion": single,
+		"another judge":     {Date: "2026-12-09", Event: state.EventGrade, Criterion: "value-derivation", By: "Platform Team", Judge: "judge@2"},
+		"nobody":            {Date: "2026-12-09", Event: state.EventGrade, Criterion: "value-derivation", Judge: "judge@1"},
 		"an old event":      {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			base := metState("substance", nil)
 			head := graded()
+			head.History = append(head.History, single)
 			if name == "an old event" {
-				base.History = append(base.History, gradeEvent)
-				head.History = append(head.History, gradeEvent)
+				base.History = append(base.History, gradeEvent("value-derivation"))
+				head.History = append(head.History, gradeEvent("value-derivation"))
 			} else {
 				head.History = append(head.History, e)
 			}
-			got := ratchets(Ratchet(subject(head, base)))
-			if !slices.Contains(got, "grade-unrecorded block") {
-				t.Errorf("ratchet = %q, want value-derivation blocked", got)
+			got := Ratchet(subject(head, base))
+			wantRatchets(t, got, "grade-unrecorded block", "grade-recorded none", "grade-recorded none")
+			if !strings.HasPrefix(got[0].Message, "grades of value-derivation added") {
+				t.Errorf("message = %q", got[0].Message)
 			}
 		})
+	}
+
+	// One event records every run of its criterion, and an event that names
+	// no judge matches the key's.
+	head = graded()
+	grade(head, "value-derivation", GradePass, "2026-12-09")
+	noJudge := gradeEvent("value-derivation")
+	noJudge.Judge = ""
+	head.History = append(head.History, single, noJudge)
+	wantRatchets(t, Ratchet(subject(head, metState("substance", nil))), "grade-recorded none", "grade-recorded none", "grade-recorded none")
+}
+
+// A run of a new judge replaces the records of the old one: the removed
+// records need an event for their criterion, not for their judge.
+func TestRatchetPassesARegradeByAnotherJudge(t *testing.T) {
+	base := graded()
+	grade(base, "value-derivation", GradeFail, "2026-12-09")
+	head := metState("substance", nil)
+	grade(head, "single-purpose", GradePass, "2026-12-09")
+	store(head, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@2", 1),
+		state.Verdict{Date: "2026-12-09", Evidence: quote, Transport: "exec", Verdict: GradePass})
+	e := gradeEvent("value-derivation")
+	e.Judge = "judge@2"
+	head.History = append(head.History, e)
+	wantRatchets(t, Ratchet(subject(head, base)), "grade-recorded none")
+
+	// Without the event, the failing record removed and the pass added block.
+	head.History = head.History[:len(head.History)-1]
+	got := Ratchet(subject(head, base))
+	wantRatchets(t, got, "grade-unrecorded block", "grade-recorded none")
+	if !strings.Contains(got[0].Message, "value-derivation removed and added") {
+		t.Errorf("message = %q", got[0].Message)
 	}
 }
 
@@ -436,7 +479,7 @@ func TestRatchetBlocksAnOverrideWrittenWithNoEvent(t *testing.T) {
 
 	// A grade event does not record an override, nor an override event
 	// with no reason.
-	head.History = append(base.History, gradeEvent, state.Event{Date: "2026-12-09", Event: state.EventOverride, Criterion: "value-derivation", By: "Docs Guild"})
+	head.History = append(base.History, gradeEvent("value-derivation"), state.Event{Date: "2026-12-09", Event: state.EventOverride, Criterion: "value-derivation", By: "Docs Guild"})
 	wantRatchets(t, Ratchet(subject(head, base)), "override-unrecorded block", "override-recorded none")
 }
 
@@ -462,16 +505,34 @@ func TestRatchetHandlesARemovedRecord(t *testing.T) {
 			t.Errorf("message = %q", got[0].Message)
 		}
 		head := graded()
-		head.History = append(head.History, gradeEvent)
+		head.History = append(head.History, gradeEvent("value-derivation"))
 		wantRatchets(t, Ratchet(subject(head, base)))
+		// An event for another criterion does not record the removal.
+		head = graded()
+		head.History = append(head.History, gradeEvent("single-purpose"))
+		wantRatchets(t, Ratchet(subject(head, base)), "grade-unrecorded block")
 	})
 	t.Run("a failing override removed", func(t *testing.T) {
 		base := graded()
 		base.Overrides = map[string]state.Override{"value-derivation": {Verdict: GradeFail, By: "Docs Guild", Date: "2026-12-09", Note: "no value named", ContentHash: content}}
 		wantRatchets(t, Ratchet(subject(graded(), base)), "override-unrecorded block")
+		// grade --override x=none writes the event, and the removal is listed.
 		head := graded()
 		head.History = append(head.History, state.Event{Date: "2026-12-09", Event: state.EventOverride, Criterion: "value-derivation", By: "Docs Guild", Reason: "named now"})
-		wantRatchets(t, Ratchet(subject(head, base)))
+		got := Ratchet(subject(head, base))
+		wantRatchets(t, got, "override-removed none")
+		if want := "value-derivation: override fail removed by Docs Guild on 2026-12-09: named now"; got[0].Message != want {
+			t.Errorf("message = %q, want %q", got[0].Message, want)
+		}
+	})
+	t.Run("a passing override removed", func(t *testing.T) {
+		base := graded()
+		base.Overrides = map[string]state.Override{"value-derivation": {Verdict: GradePass, By: "Docs Guild", Date: "2026-12-09", Note: "reviewed", ContentHash: content}}
+		// With no event it raises nothing, so it is neither caught nor listed.
+		wantRatchets(t, Ratchet(subject(graded(), base)))
+		head := graded()
+		head.History = append(head.History, state.Event{Date: "2026-12-09", Event: state.EventOverride, Criterion: "value-derivation", By: "Docs Guild", Reason: "regrade with a judge"})
+		wantRatchets(t, Ratchet(subject(head, base)), "override-removed none")
 	})
 	t.Run("a record of an earlier content removed", func(t *testing.T) {
 		base := graded()
@@ -500,7 +561,7 @@ func TestRatchetListsEachRunWithItsTransport(t *testing.T) {
 	head := metState("substance", nil)
 	store(head, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", 1), state.Verdict{Date: "2026-12-09", Evidence: quote, Transport: "file", Verdict: GradePass})
 	store(head, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", 2), state.Verdict{Date: "2026-12-09", Evidence: quote, Verdict: GradePass})
-	head.History = append(head.History, gradeEvent)
+	head.History = append(head.History, gradeEvent("value-derivation"))
 	var got []string
 	for _, f := range Ratchet(subject(head, metState("substance", nil))) {
 		if f.Rule == RuleGradeRecorded {
@@ -554,6 +615,50 @@ func TestGradesReadsAPassWhoseQuoteIsNotInTheDocumentAsUnknown(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A short quote ("yes", a heading word) is in almost any document: a stored
+// pass needs MinQuote characters after its whitespace collapses, as a new one
+// does. A fail and an override are not held to it.
+func TestGradesReadsAPassWithAShortQuoteAsUnknown(t *testing.T) {
+	cases := []struct {
+		name, verdict, evidence, want string
+	}{
+		{"pass, quote of the minimum", GradePass, "links its va", GradePass},
+		{"pass, quote of the minimum after its whitespace collapses", GradePass, " links \n its   va ", GradePass},
+		{"pass, quote one short", GradePass, "links its v", GradeUnknown},
+		{"pass, short after its whitespace collapses", GradePass, "  its\n\n value.  ", GradeUnknown},
+		{"fail, short quote found", GradeFail, "Testing", GradeFail},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			st := metState("substance", nil)
+			store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", 1),
+				state.Verdict{Date: "2026-12-08", Evidence: c.evidence, Verdict: c.verdict})
+			g := Grades(st, content, text, items())["value-derivation"]
+			if g.Verdict != c.want {
+				t.Errorf("verdict = %q, want %q", g.Verdict, c.want)
+			}
+			if short := c.want == GradeUnknown; g.Short != short {
+				t.Errorf("short = %v, want %v", g.Short, short)
+			}
+		})
+	}
+
+	// On a met bar it blocks, and the message says why.
+	st := metState("substance", nil)
+	grade(st, "single-purpose", GradePass, "2026-12-08")
+	store(st, "value-derivation", gradeKey("value-derivation", "sha256:prompt", "judge@1", 1),
+		state.Verdict{Date: "2026-12-08", Evidence: "its value.", Verdict: GradePass})
+	got := Ratchet(subject(st, st))
+	wantRatchets(t, got, "value-derivation block")
+	if want := "graded pass but the quote is too short to support a pass"; got[0].Message != want {
+		t.Errorf("message = %q, want %q", got[0].Message, want)
+	}
+
+	// An override needs no quote.
+	st.Overrides = map[string]state.Override{"value-derivation": {Verdict: GradePass, By: "Docs Guild", Date: "2026-12-09", Note: "reviewed", ContentHash: content}}
+	wantRatchets(t, Ratchet(subject(st, st)))
 }
 
 func TestGradesReadsAFailWhoseQuoteIsNotInTheDocumentAsUnknown(t *testing.T) {
