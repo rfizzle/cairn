@@ -232,6 +232,36 @@ func DecodeResponse(raw []byte) (Response, error) {
 	if err != nil {
 		return Response{}, reject(CheckResponse, "%v", err)
 	}
+	return responseOf(fields)
+}
+
+// DecodeResponseFile reads a response as the file transport receives it: the
+// keys of DecodeResponse and, required too, item_hash, prompt_hash and run,
+// copied from the request file it answers. The response it returns has no
+// Transport: the caller sets TransportFile. The echo is what the caller
+// matches against a request it builds itself; nothing in it is stored.
+// Anything malformed is a Rejection naming CheckResponse.
+func DecodeResponseFile(raw []byte) (Response, FileEcho, error) {
+	fields, err := object(raw, []string{"schema", "criterion", "content_hash", "item_hash", "prompt_hash", "run", "judge", "answer"}, []string{"usage"})
+	if err != nil {
+		return Response{}, FileEcho{}, reject(CheckResponse, "%v", err)
+	}
+	var echo FileEcho
+	if err := decodeStrings(fields, []string{"item_hash", "prompt_hash"}, &echo.ItemHash, &echo.PromptHash); err != nil {
+		return Response{}, FileEcho{}, reject(CheckResponse, "%v", err)
+	}
+	if v := fields["run"]; len(v) == 0 || v[0] < '1' || v[0] > '9' || json.Unmarshal(v, &echo.Run) != nil || echo.Run < 1 {
+		return Response{}, FileEcho{}, reject(CheckResponse, "run: expected a whole number from 1")
+	}
+	resp, err := responseOf(fields)
+	if err != nil {
+		return Response{}, FileEcho{}, err
+	}
+	return resp, echo, nil
+}
+
+// responseOf decodes the keys a response holds under every transport.
+func responseOf(fields map[string]json.RawMessage) (Response, error) {
 	var resp Response
 	if err := decodeStrings(fields, []string{"schema", "criterion", "content_hash", "answer"}, &resp.Schema, &resp.Criterion, &resp.ContentHash, &resp.Answer); err != nil {
 		return Response{}, reject(CheckResponse, "%v", err)

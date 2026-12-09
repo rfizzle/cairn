@@ -1,0 +1,7 @@
+wrote 4 requests to <dir> (0 reused, 0 skipped):
+  001-single-purpose-run1.json   Standards/Code Review.md: single-purpose, run 1
+  002-reusable-run1.json   Standards/Code Review.md: reusable, run 1
+  003-value-derivation-run1.json   Standards/Code Review.md: value-derivation, run 1
+  004-prescriptive-precision-run1.json   Standards/Code Review.md: prescriptive-precision, run 1
+give each file alone to a grader with a fresh context that did not write the document; the tool cannot check who answers
+each response is a cairn.grade.response/1 object whose criterion, content_hash, item_hash, prompt_hash and run are copied from its request; then, for each document: cairn grade <document> --accept <its response files>

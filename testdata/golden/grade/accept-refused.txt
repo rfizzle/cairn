@@ -1,0 +1,23 @@
+Document   Standards/Code Review.md
+Type       standard   (matched: directory "Standards")
+Tier       canonical
+Bar        substance   (includes structure)
+Judge      fake-judge@1 (file), prompt sha256:c692816fca44…
+
+universal
+  pass     single-purpose
+           quote:  "Review exists to keep changes small and reversible."
+           reason: The passage settles it.
+
+graded 1 criterion: 1 pass, 0 fail, 0 unknown; 1 response file, 0 reused; 1000 prompt tokens, 20 completion tokens, $0.0025
+structure: PASS (1 advisory)      substance: FAIL (3 criteria)
+--- stderr
+cairn grade: <dir>/1-content.json: refused, nothing stored: content hash "sha256:0000000000000000000000000000000000000000000000000000000000000000", but the document is now sha256:2a25a3f0ec222b5dfa0cbc62571904539d59f28e0635e9cfea9f1a52ab731790: it changed since the request; write the requests again
+cairn grade: <dir>/2-criterion.json: refused, nothing stored: criterion "no-such-criterion" is not a criterion of the contract of standard
+cairn grade: <dir>/3-item.json: refused, nothing stored: item hash "sha256:1111111111111111111111111111111111111111111111111111111111111111", but single-purpose is now sha256:96e58b4d21d3e455690eefc105ed8f74804e0576749a65399ae1f9601356b060: the criterion changed since the request; write the requests again
+cairn grade: <dir>/4-prompt.json: refused, nothing stored: prompt hash "sha256:2222222222222222222222222222222222222222222222222222222222222222", but the prompt is now sha256:c692816fca449736dd1af6d5633289166bd4cc388adcf8a6e975516b8393005e; write the requests again
+cairn grade: <dir>/5-run.json: refused, nothing stored: run 2 of single-purpose was not asked; this run asks 1: give --runs or --fresh as the request was written with
+cairn grade: <dir>/6-link.json: refused, nothing stored: is not a regular file: a symbolic link, a directory, a device or a pipe is not read
+cairn grade: <dir>/7-again.json: refused, nothing stored: run 1 of single-purpose is answered by <dir>/0-good.json already
+cairn grade: <dir>/8-big.json: refused, nothing stored: is larger than 65536 bytes
+cairn grade: <dir>/9-shape.json: refused, nothing stored: judge response rejected (response): unexpected key "verdict"

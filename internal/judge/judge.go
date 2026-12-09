@@ -183,6 +183,25 @@ type Response struct {
 	Transport string `json:"-"`
 }
 
+// TransportFile is the transport a response carried as a file records: the
+// request was written to a file for a grader, and its answer read back from
+// one. The tool cannot tell who wrote that answer.
+//
+// See docs/architecture.md#the-file-transport.
+const TransportFile = "file"
+
+// FileEcho is what a response file copies from the request file it answers,
+// beside the criterion and content hash every response echoes: the item
+// hash, the prompt hash and the run. A request is never read back; the
+// caller rebuilds it from the document and contract now and matches the echo
+// against it, so a response to an older document, criterion or prompt is
+// refused rather than stored under the present key.
+type FileEcho struct {
+	ItemHash   string
+	PromptHash string
+	Run        int
+}
+
 // Answer is the object the prompt asks the model for, in its key order:
 // the evidence and the reason come before the verdict.
 type Answer struct {

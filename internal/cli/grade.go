@@ -1,12 +1,18 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/big"
 	"os"
+	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -41,11 +47,17 @@ type gradeArgs struct {
 	override, reason, by, bar string
 	criteria                  listFlag
 	dryRun, showPrompt        bool
-	runs                      int  // runs a criterion should have, from 1 to maxRuns
-	runsSet                   bool // --runs was given
-	fresh                     bool // add one run beside the stored ones
-	uncalibrated              bool // grade a type whose calibration names another judge or prompt
+	runs                      int    // runs a criterion should have, from 1 to maxRuns
+	runsSet                   bool   // --runs was given
+	fresh                     bool   // add one run beside the stored ones
+	uncalibrated              bool   // grade a type whose calibration names another judge or prompt
+	request                   string // --request: the directory to write request files to
+	accept                    bool   // --accept: the positional arguments after the document are response files
 }
+
+// file says whether grade runs through the file transport: --request or
+// --accept.
+func (g gradeArgs) file() bool { return g.request != "" || g.accept }
 
 // maxRuns is the most runs --runs asks for: each is a call to a model, and
 // a handful settles a majority.
@@ -56,8 +68,11 @@ const maxRuns = 5
 // each document through the configured judge, and `cairn grade <path>
 // --override <criterion>=<pass|fail|unknown|none> --reason WHY [--by NAME]`,
 // which records, or removes, a named verdict with a history event and prints
-// the calibration example to paste. grade is, with calibrate, the one command
-// that runs a judge; with --override or --dry-run it runs none.
+// the calibration example to paste. `--request <dir>` writes the requests a
+// run would send to files instead, for a grader with a fresh context, and
+// `cairn grade <path> --accept <file>...` stores that grader's responses.
+// grade is, with calibrate, the one command that runs a judge; with
+// --override, --dry-run, --request or --accept it runs none.
 //
 // See docs/architecture.md#8-grader-interface.
 func runGrade(args []string, env Env) int {
@@ -74,6 +89,8 @@ func runGrade(args []string, env Env) int {
 	fs.IntVar(&g.runs, "runs", 1, fmt.Sprintf("ask the judge until each criterion has this many `n` runs for the content now, 1 to %d; the majority decides", maxRuns))
 	fs.BoolVar(&g.fresh, "fresh", false, "add one new run beside the stored ones, even when enough exist, and skip nothing for an override")
 	fs.BoolVar(&g.uncalibrated, "uncalibrated", false, "grade a type whose calibration names another judge or prompt; each grade event records it")
+	fs.StringVar(&g.request, "request", "", "write one request file per criterion and run to this empty or new `dir`, for a grader with a fresh context; run no judge and write no state")
+	fs.BoolVar(&g.accept, "accept", false, "store the response files named after the document, each checked against a request built again from the document now")
 	paths, err := parseArgs(fs, args)
 	if err != nil {
 		return ExitUsage
@@ -84,6 +101,10 @@ func runGrade(args []string, env Env) int {
 	}
 	if g.bar != "" || len(g.criteria) > 0 || g.dryRun || g.showPrompt {
 		fmt.Fprintln(env.Stderr, "cairn grade: --override takes no --bar, --criterion, --dry-run or --show-prompt")
+		return ExitUsage
+	}
+	if g.file() {
+		fmt.Fprintln(env.Stderr, "cairn grade: --override runs no judge; it takes no --request or --accept")
 		return ExitUsage
 	}
 	if g.runsSet || g.fresh {
@@ -348,6 +369,9 @@ type gradeRun struct {
 	prompt string // the prompt hash
 	date   string
 	judge  judge.Judge
+	// transport is what carries the requests and responses: "exec", or
+	// "file" under --request and --accept.
+	transport string
 	// uncalibrated is, for each type graded with --uncalibrated past the
 	// gate, the reason its grade events record.
 	uncalibrated map[string]string
@@ -419,8 +443,19 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 		return usage("--runs %d: want a number from 1 to %d", g.runs, maxRuns)
 	case g.fresh && g.runsSet:
 		return usage("--fresh adds one run; it takes no --runs")
+	case g.request != "" && g.accept:
+		return usage("--request writes requests and --accept reads responses: give one of them")
+	case g.file() && (g.dryRun || g.showPrompt):
+		return usage("--request and --accept take no --dry-run or --show-prompt: --request runs nothing already")
+	case g.accept && len(paths) < 2:
+		return usage("--accept names the document, then one or more response files")
 	}
-	if !g.dryRun {
+	var files []string
+	if g.accept {
+		// The document comes first; every other argument is a response file.
+		paths, files = paths[:1], paths[1:]
+	}
+	if !g.dryRun && g.request == "" {
 		if g.by == "" && env.User != nil {
 			g.by = env.User()
 		}
@@ -448,9 +483,18 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 	if err != nil {
 		return usage("%v", err)
 	}
-	r := &gradeRun{env: env, ws: ws, g: g, prompt: judge.PromptHash(), date: env.Now().Format("2006-01-02")}
+	r := &gradeRun{env: env, ws: ws, g: g, prompt: judge.PromptHash(), date: env.Now().Format("2006-01-02"), transport: execjudge.Transport}
+	if g.file() {
+		r.transport = judge.TransportFile
+	}
 	if msg := r.configure(); msg != "" {
 		return usage("%s", msg)
+	}
+	var dir string
+	if g.request != "" {
+		if dir, err = r.requestDir(); err != nil {
+			return usage("--request %s: %v", printable(g.request), err)
+		}
 	}
 	plans, msg, err := r.plans(ctx, rels)
 	switch {
@@ -466,14 +510,23 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 		return ExitOK
 	}
 	// The calibration gate refuses here, before any call, a judge or prompt
-	// a type was not calibrated with. One seam, not built: the file transport
-	// would write the plans' requests here instead of running a command.
-	msg, err = r.calibrationGate(plans)
+	// a type was not calibrated with. --request asks nothing yet, so it only
+	// warns: --accept applies the gate to its responses as a run does.
+	msg, err = r.calibrationGate(plans, g.request != "")
 	switch {
 	case err != nil:
 		return usage("%v", err)
 	case msg != "":
 		return usage("%s", msg)
+	}
+	switch {
+	case g.request != "":
+		if err := r.writeRequests(plans, dir); err != nil {
+			return usage("%v", err)
+		}
+		return ExitOK
+	case g.accept:
+		return r.accept(ctx, plans[0], files)
 	}
 	getenv := env.Getenv
 	if getenv == nil {
@@ -499,14 +552,17 @@ func runJudge(paths []string, g gradeArgs, env Env) int {
 // what is wrong, "" when nothing.
 func (r *gradeRun) configure() string {
 	e := r.ws.model.Judge.Exec
-	if e == nil {
+	switch {
+	case e == nil && !r.g.file():
 		return "no judge is configured: add a [judge.exec] table to " + model.File + " (see docs/reference/cairn-toml.md)"
+	case e != nil:
+		// The file transport runs no command, but takes its pin from here.
+		r.cfg = *e
+		r.pin = e.Model
 	}
-	r.cfg = *e
 	if r.cfg.Timeout <= 0 {
 		r.cfg.Timeout = model.DefaultJudgeTimeout
 	}
-	r.pin = e.Model
 	if r.pin != "" && !validPin(r.pin) {
 		return fmt.Sprintf("judge.exec.model %q is not name@version, the form a judge names itself in: no response could match it", r.pin)
 	}
@@ -530,10 +586,12 @@ func validPin(pin string) bool {
 // refuses the run, every such type named in msg, unless --uncalibrated is
 // given: then the type is graded, the difference is printed, and
 // r.uncalibrated holds the reason its grade events record. A type with no
-// calibration file is graded with the warning of noCalibration.
+// calibration file is graded with the warning of noCalibration. With warn,
+// for --request, which asks nothing yet, a difference is printed as a warning
+// and refuses nothing: --accept applies the gate.
 //
 // See docs/architecture.md#calibration.
-func (r *gradeRun) calibrationGate(plans []*gradePlan) (msg string, err error) {
+func (r *gradeRun) calibrationGate(plans []*gradePlan, warn bool) (msg string, err error) {
 	var refused []string
 	seen := map[string]bool{}
 	for _, p := range plans {
@@ -566,6 +624,10 @@ func (r *gradeRun) calibrationGate(plans []*gradePlan) (msg string, err error) {
 		case set.CalibratedWith != now:
 			why = fmt.Sprintf("calibrated with %s; now %s", was, now)
 		default:
+			continue
+		}
+		if warn {
+			fmt.Fprintf(r.env.Stderr, "cairn grade: warning: type %s: %s: --accept will refuse its responses until you run cairn calibrate %s and paste its last line into %s, or give --uncalibrated\n", typ, why, typ, set.File)
 			continue
 		}
 		if !r.g.uncalibrated {
@@ -1033,6 +1095,7 @@ type gradeCounts struct {
 	pass, fail, unknown, calls, reused, skipped, absent, rejected int
 	promptTokens, completionTokens                                int
 	cost                                                          *big.Rat // nil when no call reported one
+	file                                                          bool     // the calls were response files accepted
 }
 
 // add counts one criterion: its verdict, the calls made for it, and the
@@ -1075,8 +1138,12 @@ func (n *gradeCounts) add(c gradeCall) {
 }
 
 func (n gradeCounts) String() string {
+	calls := plural(n.calls, "call")
+	if n.file {
+		calls = plural(n.calls, "response file")
+	}
 	s := fmt.Sprintf("graded %s: %d pass, %d fail, %d unknown; %s, %d reused",
-		counted(n.pass+n.fail+n.unknown, "criterion", "criteria"), n.pass, n.fail, n.unknown, plural(n.calls, "call"), n.reused)
+		counted(n.pass+n.fail+n.unknown, "criterion", "criteria"), n.pass, n.fail, n.unknown, calls, n.reused)
 	if n.skipped > 0 {
 		s += fmt.Sprintf(", %d skipped", n.skipped)
 	}
@@ -1101,9 +1168,9 @@ func (n gradeCounts) String() string {
 func (r *gradeRun) report(p *gradePlan, verdict string) string {
 	var b strings.Builder
 	r.writeHeader(&b, p)
-	var n gradeCounts
+	n := gradeCounts{file: r.transport == judge.TransportFile}
 	r.byLayer(p, func(c gradeCall) {
-		writeCall(&b, p.doc, c)
+		writeCall(&b, p.doc, c, r.transport)
 		if c.item.ID != "" {
 			n.add(c)
 		}
@@ -1133,7 +1200,7 @@ func (r *gradeRun) writeHeader(b *strings.Builder, p *gradePlan) {
 	if who == "" {
 		who = "not pinned"
 	}
-	line := fmt.Sprintf("%-10s %s (%s), prompt %s", "Judge", who, execjudge.Transport, shortHash(r.prompt))
+	line := fmt.Sprintf("%-10s %s (%s), prompt %s", "Judge", who, r.transport, shortHash(r.prompt))
 	if slices.ContainsFunc(p.calls, func(c gradeCall) bool { return c.section != "" && !c.absent }) {
 		line += ", section prompt " + shortHash(judge.SectionPromptHash())
 	}
@@ -1202,8 +1269,9 @@ func (c gradeCall) absentNote() string {
 
 // writeCall prints one criterion and what was found, or the heading of a
 // layer when c names a layer only. Every text that came from the judge is
-// passed through printable first.
-func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall) {
+// passed through printable first. transport names what carried the
+// responses, for the fix of a criterion whose every response was rejected.
+func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall, transport string) {
 	if c.item.ID == "" {
 		fmt.Fprintf(b, "\n%s\n", layerHeading(c.item.Layer))
 		return
@@ -1222,6 +1290,10 @@ func writeCall(b *strings.Builder, d *corpus.Document, c gradeCall) {
 		// Every call was rejected, and nothing was stored before.
 		fmt.Fprintf(b, "  %-8s %s\n", labelRejected, id)
 		c.writeRejected(b)
+		if transport == judge.TransportFile {
+			fmt.Fprintf(b, "%sfix:    have a fresh grader answer the request again, then run cairn grade %q --accept with its response; nothing was stored for %s\n", detailIndent, d.Path, id)
+			return
+		}
 		fmt.Fprintf(b, "%sfix:    correct the judge command or its pin, then run cairn grade %q again; nothing was stored for %s\n", detailIndent, d.Path, id)
 		return
 	}
@@ -1417,6 +1489,311 @@ func (r *gradeRun) writeDryRun(plans []*gradePlan) error {
 	}
 	_, err := io.WriteString(r.env.Stdout, b.String())
 	return err
+}
+
+// requestDir is the directory --request writes to, absolute: one that is
+// empty or does not exist yet. A directory inside the repository is refused
+// when it is the state directory's parent .cairn/ or under it, or when a
+// document lies in it, under it or beside it, so request files never land
+// among the documents or the state they describe. The test is on the path as
+// given, symbolic links not resolved.
+func (r *gradeRun) requestDir() (string, error) {
+	dir := r.g.request
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(r.env.Dir, dir)
+	}
+	dir = filepath.Clean(dir)
+	if rel, ok := inside(r.ws.root, dir); ok {
+		cairnDir := path.Dir(model.File)
+		if rel == "." || rel == cairnDir || strings.HasPrefix(rel, cairnDir+"/") {
+			return "", fmt.Errorf("is the repository root or inside %s/: choose a directory outside the repository", cairnDir)
+		}
+		for _, d := range r.ws.corpus.Index.Documents() {
+			docDir := path.Dir(d.Path)
+			if strings.HasPrefix(d.Path, rel+"/") || docDir == "." || rel == docDir || strings.HasPrefix(rel, docDir+"/") {
+				return "", fmt.Errorf("is a directory of documents (%s): choose a directory outside the repository", d.Path)
+			}
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return dir, nil
+	case err != nil:
+		return "", errors.New("is not a directory that can be read")
+	case len(entries) > 0:
+		return "", errors.New("is not empty: name an empty or new directory, so no older request is mistaken for one of this run")
+	}
+	return dir, nil
+}
+
+// inside says whether p, absolute and clean, is root or under it, and gives
+// it relative to root, slash-separated.
+func inside(root, p string) (string, bool) {
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		return "", false
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == ".." || strings.HasPrefix(rel, "../") {
+		return "", false
+	}
+	return rel, true
+}
+
+// writeRequests writes each request of the plans to a file of its own in
+// dir, as the exec transport would send it, and prints the files and what the
+// grader must be. It runs no judge and writes no state. A plan that asks
+// nothing writes nothing, and dir is then not created.
+//
+// See docs/architecture.md#the-file-transport.
+func (r *gradeRun) writeRequests(plans []*gradePlan, dir string) error {
+	type written struct {
+		name string
+		req  judge.Request
+	}
+	var files []written
+	var reused, skipped, absent int
+	for _, p := range plans {
+		for _, c := range p.calls {
+			switch {
+			case c.skipped:
+				skipped++
+			case c.absent:
+				absent++
+			case len(c.reqs) == 0:
+				reused++
+			}
+			for _, req := range c.reqs {
+				// A criterion id is lower case letters, digits, "-" and "_":
+				// safe in a file name.
+				files = append(files, written{name: fmt.Sprintf("%03d-%s-run%d.json", len(files)+1, req.Criterion.ID, req.Run), req: req})
+			}
+		}
+	}
+	var b strings.Builder
+	notAsked := fmt.Sprintf("%d reused, %d skipped", reused, skipped)
+	if absent > 0 {
+		notAsked += fmt.Sprintf(", %d not graded", absent)
+	}
+	if len(files) == 0 {
+		fmt.Fprintf(&b, "nothing to ask: %s; no request written\n", notAsked)
+		_, err := io.WriteString(r.env.Stdout, b.String())
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	fmt.Fprintf(&b, "wrote %s to %s (%s):\n", plural(len(files), "request"), printable(r.g.request), notAsked)
+	for _, f := range files {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		// The prompt is read by a grader: its markers stay readable.
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(f.req); err != nil {
+			return err
+		}
+		out, err := os.OpenFile(filepath.Join(dir, f.name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return err
+		}
+		_, err = out.Write(buf.Bytes())
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&b, "  %s   %s: %s, run %d\n", f.name, printable(f.req.Doc.Path), f.req.Criterion.ID, f.req.Run)
+	}
+	b.WriteString("give each file alone to a grader with a fresh context that did not write the document; the tool cannot check who answers\n")
+	fmt.Fprintf(&b, "each response is a %s object whose criterion, content_hash, item_hash, prompt_hash and run are copied from its request; then, for each document: cairn grade <document> --accept <its response files>\n", judge.ResponseSchema)
+	_, err := io.WriteString(r.env.Stdout, b.String())
+	return err
+}
+
+// fileKey names one request: a criterion and a run.
+type fileKey struct {
+	criterion string
+	run       int
+}
+
+// fileJudge hands back the response file read for each request. It is the
+// judge of --accept: it asks nobody.
+type fileJudge map[fileKey]judge.Response
+
+func (f fileJudge) Grade(_ context.Context, req judge.Request) (judge.Response, error) {
+	resp, ok := f[fileKey{req.Criterion.ID, req.Run}]
+	if !ok {
+		return judge.Response{}, errors.New("no response file answers this request")
+	}
+	return resp, nil
+}
+
+// accept stores the response files given for the plan p, the plan a run with
+// the same flags would make. Each file is read, matched to a request p holds,
+// built again from the document and contract now, by criterion, content
+// hash, item hash, prompt hash and run, and passed to judge.Validate with the
+// pin, as a response from the exec judge is. A file that does not match is
+// refused: it stores nothing, writes no event and leaves the other files as
+// they are. Only the criteria answered are printed. The exit code is that of
+// a run, and 2 when any file was refused.
+//
+// See docs/architecture.md#the-file-transport.
+func (r *gradeRun) accept(ctx context.Context, p *gradePlan, files []string) int {
+	resps := fileJudge{}
+	from := map[fileKey]string{}
+	refused := false
+	refuse := func(f string, err error) {
+		fmt.Fprintf(r.env.Stderr, "cairn grade: %s: refused, nothing stored: %s\n", printable(f), printable(err.Error()))
+		refused = true
+	}
+	for _, f := range files {
+		req, resp, err := r.readResponse(p, f)
+		k := fileKey{req.Criterion.ID, req.Run}
+		if err == nil && from[k] != "" {
+			// Two files answer one request: the first that passes the checks
+			// is kept, so a bad file given first cannot keep a good one out.
+			_, oldErr := judge.Validate(req, resps[k], r.pin)
+			if _, newErr := judge.Validate(req, resp, r.pin); oldErr != nil && newErr == nil {
+				refuse(from[k], fmt.Errorf("run %d of %s is answered by %s, which passes the checks; this one does not: %w", k.run, k.criterion, printable(f), oldErr))
+				from[k], resps[k] = f, resp
+				continue
+			}
+			err = fmt.Errorf("run %d of %s is answered by %s already", k.run, k.criterion, printable(from[k]))
+		}
+		if err != nil {
+			refuse(f, err)
+			continue
+		}
+		from[k], resps[k] = f, resp
+	}
+	// Only the requests a file answers are asked; a criterion none answers
+	// is left out of the report.
+	var calls []gradeCall
+	for _, c := range p.calls {
+		var reqs []judge.Request
+		for _, req := range c.reqs {
+			if _, ok := resps[fileKey{req.Criterion.ID, req.Run}]; ok {
+				reqs = append(reqs, req)
+			}
+		}
+		if len(reqs) > 0 {
+			c.reqs = reqs
+			calls = append(calls, c)
+		}
+	}
+	if len(calls) == 0 {
+		fmt.Fprintln(r.env.Stderr, "cairn grade: no response file was accepted; nothing stored")
+		return ExitUsage
+	}
+	p.calls = calls
+	r.judge = resps
+	code := r.gradeDoc(ctx, p)
+	if refused {
+		code = ExitUsage
+	}
+	return code
+}
+
+// readResponse reads the response file f and matches it to a request of p,
+// which it returns with the response. It never follows a symbolic link at f,
+// reads no device or pipe, opens a file inside the repository through an
+// os.Root so no link in its path leads out, and reads at most what the exec
+// transport reads from a command.
+func (r *gradeRun) readResponse(p *gradePlan, f string) (judge.Request, judge.Response, error) {
+	abs := f
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(r.env.Dir, abs)
+	}
+	abs = filepath.Clean(abs)
+	fi, err := os.Lstat(abs)
+	if err != nil {
+		return judge.Request{}, judge.Response{}, errors.New("cannot be read")
+	}
+	if !fi.Mode().IsRegular() {
+		return judge.Request{}, judge.Response{}, errors.New("is not a regular file: a symbolic link, a directory, a device or a pipe is not read")
+	}
+	var file *os.File
+	if rel, ok := inside(r.ws.root, abs); ok {
+		file, err = os.OpenInRoot(r.ws.root, filepath.FromSlash(rel))
+	} else {
+		file, err = os.Open(abs)
+	}
+	if err != nil {
+		return judge.Request{}, judge.Response{}, errors.New("cannot be opened")
+	}
+	defer file.Close()
+	// Checked again on what was opened, in case the name changed since.
+	if fi, err := file.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return judge.Request{}, judge.Response{}, errors.New("is not a regular file")
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, execjudge.MaxResponse+1))
+	switch {
+	case err != nil:
+		return judge.Request{}, judge.Response{}, errors.New("cannot be read")
+	case len(raw) > execjudge.MaxResponse:
+		return judge.Request{}, judge.Response{}, fmt.Errorf("is larger than %d bytes", execjudge.MaxResponse)
+	}
+	resp, echo, err := judge.DecodeResponseFile(raw)
+	if err != nil {
+		return judge.Request{}, judge.Response{}, err
+	}
+	resp.Transport = judge.TransportFile
+	req, err := r.match(p, resp, echo)
+	return req, resp, err
+}
+
+// match finds the request of p that resp answers, or says why none does:
+// the criterion is not one of the contract or not asked by this run, or the
+// document, the criterion or the prompt changed since the request was
+// written, or the run was not asked.
+func (r *gradeRun) match(p *gradePlan, resp judge.Response, echo judge.FileEcho) (judge.Request, error) {
+	id := resp.Criterion
+	for _, c := range p.calls {
+		if c.item.ID != id {
+			continue
+		}
+		switch {
+		case c.skipped:
+			return judge.Request{}, fmt.Errorf("an override for the content now decides %s: give --fresh to accept a run anyway", id)
+		case c.absent:
+			return judge.Request{}, fmt.Errorf("%s: %s", id, c.absentNote())
+		case len(c.reqs) == 0:
+			return judge.Request{}, fmt.Errorf("%s has the runs asked for the content now; give --runs or --fresh as the request was written with", id)
+		}
+		req := c.reqs[0]
+		switch {
+		case resp.ContentHash != req.Doc.ContentHash:
+			return judge.Request{}, fmt.Errorf("content hash %s, but the document is now %s: it changed since the request; write the requests again", clipped(resp.ContentHash), req.Doc.ContentHash)
+		case echo.ItemHash != req.Criterion.ItemHash:
+			return judge.Request{}, fmt.Errorf("item hash %s, but %s is now %s: the criterion changed since the request; write the requests again", clipped(echo.ItemHash), id, req.Criterion.ItemHash)
+		case echo.PromptHash != req.PromptHash:
+			return judge.Request{}, fmt.Errorf("prompt hash %s, but the prompt is now %s; write the requests again", clipped(echo.PromptHash), req.PromptHash)
+		}
+		var asked []string
+		for _, q := range c.reqs {
+			if q.Run == echo.Run {
+				return q, nil
+			}
+			asked = append(asked, strconv.Itoa(q.Run))
+		}
+		return judge.Request{}, fmt.Errorf("run %d of %s was not asked; this run asks %s: give --runs or --fresh as the request was written with", echo.Run, id, strings.Join(asked, ", "))
+	}
+	if slices.Contains(criterionIDs(r.ws, p.doc), id) {
+		return judge.Request{}, fmt.Errorf("criterion %s is not asked by this run: give --criterion or --bar as the request was written with", id)
+	}
+	return judge.Request{}, fmt.Errorf("criterion %s is not a criterion of the contract of %s", clipped(id), p.doc.Type)
+}
+
+// clipped quotes text read from a file for a message: escaped, and cut at 80
+// characters, which holds a whole hash.
+func clipped(s string) string {
+	if r := []rune(s); len(r) > 80 {
+		return strconv.Quote(string(r[:80])) + "…"
+	}
+	return strconv.Quote(s)
 }
 
 // printable is untrusted text made safe to print on one line of a terminal:

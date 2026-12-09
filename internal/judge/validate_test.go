@@ -298,6 +298,46 @@ func TestDecodeResponse(t *testing.T) {
 	}
 }
 
+// The file form is the response with the item hash, prompt hash and run of
+// the request copied beside it; each is required.
+func TestDecodeResponseFile(t *testing.T) {
+	good := `{"schema":"cairn.grade.response/1","criterion":"c","content_hash":"sha256:1","item_hash":"sha256:2",` +
+		`"prompt_hash":"sha256:3","run":2,"judge":{"name":"example-judge","version":"2026-12"},"answer":"{}"}`
+	resp, echo, err := DecodeResponseFile([]byte(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Response{Schema: ResponseSchema, Criterion: "c", ContentHash: "sha256:1", Judge: Identity{Name: "example-judge", Version: "2026-12"}, Answer: "{}"}
+	if resp != want || echo != (FileEcho{ItemHash: "sha256:2", PromptHash: "sha256:3", Run: 2}) {
+		t.Errorf("decoded %+v %+v", resp, echo)
+	}
+	bad := map[string]string{
+		"run missing":         strings.Replace(good, `"run":2,`, ``, 1),
+		"item hash missing":   strings.Replace(good, `"item_hash":"sha256:2",`, ``, 1),
+		"prompt hash missing": strings.Replace(good, `"prompt_hash":"sha256:3",`, ``, 1),
+		"run zero":            strings.Replace(good, `"run":2`, `"run":0`, 1),
+		"run negative":        strings.Replace(good, `"run":2`, `"run":-1`, 1),
+		"run a fraction":      strings.Replace(good, `"run":2`, `"run":2.5`, 1),
+		"run a string":        strings.Replace(good, `"run":2`, `"run":"2"`, 1),
+		"item hash a number":  strings.Replace(good, `"sha256:2"`, `2`, 1),
+		"another key":         strings.Replace(good, `"answer":"{}"`, `"answer":"{}","text":"x"`, 1),
+		"judge malformed":     strings.Replace(good, `{"name":"example-judge","version":"2026-12"}`, `"x"`, 1),
+	}
+	for name, raw := range bad {
+		t.Run(name, func(t *testing.T) {
+			got, echo, err := DecodeResponseFile([]byte(raw))
+			rejected(t, err, CheckResponse)
+			if got != (Response{}) || echo != (FileEcho{}) {
+				t.Errorf("a rejected response decoded to %+v %+v", got, echo)
+			}
+		})
+	}
+	// The exec form, with no echo, is not a response file.
+	if _, _, err := DecodeResponseFile([]byte(`{"schema":"cairn.grade.response/1","criterion":"c","content_hash":"sha256:1","judge":{"name":"j","version":"1"},"answer":"{}"}`)); err == nil {
+		t.Error("an exec response was read as a response file")
+	}
+}
+
 // A message never prints a response's text raw: a control character in it
 // cannot reach a terminal.
 func TestRejectionQuotesTheResponse(t *testing.T) {
