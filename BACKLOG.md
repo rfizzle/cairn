@@ -693,6 +693,7 @@ Follow-ups reported by implementers during increment 2. Parked: none changes a r
 - `tomlpos.At` joins quoted table-name parts without their quotes, so `["a.b"]` and `[a.b]` collide.
 - `brief` treats a directory named like a type as a path and refuses the name as ambiguous.
 - The "cannot be tolerated" note of `attest --tolerate` has no test, because no fixture rule reaches it.
+- A criterion whose `evidence` asks for two quotes ("quote one X and one Y") makes the judge join them in `quote`; the joined text is not in the document, so the quote is dropped and a verdict the reason supports becomes `unknown`, on every run. `validate` could warn on such an evidence line, or the answer could carry more than one quote.
 
 From the grading increment (2026-12-09), parked:
 
