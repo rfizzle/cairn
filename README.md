@@ -114,10 +114,11 @@ The [architecture](docs/architecture.md) has the full file formats. The [concept
 ## Install
 
 ```
+brew install --cask rfizzle/tap/cairn
 go install github.com/rfizzle/cairn/cmd/cairn@latest
 ```
 
-Available from the first tagged release. Cairn is one static binary. It uses `git` when the repository is under git. Licence: MIT.
+Available from the first tagged release. The cask installs the signed and notarized macOS binary, or the Linux one under Linuxbrew; archives for every platform, Windows included, are on [GitHub Releases](https://github.com/rfizzle/cairn/releases). Cairn is one static binary. It uses `git` when the repository is under git. Licence: MIT.
 
 ## Documentation
 

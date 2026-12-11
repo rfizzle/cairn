@@ -46,6 +46,7 @@ rule); `sound-patterns` settles style (default to what the Go stdlib does).
 | Regenerate `docs/reference/` after a key table changes | `make docs` |
 | Shared skills match their source | `make skills-check` |
 | Refresh shared skills from `../skills` | `make skills-sync` |
+| Write `THIRD_PARTY_LICENSES` as a release does | `make third-party-licenses` |
 | Everything CI runs | `make ci` |
 | List every target | `make help` |
 
@@ -107,7 +108,7 @@ internal/
   cli/            one file per command (check, types, brief, validate, impact, report, attest, adopt, ci, grade, calibrate, version); the only assembler
 testdata/handbook/  the fixture corpus (a neutral engineering handbook)
 examples/         copyable setups: a configuration and sample documents, each tested; judge-wrapper.sh
-scripts/          docscheck and skillscheck (vendored); refgen writes docs/reference/
+scripts/          docscheck and skillscheck (vendored); refgen writes docs/reference/; changelognotes and third-party-licenses.sh serve the release
 ```
 
 Dependencies point down: everything depends on `hash`, `markdown`, `gitx`,

@@ -19,6 +19,7 @@ What was decided, when, and why. Ids are permanent and never reused; a supersede
 | D13 | Which judge transport is built first? | accepted |
 | D14 | How is a criterion not applicable? | proposed |
 | D15 | Does calibration grade the anchors? | accepted |
+| D16 | How are release binaries built and installed? | accepted |
 
 ## D1: What language is Cairn written in?
 
@@ -233,3 +234,16 @@ Corpus behaviour settled in implementation:
 **Why.** A labelled `fail` gives the smoke test the anchor check gave (a wrapper that passes everything fails it) at one call, under the prompt actually used, on a real instance a person vouched for. A second prompt asking which verdict a description describes would certify that the model reads a rubric, not that it grades, at two calls per criterion and a third hash. Rewriting every anchor as a passage would change every item hash for a style choice. No minimum would let a stamp with no example open the gate while saying nothing, which is worse than no file. One example per criterion would put 88 labels before the first stamp; the report names the unmeasured criteria instead. Grading with no file stays: creating the file is the moment a type opts into the gate, and refusing would block a new library on day one, against D9.
 
 **Consequences.** The value certifies that someone ran `calibrate` with this judge under these prompts, every example that could be sent was sent and answered, the set was two-sided, and that person read the agreement table and pasted the value. It says nothing about accuracy or coverage; the report prints both. The stamp holds no example count or set hash, so a value pasted from an earlier run, or from a run on a set since edited, is accepted; a file stamped under the anchor check on a set now below the minimum keeps opening the gate until its owner runs `calibrate` again. A team that creates a file commits to labelling a pass and a fail before `grade` runs without `--uncalibrated`. If the first real stamps show that criteria with no example never get one, the minimum can rise to one example per criterion as a new decision. No hash, stored grade or file format changes.
+
+## D16: How are release binaries built and installed?
+
+- Date: 2026-12-11
+- Status: accepted
+
+**Context.** D1 made `go install` the install and a tag the whole release. That needs a Go toolchain on the installing machine. The release workflow built archives with a shell loop; nothing signed the macOS binaries and no package manager knew Cairn.
+
+**Decision.** A pushed `v*` tag runs goreleaser, configured in `.goreleaser.yml`. It builds linux, darwin and windows on amd64 and arm64, signs and notarizes the darwin binaries, publishes the archives with `checksums.txt` on the GitHub release under the tag's section of `CHANGELOG.md` as the notes, and writes a Homebrew cask to `rfizzle/homebrew-tap`. Install is `brew install --cask rfizzle/tap/cairn` or `go install` as in D1. The build passes no `-X` flag: the version still comes from the build information. The release waits for the tagged commit's CI run and stops unless it is green. Each archive carries `THIRD_PARTY_LICENSES`, the licence text of the linked modules, written at release and never committed.
+
+**Why.** The owner's other Go tools release this way, with the same tap and the same signing identity, so there is one release shape to maintain. A cask installs a binary with no toolchain, and a notarized binary runs on macOS without a quarantine workaround.
+
+**Consequences.** A release depends on goreleaser and on six repository secrets: a token for the tap and the five that hold the signing identity and notary credentials. Without the five the release still builds, unsigned. `/dist` is ignored by git, because an untracked file in the tree makes Go stamp the version as modified. A tag with no dated section in `CHANGELOG.md`, or on a commit CI has not passed, publishes nothing. `go install` at a tag still needs no release tooling.

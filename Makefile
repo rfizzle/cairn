@@ -20,7 +20,7 @@ CROSS_ARCH=amd64 arm64
 # go build -o on the null device compiles and links without keeping a binary.
 CROSS_OUT=/dev/null
 
-.PHONY: all fmt fmt-check vet lint test check build cross docs docs-check skills-sync skills-check ci help
+.PHONY: all fmt fmt-check vet lint test check build cross docs docs-check skills-sync skills-check third-party-licenses ci help
 
 all: help
 
@@ -79,6 +79,9 @@ cross: ## Build for linux, darwin and windows on amd64 and arm64 (catches path-s
 		echo "build $$os/$$arch"; \
 		$(HERMETIC_ENV) CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GOCMD) build -trimpath -o $(CROSS_OUT) ./cmd/cairn; \
 	done; done
+
+third-party-licenses: ## Write THIRD_PARTY_LICENSES, the licence text of every linked module (a release step)
+	@sh scripts/third-party-licenses.sh THIRD_PARTY_LICENSES
 
 ## Test:
 # Cacheable on purpose: nothing here adds -count=1, and a test must not chdir.

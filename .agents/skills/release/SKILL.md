@@ -11,8 +11,12 @@ metadata:
 
 A release is an annotated tag `vMAJOR.MINOR.PATCH` on the default branch
 (`master`) and a dated section in `CHANGELOG.md`. Pushing a `v*` tag runs
-`.github/workflows/release.yml`, which builds the binaries and attaches them
-with a checksum file. Users install with
+`.github/workflows/release.yml`, which runs goreleaser (`.goreleaser.yml`):
+it waits for the tagged commit's CI run to pass, takes the release notes
+from the tag's section of `CHANGELOG.md` (no section, no release), builds the
+binaries, signs and notarizes the macOS ones, attaches the
+archives with a checksum file and updates the cask in `rfizzle/homebrew-tap`.
+Users install with `brew install --cask rfizzle/tap/cairn` or
 `go install github.com/rfizzle/cairn/cmd/cairn@vX.Y.Z`; the version comes from
 the build information Go records, so there is no version variable to edit.
 

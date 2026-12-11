@@ -10,46 +10,89 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  # A release is cut only from a commit whose CI run finished green. The job
+  # matches runs of the workflow named "CI" (ci.yml) by head sha, not by
+  # branch, waits up to an hour for one to finish, and fails naming the run.
+  ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 70
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Wait for the commit's CI run
+        run: |
+          deadline=$((SECONDS + 3600))
+          grace=$((SECONDS + 300))
+          while true; do
+            runs=$(gh run list -R "$REPO" --commit "$SHA" --workflow CI --limit 20 \
+              --json status,conclusion,url,databaseId)
+            total=$(jq length <<<"$runs")
+            if [ "$total" -eq 0 ]; then
+              if [ "$SECONDS" -ge "$grace" ]; then
+                echo "::error::no CI run exists for commit $SHA; tag a commit that CI has run on"
+                exit 1
+              fi
+            else
+              if [ "$(jq '[.[] | select(.status == "completed" and .conclusion == "success")] | length' <<<"$runs")" -gt 0 ]; then
+                jq -r '[.[] | select(.status == "completed" and .conclusion == "success")][0] | "CI is green for '"$SHA"': checked run \(.databaseId) \(.url)"' <<<"$runs"
+                exit 0
+              fi
+              if [ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" -eq 0 ]; then
+                jq -r '.[0] | "::error::CI did not pass for '"$SHA"': \(.conclusion) \(.url)"' <<<"$runs"
+                exit 1
+              fi
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              jq -r '.[0] | "::error::CI was still \(.status) after an hour for '"$SHA"': \(.url)"' <<<"$runs"
+              exit 1
+            fi
+            sleep 60
+          done
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    # Room for the notary wait, which .goreleaser.yml caps at twenty minutes.
+    timeout-minutes: 40
     # Only this job may write to the repository, and only to create the release.
     permissions:
       contents: write
     steps:
+      # The whole history: goreleaser reads the tags from it.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
-      # Plain go build, no linker flags: cairn version reads the tag from the
-      # build information Go records when it builds a tagged checkout.
-      - name: Build every platform
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -eu
-          mkdir -p dist
-          for os in linux darwin windows; do
-            for arch in amd64 arm64; do
-              name="cairn_${TAG}_${os}_${arch}"
-              exe=cairn
-              if [ "$os" = windows ]; then exe=cairn.exe; fi
-              mkdir -p "dist/$name"
-              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-                go build -trimpath -o "dist/$name/$exe" ./cmd/cairn
-              cp LICENSE README.md "dist/$name/"
-              tar -C dist -czf "dist/$name.tar.gz" "$name"
-              rm -r "dist/$name"
-            done
-          done
-          (cd dist && sha256sum *.tar.gz > checksums.txt)
+      # The release notes are CHANGELOG.md's section for the tag. A tag with no
+      # section fails here, naming the heading, before anything is published.
+      - name: Extract the release notes
+        run: go run ./scripts/changelognotes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
 
-      - name: Create the GitHub release
+      # Builds every platform, signs and notarizes the darwin binaries, creates
+      # the GitHub release with the archives and checksums.txt, and writes the
+      # cask to rfizzle/homebrew-tap. See .goreleaser.yml.
+      - uses: goreleaser/goreleaser-action@v6.4.0
+        with:
+          version: "~> v2"
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          gh release create "$TAG" dist/*.tar.gz dist/checksums.txt \
-            --title "$TAG" --verify-tag --generate-notes
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # A token that may push to the tap; GITHUB_TOKEN reaches this
+          # repository only.
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          # The signing identity and notary credentials. Absent, the release
+          # still builds, unsigned.
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}

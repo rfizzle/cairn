@@ -6,6 +6,11 @@
 # Binary
 /bin
 
+# goreleaser's output and the licence file its before hook writes. Ignored so a release build's tree is clean and Go
+# stamps the tag, not the tag with +dirty.
+/dist
+/THIRD_PARTY_LICENSES
+
 # A local workspace file joins this module to another while a change spans both.
 go.work
 go.work.sum

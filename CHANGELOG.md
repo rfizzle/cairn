@@ -73,6 +73,10 @@ Examples:
 - A judge wrapper that shows the exec protocol, with a placeholder for the model call.
 - `cairn grade`: each request names its `shared_prefix`, the part of the prompt that repeats across the criteria of one document, so a wrapper can mark it for a provider cache; a response may report `cached_prompt_tokens` in `usage`, which `grade` records on the `grade` event and prints in its summary line. Neither changes a prompt hash or a stored verdict.
 
+Install:
+
+- `brew install --cask rfizzle/tap/cairn` installs a release from Homebrew; the macOS binaries are signed and notarized.
+
 ### Fixed
 
 - `cairn report`: while a criterion up to the target is not graded, the headline leads with the count of criteria not graded (and, for the library, of documents), then the share of the graded weight. The library JSON score gains `documents_not_graded`; no field is renamed or removed and `report_version` stays 1.

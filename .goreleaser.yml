@@ -1,0 +1,89 @@
+version: 2
+
+before:
+  hooks:
+    - make third-party-licenses
+
+builds:
+  - id: cairn
+    main: ./cmd/cairn
+    binary: cairn
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    # The commit's own time, so the same tag builds the same bytes.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    # No -X: cairn version reads the tag from the build information Go records
+    # when it builds a tagged checkout. Stated so goreleaser does not add its
+    # default -X flags, one of which is the build date.
+    ldflags:
+      - -s -w
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - formats: ["tar.gz"]
+    # Windows has no tar in the shell most people extract with, and a .zip is
+    # what its own Explorer opens without a second tool.
+    format_overrides:
+      - goos: windows
+        formats: ["zip"]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_LICENSES
+
+# A cask, not a formula: goreleaser retired `brews`. A cask installs the
+# archive's binary by name and has no install or test block. It needs no
+# quarantine hook: the darwin binaries are signed and notarized below, so
+# Gatekeeper lets them run. The same cask serves Linuxbrew: with linux
+# archives built, goreleaser writes its `on_linux` block beside `on_macos`.
+homebrew_casks:
+  - repository:
+      owner: rfizzle
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    name: cairn
+    binaries:
+      - cairn
+    homepage: https://github.com/rfizzle/cairn
+    description: Quality gate and drift check for a library of typed Markdown documents
+
+# The darwin binaries are signed with the Developer ID certificate and
+# notarized through the App Store Connect API, on the Linux runner. Enabled
+# only where the secrets are set, so a fork or a dry run without them still
+# builds. The identity is five repository secrets: the base64 .p12 and its
+# password, and the API key's issuer id, key id and .p8 contents.
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      ids:
+        - cairn
+      sign:
+        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
+        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
+        key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
+        key: "{{ .Env.MACOS_NOTARY_KEY }}"
+        # Waited for, so a refusal fails the release here and not on a
+        # user's Mac. Twenty minutes is the most goreleaser accepts.
+        wait: true
+        timeout: 20m
+
+checksum:
+  name_template: "checksums.txt"
+
+# The release notes are CHANGELOG.md's section for the tag, extracted by
+# scripts/changelognotes and passed with --release-notes (release.yml), which
+# makes goreleaser skip its own generation. Disabled so a run without the flag
+# does not publish commit subjects as notes.
+changelog:
+  disable: true
