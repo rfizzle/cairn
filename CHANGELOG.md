@@ -7,6 +7,8 @@ in `cairn.toml`, a contract or a pack is a breaking change and is noted here.
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-11
+
 ### Changed
 
 - Behaviour change: `cairn grade` no longer warns that a type has no calibration file. Calibration is opt-in: it is silent until `.cairn/calibration/<type>.toml` exists, and a type with a file keeps the gate. `--uncalibrated` on a type with no file is accepted and changes nothing.
@@ -86,3 +88,6 @@ Install:
 - `cairn report` (library): the retired count was always 0; it now counts the retired documents, as `cairn check --library` does.
 - `hierarchy-upward`: a type with `may_reference = []` now reads "may not reference any other typed document", not "may reference only no type".
 - The fix hints of `cairn grade` and of the `grade-unrecorded` and `override-unrecorded` findings name `n/a` among the words `--override` takes.
+
+[Unreleased]: https://github.com/rfizzle/cairn/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/rfizzle/cairn/releases/tag/v0.0.1
