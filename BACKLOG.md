@@ -683,6 +683,79 @@ Acceptance:
 
 The owner is not convinced of the process as built (2026-12-09): a labelled set of passages kept in every repository reads as overhead for a small team, and the stamp gate adds a step to every prompt or judge change. Questions to settle before any more is built on it: whether calibration stays in the tool at all; whether overrides alone should feed it (an override already prints an example block); whether the stamp gate should refuse, or only report; and what a team that changes its judge should be told to do.
 
+## Found by the second trial on a real library (2026-12-11)
+
+A second trial used the tool for two days to grade and fix about 30 documents. Each changed document was scored before and after by an outside quality scorer (three runs each), and a reviewer on another model read both versions blind. Blind readers preferred the newer version of 24 of 32 documents, saw no difference in 4 and preferred the older version of 4; the outside score moved from 3.73 to 3.83 out of 5. The items below are as reported, each with a note on what the code already does. None is sized or planned: the owner decides which become work. Items 47 to 49 question what a criterion measures, and belong with item 46.
+
+## Item 47: a grade lists every instance of a failing criterion
+
+- Size: design first
+- Status: todo, not yet accepted by the owner
+- Depends on: none
+
+A grade reports one quote per failing criterion, so a long document does not converge: one stayed at 25 of 28 after five rounds, because each round the judge quoted a different passage for the same criterion. What worked in the trial was one pass that listed every instance per criterion, each marked mechanical or needing the author's decision. Suggested: a mode that asks for every instance and prints a worklist. To settle first: the answer carries one quote today (see the two-quote note under Later), and whether a worklist is a verdict that is stored or advice that is not.
+
+## Item 48: criteria that reward formula text
+
+- Size: design first
+- Status: todo, not yet accepted by the owner
+- Depends on: 46
+
+Blind readers flagged lines written for the grader: a derivation line under every rule that only restated the rule, and a standard section pasted into documents that had nothing for it to describe. Suggested: guidance, in the documents and in `calibrate`, that a pass anchor describes what the reader gets and says what does not count; and a check for near-identical blocks across documents of one type. An example for the guidance: a criterion that every section earns its place needed an explicit allowance for a short summary at the top, since the judge otherwise fails the summary for repeating later sections.
+
+## Item 49: compare two versions of a document blind
+
+- Size: design first
+- Status: todo, not yet accepted by the owner
+- Depends on: 46
+
+Passing every criterion did not predict a better document: documents that passed every criterion gained 0.13 on the outside score on average, and one with about 290 changed lines did not move. Suggested: a `compare` command or a calibration mode that shows a judge two versions unlabelled, so a criterion can be tested against whether readers prefer what it produces. It is a third use of a judge, after `grade` and `calibrate`, and the no-network invariant names those two.
+
+## Item 50: after an edit, regrade only the criteria the changed sections can affect
+
+- Size: design first
+- Status: todo, not yet accepted by the owner
+- Depends on: none
+
+Fixing one finding often created another, and each check cost a full grade: a new section contradicted rules above it; a new number contradicted an existing one. This is evidence for the section-scoped reuse parked under item 32h. It helps only criteria that name a `section`; a whole-document criterion (which is what catches a contradiction) is still asked again.
+
+## Item 51: a quote that spans list items is not found
+
+- Size: S to M
+- Status: todo, not yet accepted by the owner
+- Depends on: none
+
+The judge flattens a quote that crosses list items, the quote check fails and the verdict reads `unknown`. Seen twice on one document. Suggested: extend what item 41a did for inline markup to list markers and line breaks, or have the prompt ask for a quote within one list item (a prompt change moves the prompt hash and every calibration).
+
+## Item 52: show what a contract change makes stale, with its cost
+
+- Size: S, after a check
+- Status: todo, not yet accepted by the owner
+- Depends on: none
+
+Rewording one criterion meant asking it again on 19 documents by hand. Check first: a verdict is keyed by the criterion's item hash, and `grade <path>... --dry-run` already prints `ask` for the changed criteria and `reuse` for the rest, so the gap may be only a library-wide total (documents, calls, expected cost) and a mention in the documents.
+
+## Item 53: share criteria between types without copying
+
+- Size: design first
+- Status: todo, not yet accepted by the owner
+- Depends on: none
+
+A second type was made by copying a contract and changing two criteria; a later fix to the original had to be repeated by hand. Suggested: a contract that extends another and overrides named criteria. Check first: the tier layer already does this for types of one tier (shared criteria in the tier file, the type file replaces or disables by id). The gap is two types in different tiers, or a tier with other types that should not get the criteria. A change here is a file-format decision.
+
+## Item 54: `report <path>` shows the stored quote and reason of a failed criterion
+
+- Size: S
+- Status: todo, not yet accepted by the owner
+- Depends on: none
+
+To see why a criterion failed on a graded document, the trial ran the criterion again and paid again. The report said state does not keep the quote and reason; it does (`evidence` and `reason` on every run), but no command prints them: the document report lists a pass or a fail nowhere. Print, for each failing criterion, the verdict, the quote and the reason of the runs that decided it.
+
+Smaller points from the same trial:
+
+- Cost. Three runs of a long document cost $1.00 to $1.50, and one document reached about $4 before it passed. Item 40b is done (`--dry-run` totals in characters, `--budget`); what is left is a predicted cost in money and the sum in the library report, both already under Later.
+- New obligations. Grading pressure turned plain statements into binding requirement words and added time limits. Suggested: report how many requirement words were added since the last attested version. The words are one language's and one library's convention, so this may fall under "decided, not planned" below and belong in a repository's `pattern` rule.
+
 ## Later
 
 Follow-ups reported by implementers during increment 2. Parked: none changes a result today. Do not start one without asking.
